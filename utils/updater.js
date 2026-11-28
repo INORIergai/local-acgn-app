@@ -621,12 +621,16 @@ async function checkUpdate(force = false) {
      * 失败只记 manifestError，不影响「检查更新」主流程与 A 方案全量下载。 */
     base.manifest = null;
     base.manifestError = null;
-    {
+    /* ★ 只在「确实有新版本」时才拉 manifest：
+     * 旧实现无条件下载，而 release 下载域名在国内常被卡住 —— 单请求 15s × 3 次重试，
+     * 即使已经是最新版，一次「检查更新」也要 45s+（实测 46s）。没有新版本时
+     * manifest 本来也用不上，直接跳过。 */
+    if (base.hasUpdate) {
         const mName = manifestAssetName(latest);
         const mUrl = assetDownloadUrl(cfg, latest, rel, mName);
         if (mUrl) {
             try {
-                const mr = await request(mUrl, { timeout: 15000 }, false);
+                const mr = await request(mUrl, { timeout: 7000, retry: 1 }, false);
                 if (mr.status === 200) {
                     const raw = JSON.parse(mr.body);
                     base.manifest = Object.assign(normalizeManifest(raw), { downloadUrl: mUrl, assetName: mName });

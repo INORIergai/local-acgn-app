@@ -44,7 +44,14 @@
     'comic-records': 'comic',
     'wiki': 'book',                                        /* 百科：翻开的书 */
     'gamekee': 'image',                                    /* 图文攻略 */
-    'galgame': 'spark'                                     /* 心动/特色 */
+    'galgame': 'spark',                                    /* 心动/特色 */
+    /* 2026-11-28：全库未观看 + 四大功能页隐私版 + 隐私观看记录（复用既有图标资产） */
+    'unwatched-all': 'eye',
+    'new-releases-adult': 'bell',
+    'annual-adult': 'chart',
+    'scrape-failures-adult': 'alert',
+    'poster-health-adult': 'image',
+    'privacy-history': 'clock'
   };
   /* 无 data-view 的导航项按文本匹配（AI助手 = 弹窗触发器，不能加 data-view） */
   var TEXT_MAP = [{ re: /AI助手/, id: 'spark' }];

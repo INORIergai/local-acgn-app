@@ -6,7 +6,12 @@ const { db } = require('../utils/db');
 router.get('/', (req, res) => {
     try {
         const rows = db.prepare(`
-            SELECT p.*, COUNT(pi.id) as movieCount,
+            SELECT p.*,
+              (SELECT COUNT(*) FROM playlist_items pi3
+                 JOIN movies m3 ON m3.id = pi3.movieId
+                WHERE pi3.playlistId = p.id) as movieCount,
+              (SELECT COUNT(*) FROM playlist_items pi4
+                WHERE pi4.playlistId = p.id) as itemCount,
               (SELECT json_group_array(json_object('id', m.id, 'posterPath', m.posterPath, 'localPosterPath', m.localPosterPath))
                FROM (SELECT m2.id, m2.posterPath, m2.localPosterPath
                      FROM playlist_items pi2
@@ -15,8 +20,6 @@ router.get('/', (req, res) => {
                      ORDER BY pi2.sortOrder ASC LIMIT 3) m
               ) as topCoversJson
             FROM playlists p
-            LEFT JOIN playlist_items pi ON pi.playlistId = p.id
-            GROUP BY p.id
             ORDER BY p.createdAt DESC
         `).all();
 
@@ -82,6 +85,10 @@ router.get('/:id', (req, res) => {
 
         playlist.movies = movies;
         playlist.movieCount = movies.length;
+        // 失效条目 = playlist_items 里有、但 movies 表已不存在（重扫描换 id / 影片被删）
+        const itemRow = db.prepare('SELECT COUNT(*) AS c FROM playlist_items WHERE playlistId = ?').get(id);
+        playlist.itemCount = itemRow ? (Number(itemRow.c) || 0) : 0;
+        playlist.staleCount = Math.max(0, playlist.itemCount - movies.length);
 
         res.json({ code: 0, data: playlist });
     } catch (e) {

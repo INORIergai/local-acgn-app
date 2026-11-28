@@ -33,7 +33,13 @@
     --shadow-2: 0 10px 30px -12px rgba(38, 33, 26, 0.28);
 
     --font-display: Georgia, "Times New Roman", "STZhongsong", "SimSun", serif;
-    --font-body: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    /* ★ 2026-11-28：全局正文字体换 iOS 类风格栈 ——
+     *   苹果系优先（-apple-system/SF Pro），中文落到苹方/鸿蒙/小米系，
+     *   Windows 环境按微软雅黑 UI 渲染（同源度量最接近 iOS 观感）。
+     *   --font-display（衬线标题）与 --font-mono 保持不动，属刻意设计。 */
+    --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro SC",
+        "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Helvetica Neue",
+        "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
     --font-mono: "Cascadia Mono", Consolas, "JetBrains Mono", monospace;
 
     --radius: 6px;
@@ -281,7 +287,7 @@ kbd {
 .sidebar-section { margin-bottom: 22px; }
 
 .sidebar-section h3 {
-    font-size: 13px;
+    font-size: 14px;   /* ★ 2026-11-28：侧栏字体大一号（13 → 14） */
     font-weight: 700;
     letter-spacing: 0.12em;
     text-transform: uppercase;
@@ -298,7 +304,7 @@ kbd {
     border-radius: var(--radius);
     border-left: 2px solid transparent;
     color: var(--text);
-    font-size: 15px;
+    font-size: 16px;   /* ★ 2026-11-28：侧栏字体大一号（15 → 16） */
     cursor: pointer;
     user-select: none;
     transition: background var(--mv2-d1, 0.12s) var(--mv2-snap, ease), border-color var(--mv2-d1, 0.12s) var(--mv2-snap, ease), opacity var(--mv2-d2, 0.22s) var(--mv2-snap, ease);
@@ -317,7 +323,7 @@ kbd {
 
 .nav-item .count {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 13px;   /* ★ 2026-11-28：侧栏计数同步大一号（12 → 13） */
     color: var(--text-muted);
 }
 

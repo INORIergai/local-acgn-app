@@ -118,11 +118,26 @@ router.get('/annual', (req, res) => {
         const yearEnd = new Date(`${year + 1}-01-01T00:00:00`).getTime();
 
         // round34 批次B：type 分册（jav/anime/film/cartoon/comic/novel），不传 = 全部
+        // ★ 2026-11-28：新增 adult 分册（jav+anime 合并口径，隐私版年度报告专用）。
+        //   口径与 recommend.js 一致：NULL type 按 jav（adult）归类。
         const type = (req.query.type || '').toString();
         const validTypes = ['jav', 'anime', 'film', 'cartoon', 'comic', 'novel'];
+        const isAdultScope = type === 'adult';
+        // ★ 2026-11-28：exclude 口径 —— 一般向年度报告与「刮削失败/海报健康/新作监视」
+        //   的一般版保持一致：只统计非 AV/里番。此前不传 type 等于全量，
+        //   会让一般向页面把成人入库也算进去（实测一般版 2340 与隐私版 2516 几乎重叠）。
+        const isExcludeScope = type === 'exclude';
         const typeOn = validTypes.includes(type);
-        const mTypeCond = typeOn ? ' AND m.type = ? ' : '';
+        const mTypeCond = typeOn ? ' AND m.type = ? '
+            : isAdultScope ? " AND (m.type IN ('jav','anime') OR m.type IS NULL) "
+            : isExcludeScope ? " AND m.type NOT IN ('jav','anime') AND m.type IS NOT NULL "
+            : '';
         const mTypeParam = typeOn ? [type] : [];
+        // 无别名表（movies / reading_history）用的条件片段
+        const plainTypeCond = typeOn ? ' AND type = ? '
+            : isAdultScope ? " AND (type IN ('jav','anime') OR type IS NULL) "
+            : isExcludeScope ? " AND type NOT IN ('jav','anime') AND type IS NOT NULL "
+            : '';
 
         // 播放次数按月分布
         const playsByMonth = db.prepare(`
@@ -139,7 +154,7 @@ router.get('/annual', (req, res) => {
             SELECT strftime('%m', datetime(addedTime / 1000, 'unixepoch', 'localtime')) as month,
                    COUNT(*) as added
             FROM movies
-            WHERE addedTime >= ? AND addedTime < ? ${typeOn ? ' AND type = ? ' : ''}
+            WHERE addedTime >= ? AND addedTime < ? ${plainTypeCond}
             GROUP BY month ORDER BY month
         `).all(yearStart, yearEnd, ...mTypeParam);
 
@@ -196,7 +211,7 @@ router.get('/annual', (req, res) => {
         const readingSummary = db.prepare(`
             SELECT type, COALESCE(SUM(duration), 0) as totalMinutes
             FROM reading_history
-            WHERE readDate >= ? AND readDate < ? ${typeOn ? ' AND type = ? ' : ''}
+            WHERE readDate >= ? AND readDate < ? ${plainTypeCond}
             GROUP BY type
         `).all(yearStart, yearEnd, ...mTypeParam);
 
@@ -213,7 +228,7 @@ router.get('/annual', (req, res) => {
             code: 0,
             data: {
                 year,
-                type: typeOn ? type : 'all',
+                type: typeOn ? type : (isAdultScope ? 'adult' : 'all'),
                 playsByMonth,
                 addedByMonth,
                 watchSummary,
@@ -229,5 +244,218 @@ router.get('/annual', (req, res) => {
         res.json({ code: -1, msg: e.message });
     }
 });
+
+/* ============================================================
+   2026-11-28 · 统计扩展（防注入写法：SQL 整句常量 + 绑定参数）
+   ① /notify-unread    按类型未读通知数（新作监视徽标专用）
+   ② /ingest-calendar  按月入库日历（海报像素格 + 当日一览数据源）
+   ③ /watch-history    观看记录聚合（隐私观看记录页数据源）
+   ============================================================ */
+
+// ① 按类型未读通知数：?types=new_release,comic_new_release
+//    逐类型查询后求和：类型走白名单校验，SQL 无任何拼接。
+router.get('/notify-unread', (req, res) => {
+    try {
+        const { db } = require('../utils/db');
+        const wanted = String(req.query.types || '')
+            .split(',').map(s => s.trim())
+            .filter(t => ['new_release', 'comic_new_release', 'novel_new_release'].includes(t));
+        if (!wanted.length) return res.json({ code: 0, data: 0 });
+        let total = 0;
+        for (const t of wanted) {
+            const row = db.prepare(
+                'SELECT COUNT(*) AS c FROM notifications WHERE read = 0 AND type = ?'
+            ).get(t);
+            total += row ? (Number(row.c) || 0) : 0;
+        }
+        res.json({ code: 0, data: total });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+// ② 入库日历：?month=YYYY-MM &privacy=all|adult|exclude &types=csv &perDay=9
+//    返回当月每天 {count, items[≤perDay]}（像素格取前 N 张封面）+ typeCounts 供分类页签。
+//    全部口径过滤（privacy/types）在 JS 侧完成，SQL 只有一条固定语句 + 绑定参数。
+router.get('/ingest-calendar', (req, res) => {
+    try {
+        const { db } = require('../utils/db');
+        const parts = String(req.query.month || '').split('-');
+        const now = new Date();
+        let year = now.getFullYear();
+        let month = now.getMonth() + 1;
+        if (parts.length === 2) {
+            const y = Number(parts[0]);
+            const m = Number(parts[1]);
+            if (y >= 2000 && y <= 2100 && m >= 1 && m <= 12) { year = y; month = m; }
+        }
+        const perDay = Math.min(Math.max(parseInt(req.query.perDay) || 9, 1), 12);
+        const privacy = String(req.query.privacy || 'all').toLowerCase();
+
+        let types = String(req.query.types || '')
+            .split(',').map(s => s.trim().toLowerCase())
+            .filter(t => ['jav', 'anime', 'film', 'cartoon', 'comic', 'novel'].includes(t));
+        if (!types.length && privacy === 'adult') types = ['jav', 'anime'];
+
+        const start = new Date(year, month - 1, 1).getTime();
+        const end = new Date(year, month, 1).getTime();
+
+        const rowsAll = db.prepare(
+            'SELECT id, type, title, avid, fileName, posterPath, localPosterPath, addedTime FROM movies WHERE addedTime >= ? AND addedTime < ?'
+        ).all(start, end);
+
+        const isAdultType = (t) => (t === 'jav' || t === 'anime' || t === '');
+        const rows = types.length
+            ? rowsAll.filter(r => types.includes(String(r.type || 'jav').toLowerCase()))
+            : privacy === 'adult'
+                ? rowsAll.filter(r => isAdultType(String(r.type || '').toLowerCase()))
+                : privacy === 'exclude'
+                    ? rowsAll.filter(r => !isAdultType(String(r.type || '').toLowerCase()))
+                    : rowsAll;
+
+        const days = {};
+        const typeCounts = {};
+        let total = 0;
+        for (const r of rows) {
+            const d = new Date(r.addedTime);
+            const key = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+            const bucket = days[key] || (days[key] = { count: 0, items: [] });
+            bucket.count++;
+            if (bucket.items.length < perDay) {
+                bucket.items.push({
+                    id: r.id, type: r.type || 'jav',
+                    title: r.title || r.fileName || '', avid: r.avid || '',
+                    posterPath: r.posterPath || '', localPosterPath: r.localPosterPath || '',
+                    addedTime: r.addedTime,
+                });
+            }
+            const t = r.type || 'jav';
+            typeCounts[t] = (typeCounts[t] || 0) + 1;
+            total++;
+        }
+
+        res.json({
+            code: 0,
+            data: {
+                year, month,
+                prev: month === 1 ? (year - 1) + '-12' : year + '-' + pad2(month - 1),
+                next: month === 12 ? (year + 1) + '-01' : year + '-' + pad2(month + 1),
+                today: now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()),
+                total, days, typeCounts,
+            },
+        });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+function pad2(n) {
+    return String(n).padStart(2, '0');
+}
+
+// ③ 观看记录聚合（隐私内容观看记录页 / 通用观看档案）
+//    ★ 命名 /watch-history-report：文件上方已有分页版 /watch-history（原始行），
+//      Express 先注册先匹配，同名会让新路由永远被遮蔽（实机踩到过）。
+//    ?privacy=adult|exclude|all &days=90 &limit=500
+//    summary：总次数 / 总时长 / 活跃天数 / 连续天数 / 重看率
+//    groups：按天分组的播放明细；continueWatching：没看完的（播了时长 < 影片时长 95%）
+//    SQL 只有一条固定语句 + 绑定参数；adult/exclude 口径在 JS 侧过滤。
+router.get('/watch-history-report', (req, res) => {
+    try {
+        const { db } = require('../utils/db');
+        const days = Math.min(Math.max(parseInt(req.query.days) || 90, 7), 3650);
+        const limit = Math.min(Math.max(parseInt(req.query.limit) || 500, 50), 2000);
+        const privacy = String(req.query.privacy || 'adult').toLowerCase();
+        const since = Date.now() - days * 24 * 60 * 60 * 1000;
+
+        const rowsAll = db.prepare(
+            'SELECT wh.id, wh.movieId, wh.playTime, wh.duration,' +
+            ' m.title, m.avid, m.type, m.duration AS movieDuration,' +
+            ' m.posterPath, m.localPosterPath, m.watched, m.favorite' +
+            ' FROM watch_history wh JOIN movies m ON m.id = wh.movieId' +
+            ' WHERE wh.playTime >= ? ORDER BY wh.playTime DESC LIMIT ?'
+        ).all(since, Math.min(limit * 3, 2000));
+
+        const isAdultType = (t) => (t === 'jav' || t === 'anime' || t === '');
+        let rows = rowsAll;
+        if (privacy === 'adult') rows = rowsAll.filter(r => isAdultType(String(r.type || '').toLowerCase()));
+        else if (privacy === 'exclude') rows = rowsAll.filter(r => !isAdultType(String(r.type || '').toLowerCase()));
+        rows = rows.slice(0, limit);
+
+        // 按天分组
+        const byDay = new Map();
+        const perMovie = new Map();
+        let totalMinutes = 0;
+        for (const r of rows) {
+            const d = new Date(r.playTime);
+            const key = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+            if (!byDay.has(key)) byDay.set(key, []);
+            byDay.get(key).push(r);
+            const mins = r.duration > 0 ? r.duration / 60 : (r.movieDuration || 0) / 60;
+            totalMinutes += mins;
+            const agg = perMovie.get(r.movieId) || { movieId: r.movieId, plays: 0, minutes: 0 };
+            agg.plays++;
+            agg.minutes += mins;
+            perMovie.set(r.movieId, agg);
+        }
+
+        // 连续观看天数（streak）：今天没看不打断（昨天有记录仍算连续中）
+        const dayKeys = [...byDay.keys()].sort().reverse();
+        let streak = 0;
+        {
+            const cur = new Date();
+            let cursor = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate()).getTime();
+            const have = new Set(dayKeys);
+            if (!have.has(dayKeyOf(cursor))) cursor -= 86400000;
+            while (have.has(dayKeyOf(cursor))) { streak++; cursor -= 86400000; }
+        }
+
+        // 重看率：播放 ≥2 次的影片占比
+        let rewatched = 0;
+        for (const agg of perMovie.values()) if (agg.plays >= 2) rewatched++;
+
+        // 继续观看：最近的「没看完」记录（按影片去重，保留最近一次）
+        const continueWatching = [];
+        const seenMovie = new Set();
+        for (const r of rows) {
+            if (seenMovie.has(r.movieId)) continue;
+            const dur = r.movieDuration || 0;
+            const played = r.duration > 0 ? r.duration : 0;
+            if (dur > 60 && played < dur * 0.95) {
+                continueWatching.push({ ...r, progress: Math.min(100, Math.round(played / dur * 100)) });
+                seenMovie.add(r.movieId);
+            }
+        }
+
+        res.json({
+            code: 0,
+            data: {
+                privacy, days, since,
+                summary: {
+                    totalPlays: rows.length,
+                    totalMinutes: Math.round(totalMinutes),
+                    uniqueMovies: perMovie.size,
+                    activeDays: dayKeys.length,
+                    streak,
+                    rewatchRate: perMovie.size ? Math.round(rewatched / perMovie.size * 100) : 0,
+                },
+                byDay: dayKeys.map(k => ({
+                    date: k,
+                    count: byDay.get(k).length,
+                    minutes: Math.round(byDay.get(k).reduce((s, r) => s + (r.duration > 0 ? r.duration / 60 : (r.movieDuration || 0) / 60), 0)),
+                })),
+                groups: dayKeys.map(k => ({ date: k, items: byDay.get(k) })),
+                continueWatching: continueWatching.slice(0, 12),
+            },
+        });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+function dayKeyOf(ms) {
+    const d = new Date(ms);
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+}
 
 module.exports = router;

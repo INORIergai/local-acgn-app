@@ -2146,6 +2146,7 @@ async function hardRefreshCurrent() {
     if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
     try {
         const special = ['settings', 'annual', 'new-releases', 'scrape-failures',
+            'annual-adult', 'new-releases-adult', 'scrape-failures-adult', 'poster-health-adult', 'privacy-history',
             'watch', 'watch-anime', 'watch-comic', 'watch-novel', 'watch-hanime', 'watch-hub',
             'guess', 'guess-magic', 'playlists', 'favorites', 'favhub'];
         const view = currentView || 'movies';
@@ -2302,6 +2303,7 @@ async function refreshCurrentList() {    const scrollY = window.scrollY;
      *   这里在进入 switch 之前先拦一道：只要当前是特性视图、又没有搜索词/筛选上下文，
      *   就重新进入该视图，而不是掉进主库。 */
     const specialViews = ['settings', 'annual', 'new-releases', 'scrape-failures', 'poster-health',
+        'annual-adult', 'new-releases-adult', 'scrape-failures-adult', 'poster-health-adult', 'privacy-history', 'unwatched-all',
         'watch', 'watch-anime', 'watch-comic', 'watch-novel', 'watch-hanime', 'watch-hub',
         'guess', 'guess-magic', 'playlists', 'favorites', 'favhub'];
     if (specialViews.includes(currentView)) {
@@ -2359,6 +2361,10 @@ async function refreshCurrentList() {    const scrollY = window.scrollY;
             break;
         case 'unwatched':
             await loadUnwatched();
+            break;
+        /* 2026-11-28：全库未观看（全类型混合；AV/里番随锁显隐），翻页/刷新路径保持同一口径 */
+        case 'unwatched-all':
+            await loadUnwatchedAll();
             break;
         /* round43 隐私组同款四功能块（刷新/翻页路径也要保持 adult 口径，不许回落公开视图） */
         case 'hot-adult':
@@ -2961,10 +2967,19 @@ async function loadFavHub() {
     document.getElementById('sortSelect').parentElement.style.display = 'none';
     if (typeof hideGallery === 'function') hideGallery();
 
+    /* ★ 2026-11-28：视频播放列表随隐私锁隐藏 ——
+     * 锁未解（顶栏 🔒 关闭 或 隐私总开关关闭）时「📹 视频播放列表」页签整行不渲染；
+     * 若当前恰好停在该页签上，自动落到第一个可见页签，绝不闪现隐私播单内容。 */
+    const favLocked = window.Gate && window.Gate.ready && !window.Gate.isUnlocked();
+    const visibleTabs = FAV_TABS.filter(([b]) => !(favLocked && b === 'video'));
+    if (favLocked && currentFavBoard === 'video') {
+        currentFavBoard = (visibleTabs[0] && visibleTabs[0][0]) || 'web';
+    }
+
     // 标签行作为第一个格子横跨整行（铁律1：#movieGrid 是 grid）
     grid.innerHTML = `
         <div id="favTabs" style="grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
-            ${FAV_TABS.map(([b, n]) => `
+            ${visibleTabs.map(([b, n]) => `
                 <button class="btn btn-sm ${b === currentFavBoard ? '' : 'btn-secondary'}"
                         data-favboard="${b}" style="${b === currentFavBoard ? '' : 'opacity:.75;'}">${n}</button>`).join('')}
         </div>
@@ -3012,6 +3027,9 @@ function renderPlaylistDeckCardHtml(list) {
             <div class="pld-meta-head">
                 <div class="pld-name" title="${escapeAttr(list.name || '')}">${escapeHtml(list.name || '')}</div>
                 <span class="pld-count">${list.movieCount || 0} 部</span>
+                ${(list.itemCount || 0) > (list.movieCount || 0)
+                    ? `<span class="pld-stale" title="这些条目指向的影片已从库中移除">${list.itemCount - list.movieCount} 失效</span>`
+                    : ''}
             </div>
             ${list.description ? `<div class="pld-desc">${escapeHtml(list.description)}</div>` : '<div class="pld-desc" style="color:var(--text-muted);font-style:italic;">未填写说明</div>'}
             <div class="pld-actions">
@@ -3144,16 +3162,56 @@ function renderPlaylists(lists) {
 }
 
 // 显示播放列表详情
+// ★ 2026-11-28：详情信息增强 —— 收藏夹里的内容远比一览少，详情页值得给出更完整
+//   的「片单档案」：总时长 / 已看比例进度条 / 总播放 / 类型构成 / 收录时间跨度。
 async function showPlaylistDetail(id) {
     currentPlaylistId = id;
     const playlist = await api.getPlaylistDetail(id);
     if (!playlist) return;
-    
+
     updateToolbarTitle(`📋 ${playlist.name}`, playlist.movieCount);
-    
+
     const movies = playlist.movies || [];
+
+    // 片单档案（全量行已在详情接口里，直接就地聚合，零额外请求）
+    const totalMin = movies.reduce((s, m) => s + ((m.duration || 0) / 60), 0);
+    const watchedN = movies.filter(m => m.watched === 1).length;
+    const totalPlays = movies.reduce((s, m) => s + (m.playCount || 0), 0);
+    const typeMap = {};
+    movies.forEach(m => { const t = m.type || '未知'; typeMap[t] = (typeMap[t] || 0) + 1; });
+    const TYPE_NAME = { jav: 'AV', anime: '里番', film: '影视', cartoon: '动漫', comic: '漫画', novel: '小说' };
+    const typeChips = Object.keys(typeMap).map(t =>
+        `<span class="favd-type">${TYPE_NAME[t] || escapeHtml(t)} × ${typeMap[t]}</span>`).join('');
+    const watchedPct = movies.length ? Math.round(watchedN / movies.length * 100) : 0;
+    const addedTs = movies.map(m => m.addedTime || 0).filter(Boolean);
+    const dateRange = addedTs.length
+        ? `${new Date(Math.min(...addedTs)).toLocaleDateString()} ~ ${new Date(Math.max(...addedTs)).toLocaleDateString()}`
+        : '';
+
     renderMovies(movies);
-    
+
+    // 档案横幅插到网格最上（renderMovies 会重建 #movieGrid 内容，只能在其后插入）
+    const gridEl = document.getElementById('movieGrid');
+    if (gridEl) {
+        const band = document.createElement('div');
+        band.style.cssText = 'grid-column:1/-1;';
+        band.innerHTML = `
+            <div class="favd-hero">
+                <div class="favd-stats">
+                    <span class="favd-stat"><b>${movies.length}</b><i>收录影片</i></span>
+                    <span class="favd-stat"><b>${totalMin >= 60 ? (totalMin / 60).toFixed(1) + ' h' : Math.round(totalMin) + ' min'}</b><i>总时长</i></span>
+                    <span class="favd-stat"><b>${watchedPct}%</b><i>已看比例（${watchedN}/${movies.length}）</i></span>
+                    <span class="favd-stat"><b>${totalPlays}</b><i>累计播放</i></span>
+                    ${playlist.staleCount > 0 ? `<span class="favd-stat"><b style="color:var(--warn);">${playlist.staleCount}</b><i>已失效条目</i></span>` : ''}
+                    ${dateRange ? `<span class="favd-stat"><b style="font-size:14px;">${dateRange}</b><i>收录跨度</i></span>` : ''}
+                </div>
+                <div class="favd-bar"><i style="width:${watchedPct}%"></i></div>
+                <div class="favd-types">${typeChips || '<span class="favd-type is-empty">暂无影片</span>'}</div>
+                ${playlist.staleCount > 0 ? `<div class="favd-note">该列表有 ${playlist.staleCount} 条记录指向的影片已从库中移除（重扫描换了 ID 或文件已删），详情里只列出仍有效的影片。</div>` : ''}
+            </div>`;
+        gridEl.insertBefore(band, gridEl.firstChild);
+    }
+
     // 增加播放列表操作
     const toolbar = document.querySelector('.toolbar');
     const actionsDiv = document.createElement('div');
@@ -6421,8 +6479,11 @@ async function refreshNewReleases() {
 }
 
 async function refreshNewReleaseBadge() {
+    /* ★ 2026-11-28 bug修复：「新作监视」徽标此前错拿 /api/notification/unread-count
+     * （全站未读通知数）—— 站内信积压 99 条时徽标显示 99，点进时间线却是 0。
+     * 现在改读按类型过滤的未读数（新作监视自己的三类通知），徽标与页面数据源对齐。 */
     try {
-        const res = await fetch('/api/notification/unread-count');
+        const res = await fetch('/api/stats/notify-unread?types=new_release,comic_new_release,novel_new_release');
         const data = await res.json();
         const el = document.getElementById('countNewReleases');
         if (el && data.code === 0) el.textContent = data.data || 0;
@@ -11983,10 +12044,11 @@ function patchMoviePosterInPlace(movieId, posterUrl, respData) {
  *   其余视图（全部影片/全部内容/影视/动漫/漫画/小说/收藏/隐私四件套…）就地打补丁即可，
  *   刷新列表只会让用户丢失滚动位置、并触发不必要的卡片重排。 */
 function needsListRefreshAfterPoster(view) {
-    return ['hot', 'random', 'guess', 'guess-magic', 'guess-grid', 'unwatched',
+    return ['hot', 'random', 'guess', 'guess-magic', 'guess-grid', 'unwatched', 'unwatched-all',
         'hot-adult', 'random-adult', 'guess-adult', 'unwatched-adult',
         'recent', 'recent-adult', 'home', 'acg-rank',
-        'scrape-failures', 'poster-health', 'new-releases'].includes(view);
+        'scrape-failures', 'poster-health', 'new-releases',
+        'scrape-failures-adult', 'poster-health-adult', 'new-releases-adult'].includes(view);
 }
 
 async function changePoster(movieId, posterUrl) {
@@ -13976,8 +14038,12 @@ function switchView(view) {
         window.CVFolia.destroy();
     }
     /* round42c 隐私分割器：隐私入口在总开关隐藏时一律拦截（防止 hash 恢复等路径绕过）
-     * round43：+ 隐私组同款四功能块 */
-    if (['jav', 'anime', 'movies-adult', 'recent-adult', 'hot-adult', 'random-adult', 'guess-adult', 'unwatched-adult', 'actresses', 'tags', 'watch', 'watch-hanime', 'watch-origin', 'watch-origin-hanime'].includes(view)
+     * round43：+ 隐私组同款四功能块
+     * 2026-11-28：+ 四大功能页隐私版（new-releases/annual/scrape-failures/poster-health -adult）
+     *             与隐私观看记录页（privacy-history），全部随锁拦截 */
+    if (['jav', 'anime', 'movies-adult', 'recent-adult', 'hot-adult', 'random-adult', 'guess-adult', 'unwatched-adult',
+        'new-releases-adult', 'annual-adult', 'scrape-failures-adult', 'poster-health-adult', 'privacy-history',
+        'actresses', 'tags', 'watch', 'watch-hanime', 'watch-origin', 'watch-origin-hanime'].includes(view)
         && typeof isAdultNavHidden === 'function' && isAdultNavHidden()) {
         view = 'movies';
         showNotification('已隐藏', '该入口属于隐私内容，当前处于隐藏状态。可在 设置→隐私内容 里开启，或点顶栏 🔒 解锁');
@@ -14004,7 +14070,7 @@ function switchView(view) {
     // 隐藏所有视图
     // r64: 控制多维切片筛选器的显隐，避免悬挂在非网格视图
     const facetBar = document.getElementById('facetFilterBar');
-    const isGridView = ['movies', 'movies-adult', 'jav', 'anime', 'film', 'cartoon', 'favorites', 'hot', 'unwatched'].includes(view);
+    const isGridView = ['movies', 'movies-adult', 'jav', 'anime', 'film', 'cartoon', 'favorites', 'hot', 'unwatched', 'unwatched-all'].includes(view);
     if (facetBar) {
         facetBar.style.display = isGridView ? 'block' : 'none';
         if (isGridView && window.FacetFilter) {
@@ -14163,6 +14229,21 @@ function switchView(view) {
             document.getElementById('movieGrid').style.display = 'grid';
             loadUnwatched('adult');
             break;
+        /* 2026-11-28：全库未观看（全类型混合；AV/里番随锁显隐）+ 分类入库日历 */
+        case 'unwatched-all':
+            document.getElementById('movieGrid').style.display = 'grid';
+            document.getElementById('sortSelect').parentElement.style.display = 'none';
+            hideGallery();
+            loadUnwatchedAll();
+            break;
+        /* 2026-11-28：档案与清单 → 隐私内容观看记录（InsightsV2 之外独立模块） */
+        case 'privacy-history':
+            document.getElementById('movieGrid').style.display = 'none';
+            document.getElementById('sortSelect').parentElement.style.display = 'none';
+            hideGallery();
+            updateToolbarTitle('🔞 隐私观看记录');
+            loadPrivacyHistory();
+            break;
         case 'jav':
             document.getElementById('movieGrid').style.display = 'grid';
             hideGallery();
@@ -14245,10 +14326,16 @@ function switchView(view) {
             hideGallery();
             loadSettings();
             break;        case 'new-releases':
-            document.getElementById('movieGrid').style.display = 'grid';
+            document.getElementById('movieGrid').style.display = 'none';
             document.getElementById('sortSelect').parentElement.style.display = 'none';
             hideGallery();
-            loadNewReleases();
+            updateToolbarTitle('🔔 新作监视');
+            /* 2026-11-28 改版：优先走 InsightsV2（SVG 时间线轨道），缺失时回退旧网格渲染 */
+            if (window.InsightsV2) window.InsightsV2.newReleases('all');
+            else {
+                document.getElementById('movieGrid').style.display = 'grid';
+                loadNewReleases();
+            }
             break;
         case 'anime':
             document.getElementById('movieGrid').style.display = 'grid';
@@ -14323,14 +14410,33 @@ function switchView(view) {
             document.getElementById('sortSelect').parentElement.style.display = 'none';
             hideGallery();
             updateToolbarTitle('📈 年度报告');
-            if (window.Features && window.Features.showAnnual) window.Features.showAnnual();
+            /* 2026-11-28 改版：优先走 InsightsV2（SVG 高展示性设计），缺失时回退旧渲染 */
+            if (window.InsightsV2) window.InsightsV2.annual('all');
+            else if (window.Features && window.Features.showAnnual) window.Features.showAnnual();
+            break;
+        case 'annual-adult':
+            document.getElementById('movieGrid').style.display = 'none';
+            document.getElementById('sortSelect').parentElement.style.display = 'none';
+            hideGallery();
+            updateToolbarTitle('📈 年度报告');
+            if (window.InsightsV2) window.InsightsV2.annual('adult');
+            else if (window.Features && window.Features.showAnnual) window.Features.showAnnual();
             break;
         case 'scrape-failures':
             document.getElementById('movieGrid').style.display = 'none';
             document.getElementById('sortSelect').parentElement.style.display = 'none';
             hideGallery();
             updateToolbarTitle('⚠️ 刮削失败');
-            if (window.Features && window.Features.showFailures) window.Features.showFailures();
+            if (window.InsightsV2) window.InsightsV2.scrapeFailures('all');
+            else if (window.Features && window.Features.showFailures) window.Features.showFailures();
+            break;
+        case 'scrape-failures-adult':
+            document.getElementById('movieGrid').style.display = 'none';
+            document.getElementById('sortSelect').parentElement.style.display = 'none';
+            hideGallery();
+            updateToolbarTitle('⚠️ 刮削失败');
+            if (window.InsightsV2) window.InsightsV2.scrapeFailures('adult');
+            else if (window.Features && window.Features.showFailures) window.Features.showFailures();
             break;
         // ★ 四个在线观看板块（第 16 轮）：共用同一套 macOS 窗口与交互，只是站点集合不同。
         //   板块归属由 Features 里的 BOARD_OF_VIEW 决定，这里只负责把 view 名透传过去。
@@ -14428,13 +14534,30 @@ function switchView(view) {
             document.getElementById('sortSelect').parentElement.style.display = 'none';
             hideGallery();
             updateToolbarTitle('🖼️ 海报健康');
-            // r59：switchView 进入 = 全新进入（不还原旧滚动）；原地重渲的续位由 features.js 的
-            // phActive 标记 + requestPosterHealthResume（F5/顶栏刷新路径）负责。
+            // r59：switchView 进入 = 全新进入（不还原旧滚动）；2026-11-28 改版后由 InsightsV2 全量重渲，
+            // phActive 续位逻辑保留给旧渲染回退路径。
             {
                 const fv = document.getElementById('featureView');
                 if (fv) fv.dataset.phActive = '';
             }
-            if (window.Features && window.Features.showPosterHealth) window.Features.showPosterHealth();
+            if (window.InsightsV2) window.InsightsV2.posterHealth('all');
+            else if (window.Features && window.Features.showPosterHealth) window.Features.showPosterHealth();
+            break;
+        case 'poster-health-adult':
+            document.getElementById('movieGrid').style.display = 'none';
+            document.getElementById('sortSelect').parentElement.style.display = 'none';
+            hideGallery();
+            updateToolbarTitle('🖼️ 海报健康');
+            if (window.InsightsV2) window.InsightsV2.posterHealth('adult');
+            else if (window.Features && window.Features.showPosterHealth) window.Features.showPosterHealth();
+            break;
+        case 'new-releases-adult':
+            document.getElementById('movieGrid').style.display = 'none';
+            document.getElementById('sortSelect').parentElement.style.display = 'none';
+            hideGallery();
+            updateToolbarTitle('🔔 新作监视');
+            if (window.InsightsV2) window.InsightsV2.newReleases('adult');
+            else loadNewReleases();
             break;
     }
 
@@ -15096,12 +15219,144 @@ function renderGuessRail(movies, privacy) {
     bindDetailClicks(grid);
 }
 
+/* ============================================================================
+ * 2026-11-28 · 未观看页 ×2 —— 入库日历版
+ *   隐私内容·未观看（privacy='adult'）：日历口径 = AV/里番（锁联动）；
+ *   媒体库·全库未观看（loadUnwatchedAll）：全类型混合网格 + 分类页签日历
+ *     （影视/动漫/漫画/小说常显，AV·里番页签仅在解锁后出现）。
+ *   日历渲染走 ingest-calendar.js（海报像素格 + 数量角标 + 当日一览）。
+ * ========================================================================== */
 async function loadUnwatched(privacy = 'exclude') {
     if (privacy === 'adult') updateToolbarTitleIcon('adult-unwatched', '未观看');
     else updateToolbarTitle('📺 未观看');
+    const grid = document.getElementById('movieGrid');
+    grid.classList.remove('tree-mode');
+
+    // 顶部入库日历：adult=AV/里番口径；公开版=非隐私口径
+    const mount = document.createElement('div');
+    mount.style.cssText = 'grid-column:1/-1;';
+    if (window.IngestCalendar) {
+        window.IngestCalendar.create(mount, {
+            privacy: privacy === 'adult' ? 'adult' : 'exclude',
+            title: privacy === 'adult' ? 'AV · 里番入库日历' : '入库日历',
+        });
+    }
+    grid.innerHTML = '';
+    grid.appendChild(mount);
+
     let movies = await api.getUnwatchedMovies(50, privacy);
     if (privacy === 'adult') movies = onlyAdultItems(movies);   // round127 · bug2 兜底
-    renderUnwatchedView(movies);
+    appendUnwatchedGrid(movies, privacy === 'adult' ? '全部未观看' : '全部未观看 · 公开向');
+}
+
+/* 全库未观看：全类型混合（AV/里番仅在解锁后纳入），日历带分类页签 */
+async function loadUnwatchedAll() {
+    updateToolbarTitle('📥 全库未观看');
+    const grid = document.getElementById('movieGrid');
+    grid.classList.remove('tree-mode');
+
+    const unlocked = !(window.Gate && window.Gate.ready && !window.Gate.isUnlocked());
+    const privacy = unlocked ? 'all' : 'exclude';
+
+    const TABS = [
+        { key: 'all', label: '全部', privacy: privacy },
+        { key: 'film', label: '影视', types: ['film'] },
+        { key: 'cartoon', label: '动漫', types: ['cartoon'] },
+        { key: 'jav-anime', label: 'AV · 里番', types: ['jav', 'anime'], privacy: 'adult', adultOnly: true },
+        { key: 'comic', label: '漫画', types: ['comic'] },
+        { key: 'novel', label: '小说', types: ['novel'] },
+    ].filter(t => !t.adultOnly || unlocked);
+
+    const mount = document.createElement('div');
+    mount.style.cssText = 'grid-column:1/-1;';
+    if (window.IngestCalendar) {
+        window.IngestCalendar.create(mount, { tabs: TABS, title: '分类入库日历' });
+    }
+    grid.innerHTML = '';
+    grid.appendChild(mount);
+
+    let movies = await api.getUnwatchedMovies(120, privacy === 'all' ? '' : privacy);
+    if (privacy === 'exclude') movies = movies.filter(m => !['jav', 'anime'].includes(String(m.type || '').toLowerCase()));
+    appendUnwatchedGrid(movies, '全部未观看 · ' + movies.length + ' 部');
+}
+
+/* 未观看网格（时间线条带 + 网格，复用旧渲染逻辑；追加在日历下方） */
+function appendUnwatchedGrid(movies, title) {
+    const grid = document.getElementById('movieGrid');
+    const emptyTip = document.getElementById('emptyTip');
+    if (!movies || !movies.length) {
+        emptyTip.style.display = 'block';
+        const tip = document.createElement('div');
+        tip.style.cssText = 'grid-column:1/-1;text-align:center;padding:26px;color:var(--text-muted);font-size:13px;';
+        tip.textContent = '这个口径下暂时没有未观看的内容';
+        grid.appendChild(tip);
+        return;
+    }
+    emptyTip.style.display = 'none';
+
+    const DAY = 86400000;
+    const byAdded = [...movies].sort((a, b) => (b.addedTime || 0) - (a.addedTime || 0));
+    const tlCards = buildTimelineCards(byAdded, { limit: 30 });
+
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'grid-column:1/-1;';
+    wrap.innerHTML = `
+        <div class="tl-wrap">
+            <div class="tl-head">
+                <b>📥 入库时间线</b>
+                <div class="tl-tools">
+                    <input class="tl-search" id="tlSearchInput" type="search" placeholder="搜索片名 / 番号…" autocomplete="off">
+                    <button class="tl-chip active" data-days="0">全部</button>
+                    <button class="tl-chip" data-days="1">今天</button>
+                    <button class="tl-chip" data-days="7">7 天</button>
+                    <button class="tl-chip" data-days="30">30 天</button>
+                </div>
+            </div>
+            <div class="tl-strip">${tlCards}</div>
+            <div class="tl-slider-container" id="tlSliderContainer">
+                <div class="tl-slider-track" id="tlSliderTrack">
+                    <div class="tl-slider-fill" id="tlSliderFill"></div>
+                    <div class="tl-slider-thumb" id="tlSliderThumb" tabindex="0" role="slider" aria-label="海浪滑动条">
+
+                    </div>
+                </div>
+            </div>
+            <div class="tl-note" id="tlNote"></div>
+        </div>
+        <div class="uw-grid-title">${escapeHtml(title || ('全部未观看 · ' + movies.length + ' 部'))}</div>
+        <div class="movie-grid uw-grid">${movies.map(renderMovieCard).join('')}</div>`;
+    grid.appendChild(wrap);
+
+    bindTimelineTools(wrap, byAdded);
+    bindDetailClicks(wrap);
+    wrap.querySelectorAll('.uw-grid .movie-card').forEach(card => {
+        card.addEventListener('click', (e) => {
+            const id = parseInt(card.dataset.id);
+            if (e.ctrlKey || e.metaKey) { toggleSelect(id); return; }
+            showMovieDetail(id);
+        });
+    });
+}
+
+/* 锁未解时的 adult 兜底（与 onlyAdultItems 同口径，供全库未观看使用） */
+function onlyAdultItemsSafe(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(function (m) {
+        return ['jav', 'anime'].indexOf(String((m && m.type) || 'jav').toLowerCase()) >= 0;
+    });
+}
+
+/* 隐私内容观看记录（档案与清单 → data-adult；渲染走 privacy-history.js） */
+async function loadPrivacyHistory() {
+    const fv = document.getElementById('featureView');
+    if (!fv) return;
+    fv.style.display = 'block';
+    if (!window.PrivacyHistory) {
+        fv.innerHTML = '<div class="panel-section"><div class="lan-loading">观看记录模块未加载</div></div>';
+        return;
+    }
+    fv.innerHTML = '';
+    window.PrivacyHistory.create(fv, { days: 120 });
 }
 
 async function loadRecent() {
@@ -18704,13 +18959,19 @@ function isAdultNavHidden() {
     try { return localStorage.getItem('adultNavHidden') !== '0'; } catch (e) { return true; }
 }
 
-// r44：隐私内容独立组的固定成员（与 library.html data-privacy-group 内六项一致）
-const PRIVACY_GROUP_VIEWS = ['movies-adult', 'recent-adult', 'guess-adult', 'hot-adult', 'random-adult', 'unwatched-adult'];
+// r44：隐私内容独立组的固定成员（与 library.html data-privacy-group 内各项一致）
+// 2026-11-28：+ 四大功能页隐私版（新作监视/年度报告/刮削失败/海报健康 -adult）
+const PRIVACY_GROUP_VIEWS = ['movies-adult', 'recent-adult', 'guess-adult', 'hot-adult', 'random-adult', 'unwatched-adult',
+    'new-releases-adult', 'annual-adult', 'scrape-failures-adult', 'poster-health-adult'];
 
 // round42：成人入口「按个显示」偏好（勾选制）。localStorage adultNavItems = {view:0/1}，缺省=显示
 const ADULT_NAV_LIST = [
     ['jav', 'AV 库'], ['anime', '里番库'], ['movies-adult', '全部内容'], ['recent-adult', '观看历史'],
     ['hot-adult', '热门排行'], ['random-adult', '随机推荐'], ['guess-adult', '猜你喜欢'], ['unwatched-adult', '未观看'],
+    /* 2026-11-28：四大功能页隐私版 + 隐私观看记录（随隐私内容设置管理显隐） */
+    ['new-releases-adult', '新作监视（隐私）'], ['annual-adult', '年度报告（隐私）'],
+    ['scrape-failures-adult', '刮削失败（隐私）'], ['poster-health-adult', '海报健康（隐私）'],
+    ['privacy-history', '隐私观看记录'],
     ['actresses', '演员库'],
     ['tags', '标签库'], ['watch', 'AV在线观看'], ['watch-hanime', '里番在线观看'],
 ];

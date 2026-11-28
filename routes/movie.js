@@ -1077,7 +1077,17 @@ router.get('/poster-health', (req, res) => {
             return null;
         };
 
-        const all = db.prepare("SELECT id, title, fileName, type, posterPath, localPosterPath FROM movies").all();
+        let all = db.prepare("SELECT id, title, fileName, type, posterPath, localPosterPath FROM movies").all();
+        // ★ 2026-11-28：?privacy=adult|exclude —— 隐私版/一般版海报健康页共用同一端点，
+        //   adult 只出 AV/里番（NULL type 归 adult，与 recommend.js 口径一致），exclude 反之。
+        const phPrivacy = String(req.query.privacy || '').toLowerCase();
+        if (phPrivacy === 'adult' || phPrivacy === 'exclude') {
+            const isAdultType = (t) => (t === 'jav' || t === 'anime' || t === '' || t == null);
+            all = all.filter(m => {
+                const adult = isAdultType(String(m.type || '').toLowerCase());
+                return phPrivacy === 'adult' ? adult : !adult;
+            });
+        }
         const missing = [];
         const byHash = new Map();
 
@@ -1202,8 +1212,27 @@ router.get('/poster-health/report', async (req, res) => {
     try {
         const posterHealth = require('../utils/poster-health');
         const types = (req.query.types ? String(req.query.types).split(',') : []).filter(Boolean);
+        // ★ 2026-11-28：?privacy=adult|exclude —— 隐私版海报健康体检走类型口径过滤
+        const phPrivacy = String(req.query.privacy || '').toLowerCase();
+        if (phPrivacy === 'adult' || phPrivacy === 'exclude') {
+            const rowTypes = db.prepare('SELECT DISTINCT type FROM movies').all()
+                .map(r => String(r.type || '').toLowerCase()).filter(Boolean);
+            const ADULT_SET = ['jav', 'anime'];
+            const want = phPrivacy === 'adult'
+                ? ADULT_SET.filter(t => rowTypes.includes(t))
+                : rowTypes.filter(t => !ADULT_SET.includes(t));
+            if (want.length) types.push(...want);
+            else if (phPrivacy === 'adult') types.push('jav');   // 库里暂时没有该类型时兜底
+            /* exclude 且库里没有任何非成人类型：必须返回空报告，不能落到
+             * types=[] → auditAll(null) 的全量分支 —— 那会让「一般向」页显示
+             * 含 AV/里番的全库体检结果（实测 2412 张 vs 隐私版 2520，两者几乎重叠）。 */
+            else return res.json({
+                code: 0,
+                data: { total: 0, ok: 0, suspect: 0, bad: 0, missing: 0, noField: 0, byType: {}, items: [], judged: [] },
+            });
+        }
         const r = await posterHealth.auditAll(db, {
-            types: types.length ? types : null,
+            types: types.length ? [...new Set(types)] : null,
             log: s => console.log('[海报体检] ' + s),
         });
         saveHealthToDb(db, r.judged || []);

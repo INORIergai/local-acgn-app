@@ -198,6 +198,8 @@
     <link rel="stylesheet" href="css/round174-amis-theme.css">
     <!-- ★ round191：五套皮肤的语言分化 + 主题卡重制（必须排在全部皮肤层之后、mobile.css 之前） -->
     <link rel="stylesheet" href="css/round191-skins.css">
+    <!-- ★ 2026-11-28：入库日历 / 隐私观看记录 / 四大功能页改版（全部语义令牌，五皮肤自适应；置于 mobile.css 之前） -->
+    <link rel="stylesheet" href="css/insights-v2.css">
     <!-- ★ 移动端适配层必须真正置于整条样式链最末。
          2026-11 实测：此前它排在 round151~168 之前，导致 V5 首页典藏放映台、
          四皮肤拟人首屏、三态书版、V6 阅读大厅/原生流等 15 个后加载补丁
@@ -369,6 +371,10 @@
                 <div class="nav-item" data-view="guess">
                     <span>✨ 猜你喜欢</span>
                 </div>
+                <!-- 2026-11-28：全库未观看（全类型混合；AV/里番条目随隐私锁显隐）+ 分类入库日历 -->
+                <div class="nav-item" data-view="unwatched-all">
+                    <span>📥 全库未观看</span>
+                </div>
             </div>
 
             <!-- round44：隐私内容独立组（不再挂在媒体库组下；六项全部 data-adult，总开关/勾选隐藏时整组消失） -->
@@ -393,6 +399,19 @@
                 <div class="nav-item" data-view="unwatched-adult" data-adult="1">
                     <span>🔞 未观看</span>
                 </div>
+                <!-- 2026-11-28：四大功能页隐私版（与一般版同构，仅入口/锁不同；随隐私锁隐藏） -->
+                <div class="nav-item" data-view="new-releases-adult" data-adult="1">
+                    <span>🔔 新作监视</span>
+                </div>
+                <div class="nav-item" data-view="annual-adult" data-adult="1">
+                    <span>📈 年度报告</span>
+                </div>
+                <div class="nav-item" data-view="scrape-failures-adult" data-adult="1">
+                    <span>⚠️ 刮削失败</span>
+                </div>
+                <div class="nav-item" data-view="poster-health-adult" data-adult="1">
+                    <span>🖼️ 海报健康</span>
+                </div>
             </div>
 
             <div class="sidebar-section">
@@ -407,6 +426,10 @@
                 </div>
                 <div class="nav-item" data-view="favhub">
                     <span>⭐ 收藏夹</span>
+                </div>
+                <!-- 2026-11-28：隐私内容观看记录（对标开源影视 App 历史记录的续播/重看/streak 设计；随锁隐藏） -->
+                <div class="nav-item" data-view="privacy-history" data-adult="1">
+                    <span>🔞 隐私观看记录</span>
                 </div>
                 <div class="nav-item" data-view="novel-records">
                     <span>📖 小说阅读记录</span>
@@ -1335,6 +1358,10 @@
     <script src="js/magic-likes.js"></script>
     <script src="js/command-palette.js"></script>
     <script src="js/features.js"></script>
+    <!-- ★ 2026-11-28：入库日历 / 隐私观看记录 / 四大功能页改版（依赖 app.js 的全局函数，置于其后） -->
+    <script src="js/ingest-calendar.js"></script>
+    <script src="js/privacy-history.js"></script>
+    <script src="js/insights-v2.js"></script>
     <script src="js/home.js"></script>
     <script src="js/title-match.js"></script>
     <script src="js/media-source.js"></script>

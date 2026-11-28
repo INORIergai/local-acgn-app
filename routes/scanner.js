@@ -12,17 +12,35 @@ let scanStatusTimer = null;
 
 // ========== 刮削失败管理 ==========
 // 失败列表（关联影片信息用于展示）
+// ★ 2026-11-28：支持 ?privacy=adult|exclude —— 隐私版/一般版刮削失败页共用同一端点，
+//   adult 只出 AV/里番（NULL type 归 adult，与 recommend.js 口径一致），exclude 反之。
 router.get('/failures', (req, res) => {
     try {
         /* round127：先清掉指向「已删影片 / 已消失文件」的记录，
          * 否则删片之后清单里永远挂着那几条，点刷新也只是重查同一张表。 */
         let pruned = 0;
         try { pruned = pruneDeadScrapeFailures(); } catch (e) { /* 清理失败照常返回列表 */ }
-        const list = getAllScrapeFailures.all().map(f => ({
+        let list = getAllScrapeFailures.all().map(f => ({
             ...f,
             hostPath: toHostPath(f.filePath),
             title: f.title || f.fileName
         }));
+        const privacy = String(req.query.privacy || '').toLowerCase();
+        if (privacy === 'adult' || privacy === 'exclude') {
+            const { db } = require('../utils/db');
+            const isAdultType = (t) => (t === 'jav' || t === 'anime' || t === '' || t == null);
+            const typeByPath = new Map(
+                db.prepare('SELECT filePath, type FROM movies').all()
+                    .map(r => [r.filePath, String(r.type || '').toLowerCase()])
+            );
+            list = list.filter(f => {
+                const t = typeByPath.get(f.filePath) !== undefined
+                    ? typeByPath.get(f.filePath)
+                    : String((f.type || '') || '').toLowerCase();
+                const adult = isAdultType(t);
+                return privacy === 'adult' ? adult : !adult;
+            });
+        }
         res.json({ code: 0, data: list, pruned });
     } catch (e) {
         res.json({ code: -1, msg: e.message });

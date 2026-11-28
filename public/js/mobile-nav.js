@@ -244,14 +244,18 @@
     var BATCH_CAPABLE_VIEWS = {
         'movies': 1, 'jav': 1, 'anime': 1, 'film': 1, 'cartoon': 1,
         'favorites': 1, 'recent': 1, 'unwatched': 1, 'hot': 1,
-        'movies-adult': 1, 'recent-adult': 1, 'hot-adult': 1, 'unwatched-adult': 1
+        'movies-adult': 1, 'recent-adult': 1, 'hot-adult': 1, 'unwatched-adult': 1,
+        'unwatched-all': 1   /* 2026-11-28：全库未观看 */
     };
     var TREE_VIEWS = { 'comic': 1, 'novel': 1 };
     var SORT_HIDDEN_VIEWS = {
         'home': 1, 'settings': 1, 'annual': 1, 'scrape-failures': 1, 'poster-health': 1,
         'actresses': 1, 'tags': 1, 'favhub': 1, 'watch': 1, 'watch-hub': 1,
         'watch-anime': 1, 'watch-comic': 1, 'watch-novel': 1, 'watch-hanime': 1,
-        'acg-rank': 1, 'ms': 1, 'new-releases': 1
+        'acg-rank': 1, 'ms': 1, 'new-releases': 1,
+        /* 2026-11-28：新功能页（日历/改版四页/观看记录）与旧四页同性质，隐藏排序 */
+        'annual-adult': 1, 'scrape-failures-adult': 1, 'poster-health-adult': 1,
+        'new-releases-adult': 1, 'privacy-history': 1
     };
 
     function ensureContextBar() {
@@ -529,7 +533,7 @@
         var v = view;
         if (view === 'novel') v = 'comic';
         if (view === 'film' || view === 'cartoon' || view === 'jav' || view === 'anime' ||
-            view === 'hot' || view === 'random' || view === 'unwatched' || view === 'recent') {
+            view === 'hot' || view === 'random' || view === 'unwatched' || view === 'unwatched-all' || view === 'recent') {
             v = 'movies';
         }
         if (view === 'guess' || view === 'guess-grid' || view === 'guess-magic') v = 'home';

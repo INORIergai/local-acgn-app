@@ -293,7 +293,9 @@
 
     async function loadFailureCount() {
         try {
-            const res = await fetch('/api/scanner/failures');
+            /* 2026-11-28：口径对齐 —— 一般向「刮削失败」页（InsightsV2）取 ?privacy=exclude，
+             * 徽标若仍取全量（含 AV/里番）就会出现「徽标 164 / 点进去 0」的错位。 */
+            const res = await fetch('/api/scanner/failures?privacy=exclude');
             const data = await res.json();
             updateFailureCount((data.data || []).length);
         } catch (e) { }

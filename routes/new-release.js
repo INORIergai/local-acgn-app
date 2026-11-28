@@ -68,9 +68,19 @@ router.get('/timeline', (req, res) => {
         const limit = Math.min(Math.max(Number(req.query.limit) || 800, 1), 3000);
         const since = Date.now() - days * 24 * 60 * 60 * 1000;
 
-        const types = kind === 'all'
+        let types = kind === 'all'
             ? ['new_release', 'comic_new_release', 'novel_new_release']
             : Object.keys(TYPE_MAP).filter(k => TYPE_MAP[k] === kind);
+        /* ★ 2026-11-28：一般向「新作监视」需排除 AV —— 通知表里 AV 与女优绑定，
+         * 直接混进一般向时间线等于把成人内容放到明面上。隐私版则走 kind=jav。 */
+        if (String(req.query.excludeAdult || '') === '1') {
+            types = types.filter(t => t !== 'new_release');
+        }
+        /* 空集合必须短路返回空：getNotificationsByTypes([]) 不带过滤条件，
+         * 会退化成「全量时间线」（实测 kind=anime 得 153 条，含漫画/轻小说）。 */
+        if (!types.length) {
+            return res.json({ code: 0, data: { since, days, kind, total: 0, groups: [] } });
+        }
 
         const rows = getNotificationsByTypes(types, { since, limit });
 

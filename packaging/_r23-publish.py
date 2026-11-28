@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.8.27'
+TAG = 'v6.9.0'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,14 +35,16 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.8.27：后台分集下载 + 插件商店 + 2.4K 增强
+COMMIT_MSG = """v6.9.0：入库日历 + 隐私内容双入口 + 观看记录
 
-- 后台分集下载：选源后一键投递整季，队列 2 并发，进度/取消/打开位置
-- 2.4K 增强：ffmpeg 放大到 2560×1440 + 轻锐化（确定性画质增强，非 AI 超分）
-- 插件商店：38 个在线源可搜索、按类型筛选、单个启停、检查 Kazumi 规则更新
-- 流代理 token 抽成共享模块，播放与下载共用同一条代理链
+- 入库日历：按月像素格海报墙，右上角数量角标，点日期展开当日入库一览
+- 隐私内容：新作监视 / 年度报告 / 刮削失败 / 海报健康 各出隐私版，随锁显隐
+- 隐私观看记录：续播进度、第 N 次重看、连续天数、12 周热力条
+- 收藏夹：视频播放列表随锁隐藏，详情补收录数/总时长/已看比例/收录跨度
+- 四页改版：SVG 环形健康分、月度双轴折线、女优排行、大数字入场
+- 字体换 iOS 体系（SF Pro / PingFang SC），侧栏字号 +1
 
-版本：6.8.27"""
+版本：6.9.0"""
 
 
 def get_token():
