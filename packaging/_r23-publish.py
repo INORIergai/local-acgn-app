@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.3'
+TAG = 'v6.9.4'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,15 +35,14 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.3：播放器画质增强（NVIDIA VSR + 内置 Anime4K）
+COMMIT_MSG = """v6.9.4：播放器画质 HUD + 按住看原画 + 性能不足自动降档
 
-- 新增「✨ 画质增强」菜单：关闭 / 自动 / 内置增强·效率 / 内置超分·质量 / NVIDIA VSR
-- RTX 走驱动级 VSR，应用自动去圆角/毛玻璃给驱动让路并附开启引导
-- 非 RTX 走内置 Anime4K（GLSL 随包，无需下载）：Restore S / Restore M + Upscale x2 M
-- 超分模式接管 VTT 字幕，弹幕/ASS/OSD 层级适配；4K 源自动跳过
-- 6.9.2 的追番搜索/历史观看/播放器 v2 全部保留
+- HUD（I/菜单）：源与输出分辨率、档位、帧耗时、fps、丢帧、缓冲、GPU
+- 按住看原画：内置超分时对比增强前后
+- 质量档持续 >75ms/帧 4 秒自动切效率档（可关）
+- ✨ 生效点亮；快捷键指南补 I；继承 6.9.3 全部画质增强能力
 
-版本：6.9.3"""
+版本：6.9.4"""
 
 
 def get_token():

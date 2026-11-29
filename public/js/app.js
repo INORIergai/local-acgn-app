@@ -17058,6 +17058,10 @@ if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return
             e.preventDefault();
             if (window.PlayerV2 && window.PlayerV2.openEpisodes) window.PlayerV2.openEpisodes();
             return;
+        case 'i': case 'I': // 画质/性能 HUD
+            e.preventDefault();
+            if (window.PlayerSR && window.PlayerSR.toggleHud) window.PlayerSR.toggleHud();
+            return;
         case 'PageUp':
         case 'p':
         case 'P': { // 上一集

@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.3'
-TAG = 'v6.9.3'
+VER = '6.9.4'
+TAG = 'v6.9.4'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -92,18 +92,15 @@ GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 六库合一。数据全部留在本机。
 
-## v6.9.3 · 播放器画质增强（NVIDIA VSR + 内置 Anime4K）
+## v6.9.4 · 播放器画质 HUD + 原画对比 + 自动降档
 
-- 播放器标题栏新增「✨ 画质增强」：关闭 / 自动 / 内置增强·效率 / 内置超分·质量 / NVIDIA VSR。
-- NVIDIA RTX：走驱动级 RTX VSR，应用自动去掉圆角、毛玻璃和滤镜给驱动让路；菜单里附开启步骤。
-- 非 RTX：内置 Anime4K，GLSL 随安装包携带，用户无需下载任何模型。
-  - 效率：Restore CNN S，原生分辨率做线条增强，开销低。
-  - 质量：Restore CNN M + Upscale CNN x2 M，2× 超分，建议独显使用。
-- 超分时 video 由画布替代，VTT 字幕自动改由 HTML 层渲染；弹幕 / ASS / 键盘 OSD 层级已适配。
-- 4K 片源自动跳过内置增强（收益低、显存重）；自动档在非 RTX 机器上保持关闭。
-- 档位会记忆；跨源视频读取失败（CORS）时自动回退并提示，不影响正常播放。
+- 画质/性能 HUD（`I` 键或 ✨ 菜单开合）：源/输出分辨率、当前画质档、帧耗时、视频 fps、丢帧、缓冲、GPU。
+- 「按住看原画」：内置超分时按住即切回原始画面，松手恢复增强，方便判断效果。
+- 性能不足自动降档：质量档持续高于 75ms/帧 4 秒会自动切到效率档，并给提示；菜单里可关闭。
+- ✨ 按钮点亮表示画质增强正在生效；快捷键指南补充 `I`。
+- 6.9.3 的 VSR 让路、内置 Anime4K、4K 源跳过、CORS 回退、VTT 字幕接管全部保留。
 
-6.9.2 用户可直接「⚡ 增量更新」（补丁约 0.1MB）。
+6.9.3 用户可直接「⚡ 增量更新」。
 
 内置 Android v5.2.0 安装包。如有 bug 欢迎提 issue。"""
 

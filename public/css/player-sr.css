@@ -206,3 +206,103 @@
 .sr-guide-gpu { color: var(--text-muted); font-size: 11.5px; word-break: break-all; }
 .sr-guide-tip { color: var(--text-muted); font-size: 11px; }
 .sr-guide-card .btn { margin-top: 8px; }
+
+/* ---------------- P3：画质 HUD / 对比 / 开关 ---------------- */
+#playerModal .sr-hud {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    z-index: 9;
+    max-width: 80%;
+    padding: 7px 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, .62);
+    color: #fff;
+    font: 11px/1.5 var(--font-mono, monospace);
+    white-space: pre;
+    pointer-events: none;
+    text-shadow: 0 1px 2px #000;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+#playerModal .sr-hud[hidden] { display: none !important; }
+#playerModal .player-stage.sr-compare .sr-canvas { display: none !important; }
+#playerModal .player-stage.sr-compare video { opacity: 1 !important; }
+
+#playerModal .ph-btn.on {
+    border-color: var(--pl-accent);
+    color: var(--pl-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--pl-accent) 25%, transparent);
+}
+
+#playerModal .psr-tools {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+}
+#playerModal .psr-toggle,
+#playerModal .psr-compare {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 6px 9px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text);
+    font-size: 11.5px;
+    cursor: pointer;
+}
+#playerModal .psr-toggle:hover,
+#playerModal .psr-compare:hover {
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+    border-color: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+#playerModal .psr-toggle kbd {
+    font-size: 10px;
+    opacity: .6;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0 4px;
+}
+#playerModal .psr-toggle.active { color: var(--primary); }
+#playerModal .psr-check {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    display: inline-block;
+    position: relative;
+    flex: 0 0 auto;
+}
+#playerModal .psr-check.on { background: var(--primary); border-color: var(--primary); }
+#playerModal .psr-check.on::after {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 0;
+    width: 4px;
+    height: 8px;
+    border-right: 2px solid var(--on-primary);
+    border-bottom: 2px solid var(--on-primary);
+    transform: rotate(45deg);
+}
+#playerModal .psr-compare {
+    justify-content: center;
+    border-style: dashed;
+    color: var(--text-muted);
+}
+#playerModal .psr-compare:disabled { opacity: .35; cursor: not-allowed; }
+#playerModal .psr-compare:not(:disabled):active {
+    background: color-mix(in srgb, var(--primary) 22%, transparent);
+    color: var(--primary);
+}
+#playerModal.is-float .sr-hud { font-size: 10px; padding: 6px 8px; max-width: 94%; }
+@media (max-width: 720px) {
+    #playerModal .sr-hud { font-size: 10px; max-width: 94%; }
+}
+

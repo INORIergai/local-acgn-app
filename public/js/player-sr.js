@@ -54,6 +54,13 @@
     let emaMs = 0;
     let slowNotified = false;
     let frames = 0;
+    let hudOn = false;
+    let autoDown = true;
+    let hudTimer = 0;
+    let slowSince = 0;
+    let hudPrev = { t: 0, frames: 0 };
+    const LS_HUD = 'cv.player.hud';
+    const LS_AUTO = 'cv.player.srAutoDown';
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -447,6 +454,19 @@ void main() { gl_FragColor = hook(); }`;
             slowNotified = true;
             notify('画质增强偏慢', '当前档位约 ' + Math.round(emaMs) + 'ms/帧，可换「效率」档');
         }
+        if (autoDown && effective === 'quality') {
+            if (emaMs > 75) {
+                if (!slowSince) slowSince = performance.now();
+                else if (performance.now() - slowSince > 4000) {
+                    slowSince = 0;
+                    notify('已自动降到效率档', '质量档约 ' + Math.round(emaMs) + 'ms/帧');
+                    applyMode('efficiency', true);
+                    return;
+                }
+            } else {
+                slowSince = 0;
+            }
+        }
         updateNote();
     }
 
@@ -481,7 +501,11 @@ void main() { gl_FragColor = hook(); }`;
         generation++;
         pipelineRunning = false;
         if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-        if (els && els.stage) els.stage.classList.remove('sr-on');
+        if (els && els.stage) {
+            els.stage.classList.remove('sr-on');
+            els.stage.classList.remove('sr-compare');
+        }
+        slowSince = 0;
         if (els && els.sub) { els.sub.style.display = 'none'; els.sub.textContent = ''; }
         stages.forEach((st) => disposeStageBuffers(st));
         stages = [];
@@ -638,6 +662,11 @@ void main() { gl_FragColor = hook(); }`;
             guideClose: $('playerSrGuideClose'),
             note: $('playerSrNote'),
             gpu: $('playerSrGpu'),
+            hud: $('playerSrHud'),
+            hudBtn: $('playerSrHudBtn'),
+            autoBtn: $('playerSrAutoBtn'),
+            autoCheck: $('playerSrAutoCheck'),
+            compareBtn: $('playerSrCompareBtn'),
         };
         return els;
     }
@@ -680,10 +709,90 @@ void main() { gl_FragColor = hook(); }`;
         return '关闭';
     }
 
+    function loadFlag(key, def) {
+        try {
+            const v = localStorage.getItem(key);
+            return v == null ? def : v === '1';
+        } catch (e) { return def; }
+    }
+    function saveFlag(key, v) {
+        try { localStorage.setItem(key, v ? '1' : '0'); } catch (e) { /* 忽略 */ }
+    }
+
+    function hudModeLabel() {
+        if (effective === 'vsr') return 'NVIDIA VSR（驱动）';
+        if (effective === 'quality') return '内置超分 2×';
+        if (effective === 'efficiency') return '内置增强';
+        return '关闭';
+    }
+
+    function updateHud() {
+        if (!hudOn || !els || !els.hud) return;
+        const v = els.video;
+        const now = performance.now();
+        const q = (v && typeof v.getVideoPlaybackQuality === 'function') ? v.getVideoPlaybackQuality() : null;
+        const total = q ? q.totalVideoFrames : 0;
+        let fps = 0;
+        if (hudPrev.t && now > hudPrev.t && total >= hudPrev.frames) {
+            fps = (total - hudPrev.frames) * 1000 / (now - hudPrev.t);
+        }
+        hudPrev = { t: now, frames: total };
+        const on = els.stage && els.stage.classList.contains('sr-on');
+        const outW = on ? els.canvas.width : (v ? v.videoWidth : 0);
+        const outH = on ? els.canvas.height : (v ? v.videoHeight : 0);
+        let buf = 0;
+        try {
+            if (v && v.buffered && v.buffered.length) {
+                buf = Math.max(0, v.buffered.end(v.buffered.length - 1) - v.currentTime);
+            }
+        } catch (e) { /* 忽略 */ }
+        const lines = [
+            '源  ' + ((v && v.videoWidth) || '?') + '×' + ((v && v.videoHeight) || '?') + '  →  ' + (outW || '?') + '×' + (outH || '?'),
+            '模式 ' + hudModeLabel() + (pipelineRunning && emaMs ? '  ' + (emaMs < 10 ? emaMs.toFixed(1) : Math.round(emaMs)) + 'ms/帧' : ''),
+            '视频 ' + (fps ? fps.toFixed(1) : '—') + ' fps · 丢帧 ' + (q ? q.droppedVideoFrames : '—'),
+            '缓冲 ' + (buf ? buf.toFixed(1) + 's' : '—') + ' · ' + ((v && v.paused) ? '暂停' : '播放中'),
+            'GPU ' + shortGpu(),
+        ];
+        els.hud.textContent = lines.join('\n');
+    }
+
+    function startHud() {
+        if (hudTimer) return;
+        hudPrev = { t: 0, frames: 0 };
+        updateHud();
+        hudTimer = setInterval(updateHud, 700);
+    }
+    function stopHud() {
+        if (hudTimer) clearInterval(hudTimer);
+        hudTimer = 0;
+    }
+    function applyHud() {
+        if (els && els.hud) els.hud.hidden = !hudOn;
+        if (hudOn) startHud(); else stopHud();
+        updateMenu();
+    }
+    function toggleHud() {
+        hudOn = !hudOn;
+        saveFlag(LS_HUD, hudOn);
+        applyHud();
+    }
+
+    function setCompare(on) {
+        if (!els || !els.stage) return;
+        const usable = effective === 'efficiency' || effective === 'quality';
+        els.stage.classList.toggle('sr-compare', !!on && usable);
+    }
+
+    function toggleAutoDown() {
+        autoDown = !autoDown;
+        saveFlag(LS_AUTO, autoDown);
+        updateMenu();
+    }
+
     function updateNote() {
         if (!els || !els.note) return;
         let txt = 'GPU：' + shortGpu() + ' · 当前：' + effectiveLabel();
-        if (pipelineRunning && emaMs) txt += ' · ' + Math.round(emaMs) + 'ms/帧';
+        if (pipelineRunning && emaMs) txt += ' · ' + (emaMs < 10 ? emaMs.toFixed(1) : Math.round(emaMs)) + 'ms/帧';
         els.note.textContent = txt;
     }
 
@@ -694,6 +803,10 @@ void main() { gl_FragColor = hook(); }`;
                 b.classList.toggle('active', b.getAttribute('data-sr') === activeMode);
             });
         }
+        if (els.btn) els.btn.classList.toggle('on', effective !== 'off');
+        if (els.compareBtn) els.compareBtn.disabled = !(effective === 'efficiency' || effective === 'quality');
+        if (els.autoCheck) els.autoCheck.classList.toggle('on', autoDown);
+        if (els.hudBtn) els.hudBtn.classList.toggle('active', hudOn);
         if (els.gpu) els.gpu.textContent = shortGpu();
         updateNote();
     }
@@ -750,6 +863,18 @@ void main() { gl_FragColor = hook(); }`;
         if (els.guideClose) els.guideClose.addEventListener('click', closeGuide);
         if (els.guide) els.guide.addEventListener('click', (e) => { if (e.target === els.guide) closeGuide(); });
 
+        if (els.hudBtn) els.hudBtn.addEventListener('click', () => { toggleHud(); closeMenu(); });
+        if (els.autoBtn) els.autoBtn.addEventListener('click', () => { toggleAutoDown(); });
+        if (els.compareBtn) {
+            const down = (e) => { e.preventDefault(); setCompare(true); };
+            const up = () => setCompare(false);
+            els.compareBtn.addEventListener('pointerdown', down);
+            els.compareBtn.addEventListener('pointerup', up);
+            els.compareBtn.addEventListener('pointerleave', up);
+            els.compareBtn.addEventListener('pointercancel', up);
+            window.addEventListener('pointerup', up);
+        }
+
         document.addEventListener('click', (e) => {
             if (!els.menu || els.menu.hidden) return;
             if (e.target.closest('#playerSrMenu, #playerSrBtn')) return;
@@ -767,6 +892,9 @@ void main() { gl_FragColor = hook(); }`;
             gpuName = detectGpu();
             nvidia = /(nvidia|geforce|rtx)/i.test(gpuName);
         }
+        hudOn = loadFlag(LS_HUD, false);
+        autoDown = loadFlag(LS_AUTO, true);
+        applyHud();
         updateMenu();
         const stored = loadMode();
         applyMode(stored, false);
@@ -774,6 +902,9 @@ void main() { gl_FragColor = hook(); }`;
 
     function onClose() {
         stopPipeline();
+        stopHud();
+        setCompare(false);
+        if (els && els.hud) els.hud.hidden = true;
         closeMenu();
         closeGuide();
         if (els && els.modal) els.modal.classList.remove('sr-vsr');

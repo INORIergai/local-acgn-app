@@ -899,6 +899,8 @@
                 <div class="ass-sub-layer" id="assSubLayer" style="display:none;" aria-hidden="true"></div>
                 <!-- v6.9.2 P2：超分模式下 video 被隐藏，VTT 字幕改由这层渲染 -->
                 <div class="sr-sub" id="playerSrSub" aria-hidden="true"></div>
+                <!-- v6.9.3 P3：画质/性能 HUD（I 键或菜单开合） -->
+                <div class="sr-hud" id="playerSrHud" hidden aria-hidden="true"></div>
             </div>
             <div class="player-foot">
                 <!-- 主控制行：播放 / 进度 / 音量 / 全屏（v6.9.2 取代原生 controls） -->
@@ -958,6 +960,11 @@
                 <button type="button" class="psr-item" data-sr="quality" role="menuitem"><span>内置超分 · 质量</span><i>2× 放大，适合独显</i></button>
                 <button type="button" class="psr-item" data-sr="vsr" role="menuitem"><span>NVIDIA VSR</span><i>驱动级，需 RTX</i></button>
                 <button type="button" class="psr-guide" id="playerSrGuideBtn">NVIDIA 超分怎么开？</button>
+                <div class="psr-tools">
+                    <button type="button" class="psr-toggle" id="playerSrHudBtn"><span>画质信息</span><kbd>I</kbd></button>
+                    <button type="button" class="psr-toggle" id="playerSrAutoBtn"><span>性能不足自动降档</span><i class="psr-check" id="playerSrAutoCheck"></i></button>
+                    <button type="button" class="psr-compare" id="playerSrCompareBtn" disabled>按住看原画</button>
+                </div>
                 <div class="psr-note" id="playerSrNote">正在检测 GPU…</div>
             </div>
             <!-- 浮窗缩放手柄（仅浮窗模式显示） -->
@@ -1198,6 +1205,10 @@
                         <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
                             <span style="color:var(--text-muted);">选集（追番在线季）</span>
                             <span class="sc-keys"><kbd>E</kbd></span>
+                        </div>
+                        <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
+                            <span style="color:var(--text-muted);">画质 / 性能信息</span>
+                            <span class="sc-keys"><kbd>I</kbd></span>
                         </div>
                         <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
                             <span style="color:var(--text-muted);">关菜单 / 退全屏 / 关播放器</span>
