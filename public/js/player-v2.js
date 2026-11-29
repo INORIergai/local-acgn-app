@@ -340,6 +340,8 @@
         try { window.updatePlayerQueueUI(); } catch (e) { /* 忽略 */ }
         // 新片开始，抽屉先收起
         closeDrawer();
+        /* v6.9.2 P2：画质增强跟随播放器生命周期（换集会重建纹理） */
+        if (window.PlayerSR && window.PlayerSR.onOpen) window.PlayerSR.onOpen();
     }
 
     function onClose() {
@@ -347,6 +349,7 @@
         document.body.classList.remove('player-float');
         clearTimeout(clickTimer);
         clickTimer = 0;
+        if (window.PlayerSR && window.PlayerSR.onClose) window.PlayerSR.onClose();
     }
 
     // ----------------------------------------------------------------

@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.2'
+TAG = 'v6.9.3'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,17 +35,15 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.2：追番搜索 + 历史观看 + 播放器 v2（控制条/选集/浮窗）+ v8 图标与五皮肤
+COMMIT_MSG = """v6.9.3：播放器画质增强（NVIDIA VSR + 内置 Anime4K）
 
-- 追番页搜索：本地追番 + Bangumi 在线番剧库 + 在线源兜底
-- 追番页「继续观看」：每部番最近一集断点续播；源失效自动回详情重新搜源
-- 播放器 v2：自定义控制条取代原生 controls；全屏保留控制条；选集抽屉（E/☰）
-- 浮窗播放：拖拽 / 缩放 / 记忆位置，主应用保持可操作
-- 点外不关闭 / 键盘归播放器 / Esc 分层 / 五皮肤播放器配色 / 墨主题硬边
-- 修：本地集进度回写、全屏后方向键、追番标签透底花纹
-- 保留 v8 图标分件与五皮肤新色板
+- 新增「✨ 画质增强」菜单：关闭 / 自动 / 内置增强·效率 / 内置超分·质量 / NVIDIA VSR
+- RTX 走驱动级 VSR，应用自动去圆角/毛玻璃给驱动让路并附开启引导
+- 非 RTX 走内置 Anime4K（GLSL 随包，无需下载）：Restore S / Restore M + Upscale x2 M
+- 超分模式接管 VTT 字幕，弹幕/ASS/OSD 层级适配；4K 源自动跳过
+- 6.9.2 的追番搜索/历史观看/播放器 v2 全部保留
 
-版本：6.9.2"""
+版本：6.9.3"""
 
 
 def get_token():

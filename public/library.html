@@ -221,6 +221,8 @@
     <link rel="stylesheet" href="css/icon-motion.css">
     <!-- v6.9.2 P1：播放器 v2（主题令牌 / 自定义控制条 / 浮窗 / 选集抽屉） -->
     <link rel="stylesheet" href="css/player-v2.css">
+    <!-- v6.9.2 P2：画质增强（VSR / 内置 Anime4K） -->
+    <link rel="stylesheet" href="css/player-sr.css">
 </head>
 
 <body>
@@ -877,6 +879,7 @@
                 <span class="ph-avid" id="playerAvid"></span>
                 <span class="ph-ep" id="playerEpBadge" hidden></span>
                 <div class="ph-actions">
+                    <button type="button" class="ph-btn" id="playerSrBtn" title="画质增强（NVIDIA VSR / 内置 Anime4K）" aria-label="画质增强">✨</button>
                     <button type="button" class="ph-btn" id="playerEpisodesBtn" title="选集（快捷键 E）" aria-label="选集" hidden>☰</button>
                     <button type="button" class="ph-btn" id="playerFloatBtn" title="浮窗 / 剧场（双击标题栏也可切换）" aria-label="切换浮窗">⇱</button>
                     <button type="button" class="close-btn" id="closePlayer" aria-label="关闭">&times;</button>
@@ -884,6 +887,8 @@
             </div>
             <div class="player-stage" id="playerStage" tabindex="-1">
                 <video id="videoPlayer" playsinline title="空格=播放/暂停 · ←/→=±5s（长按渐进） · ↑/↓=音量 · M=静音 · F=全屏 · [ ]=倍速 · E=选集"></video>
+                <!-- v6.9.2 P2：内置超分画布（Anime4K WebGL2）；关闭时 display:none -->
+                <canvas id="playerSrCanvas" class="sr-canvas" aria-hidden="true"></canvas>
                 <!-- 暂停时的中央播放键（点击穿透到舞台） -->
                 <div class="player-bigplay" id="playerBigPlay" aria-hidden="true">▶</div>
                 <!-- 长按渐进快进 / 单次快进的屏幕反馈 -->
@@ -892,6 +897,8 @@
                 <div class="danmaku-layer" id="danmakuLayer"></div>
                 <!-- v6.4.0：ASS 特效字幕层（HTML 渲染，不依赖 track ::cue） -->
                 <div class="ass-sub-layer" id="assSubLayer" style="display:none;" aria-hidden="true"></div>
+                <!-- v6.9.2 P2：超分模式下 video 被隐藏，VTT 字幕改由这层渲染 -->
+                <div class="sr-sub" id="playerSrSub" aria-hidden="true"></div>
             </div>
             <div class="player-foot">
                 <!-- 主控制行：播放 / 进度 / 音量 / 全屏（v6.9.2 取代原生 controls） -->
@@ -942,8 +949,35 @@
                     <div class="ppd-preview-dur" id="ppdPreviewDur"></div>
                 </div>
             </div>
+            <!-- v6.9.2 P2：画质增强菜单 -->
+            <div class="psr-menu" id="playerSrMenu" hidden role="menu" aria-label="画质增强">
+                <div class="psr-head"><b>画质增强</b><span id="playerSrGpu"></span></div>
+                <button type="button" class="psr-item" data-sr="off" role="menuitem"><span>关闭</span><i>原始画面</i></button>
+                <button type="button" class="psr-item" data-sr="auto" role="menuitem"><span>自动（推荐）</span><i>RTX 走 VSR，其他关闭</i></button>
+                <button type="button" class="psr-item" data-sr="efficiency" role="menuitem"><span>内置增强 · 效率</span><i>线条增强，开销低</i></button>
+                <button type="button" class="psr-item" data-sr="quality" role="menuitem"><span>内置超分 · 质量</span><i>2× 放大，适合独显</i></button>
+                <button type="button" class="psr-item" data-sr="vsr" role="menuitem"><span>NVIDIA VSR</span><i>驱动级，需 RTX</i></button>
+                <button type="button" class="psr-guide" id="playerSrGuideBtn">NVIDIA 超分怎么开？</button>
+                <div class="psr-note" id="playerSrNote">正在检测 GPU…</div>
+            </div>
             <!-- 浮窗缩放手柄（仅浮窗模式显示） -->
             <div class="player-resize" id="playerResize" hidden aria-hidden="true"></div>
+        </div>
+    </div>
+    
+    <!-- v6.9.2 P2：NVIDIA VSR 引导（应用内无法开关驱动，只做说明） -->
+    <div class="sr-guide" id="playerSrGuide" hidden>
+        <div class="sr-guide-card" role="dialog" aria-modal="true" aria-label="NVIDIA 超分说明">
+            <h3>NVIDIA 超分（RTX VSR）</h3>
+            <div id="playerSrGuideBody"></div>
+            <div class="sr-guide-steps">
+                <p><b>1</b> 打开 NVIDIA 控制面板 →「调整视频图像设置」。</p>
+                <p><b>2</b> 勾选「RTX 视频增强」→ 超分辨率选「质量」或「自动」。</p>
+                <p><b>3</b> 保持硬件加速开启（本应用默认开启），全屏或放大窗口效果更明显。</p>
+            </div>
+            <p class="sr-guide-gpu">检测到：<span id="playerSrGuideGpu">—</span></p>
+            <p class="sr-guide-tip">VSR 由驱动接管，应用内无法检测是否生效；没检测到 RTX 时请用「内置增强 / 内置超分」。</p>
+            <button type="button" class="btn btn-sm" id="playerSrGuideClose">知道了</button>
         </div>
     </div>
     
@@ -1392,6 +1426,8 @@
     <script src="js/player-enhance.js"></script>
     <!-- v6.9.2 P1：播放器 v2（自定义控制条 / 选集抽屉 / 浮窗，必须在 app.js + series-view.js 之后） -->
     <script src="js/player-v2.js"></script>
+    <!-- v6.9.2 P2：画质增强（依赖 player-v2 的 onOpen/onClose） -->
+    <script src="js/player-sr.js"></script>
     <script src="js/tags-ui.js"></script>
     <script src="js/magic-likes.js"></script>
     <script src="js/command-palette.js"></script>

@@ -1,0 +1,208 @@
+/* ================================================================
+   player-sr.css —— 播放器画质增强（v6.9.2 P2）
+     · 内置 Anime4K：canvas 盖在 video 上，video 透明但继续解码
+     · 超分模式下 VTT 字幕改由 .sr-sub 渲染（video 隐藏后原生 cue 看不到）
+     · NVIDIA VSR：只做「不挡路」的 CSS 降级 + 引导
+   ================================================================ */
+
+#playerModal .sr-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+    z-index: 2;
+    display: none;
+    pointer-events: none;
+}
+#playerModal .player-stage.sr-on .sr-canvas { display: block; }
+#playerModal .player-stage.sr-on video { opacity: 0 !important; }
+/* 键盘快进的 OSD 必须盖在超分画布上 */
+#playerModal .player-osd { z-index: 8; }
+
+/* 超分模式下的 VTT 字幕层（替代被隐藏的 video 原生 cue） */
+#playerModal .sr-sub {
+    position: absolute;
+    left: 50%;
+    bottom: 10%;
+    transform: translateX(-50%);
+    z-index: 7;
+    max-width: 92%;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, .55);
+    color: #fff;
+    font-size: 1.05em;
+    line-height: 1.35;
+    text-align: center;
+    white-space: pre-line;
+    text-shadow: 0 1px 3px #000, 0 0 2px #000;
+    display: none;
+    pointer-events: none;
+}
+
+/* ---------------- 画质增强菜单 ---------------- */
+#playerModal .psr-menu {
+    position: absolute;
+    z-index: 70;
+    right: 54px;
+    top: 54px;
+    width: 270px;
+    padding: 8px;
+    background: var(--bg-elevated);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, .35);
+}
+#playerModal .psr-menu[hidden] { display: none !important; }
+#playerModal .psr-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px 8px;
+    font-size: 12.5px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 6px;
+}
+#playerModal .psr-head b { font-size: 12.5px; }
+#playerModal .psr-head span {
+    color: var(--text-muted);
+    font-size: 10.5px;
+    max-width: 62%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#playerModal .psr-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    text-align: left;
+    padding: 7px 9px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    transition: background .14s ease, border-color .14s ease;
+}
+#playerModal .psr-item span { font-size: 12.5px; }
+#playerModal .psr-item i {
+    font-style: normal;
+    font-size: 10.5px;
+    color: var(--text-muted);
+}
+#playerModal .psr-item:hover {
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+    border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+#playerModal .psr-item.active {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+    border-color: var(--primary);
+}
+#playerModal .psr-item.active span { color: var(--primary); font-weight: 600; }
+#playerModal .psr-guide {
+    width: 100%;
+    margin-top: 6px;
+    padding: 7px;
+    border: 1px dashed var(--border);
+    border-radius: 9px;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 11.5px;
+    cursor: pointer;
+}
+#playerModal .psr-guide:hover { color: var(--primary); border-color: var(--primary); }
+#playerModal .psr-note {
+    padding: 7px 8px 3px;
+    margin-top: 6px;
+    border-top: 1px solid var(--border);
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+#playerModal.is-float .psr-menu {
+    right: 10px;
+    top: 46px;
+    width: calc(100% - 20px);
+    max-height: 62%;
+    overflow-y: auto;
+}
+@media (max-width: 720px) {
+    #playerModal .psr-menu {
+        left: 10px;
+        right: 10px;
+        width: auto;
+        top: 50px;
+        max-height: 58vh;
+        overflow-y: auto;
+    }
+}
+
+/* ---------------- NVIDIA VSR：给驱动让路 ---------------- */
+#playerModal.sr-vsr {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+#playerModal.sr-vsr .modal-content,
+#playerModal.sr-vsr .player-head,
+#playerModal.sr-vsr .player-foot {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+#playerModal.sr-vsr .player-stage {
+    border-radius: 0 !important;
+    overflow: visible !important;
+}
+#playerModal.sr-vsr .player-stage video { border-radius: 0 !important; }
+#playerModal.sr-vsr .player-stage::after { display: none !important; }
+
+/* ---------------- 引导弹层 ---------------- */
+.sr-guide {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, .62);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+.sr-guide[hidden] { display: none !important; }
+.sr-guide-card {
+    width: min(470px, 92vw);
+    max-height: 86vh;
+    overflow: auto;
+    padding: 20px 22px;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--card-bg);
+    color: var(--text);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .45);
+}
+.sr-guide-card h3 { margin: 0 0 10px; font-size: 17px; }
+.sr-guide-card p { margin: 6px 0; font-size: 12.5px; line-height: 1.6; }
+.sr-guide-steps p { color: var(--text-muted); }
+.sr-guide-steps b {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: var(--on-primary);
+    font-size: 11px;
+}
+.sr-guide-ok { color: var(--success, #3f9e5a); }
+.sr-guide-warn { color: var(--danger, #c45545); }
+.sr-guide-gpu { color: var(--text-muted); font-size: 11.5px; word-break: break-all; }
+.sr-guide-tip { color: var(--text-muted); font-size: 11px; }
+.sr-guide-card .btn { margin-top: 8px; }
