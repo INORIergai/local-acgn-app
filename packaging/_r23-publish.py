@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.8'
+TAG = 'v6.9.9'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,15 +35,15 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.8：阅读界面重排 + 播放器拖动修复
+COMMIT_MSG = """v6.9.9：新增追剧 + 阅读界面重排 + 播放器拖动修复
 
-- 漫画/小说/网文收成页内三胶囊，侧栏三入口合并为一个「在线阅读」
-- 两个搜索框合一：输入过滤、回车跨源，结果直接铺在书墙
-- 书墙失败给错误卡（人话+重试+改用其它源）
-- 修 DoH 兜底把 IPv4 配 IPv6 family 导致 Invalid IP address: undefined
-- 播放器剧场模式也能拖（拖即转浮窗），拖出窗口自动转独立窗口
+- 新增追剧页（TMDB 新剧表/热门榜 + MacCMS 多源搜索/分集）
+- 阅读界面：三板块胶囊 + 单搜索框（输入过滤/回车跨源）+ 错误卡
+- 播放器剧场模式可拖，拖出窗口自动转独立窗口
+- 修 DoH 兜底 IPv4 配 IPv6 family 的 Invalid IP address
+- 追番/追剧按 type 隔离，共用同一套视图
 
-版本：6.9.8"""
+版本：6.9.9"""
 
 
 def get_token():

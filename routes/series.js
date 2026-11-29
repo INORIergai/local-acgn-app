@@ -93,7 +93,11 @@ router.get('/list', (req, res) => {
 
 router.get('/follows', (req, res) => {
   try {
-    res.json({ code: 0, data: sdb.getFollowBoard(String(req.query.status || '')) });
+    /* v6.9.9：type 可选（cartoon=追番 / drama=追剧）；不传则返回全部，保持旧行为 */
+    res.json({
+      code: 0,
+      data: sdb.getFollowBoard(String(req.query.status || ''), String(req.query.type || '')),
+    });
   } catch (e) { res.json({ code: -1, msg: e.message }); }
 });
 
@@ -102,6 +106,44 @@ router.get('/follows', (req, res) => {
 router.get('/history', (req, res) => {
   try {
     res.json({ code: 0, data: sdb.getRecentEpisodes(req.query.limit) });
+  } catch (e) { res.json({ code: -1, msg: e.message }); }
+});
+
+/* ================================================================
+ * v6.9.9 · 追剧元数据（TMDB）
+ * 追番的「本周放送 / 热门排行」来自 ACG 日历与 Bangumi；
+ * 追剧用等价的 TMDB 新剧表与趋势榜。全部失败降级为空，不阻塞页面。
+ * 路由放在裸 /:id 之前，避免被参数路由吞掉。
+ * ================================================================ */
+router.get('/drama/calendar', async (req, res) => {
+  try {
+    const dc = require('../utils/drama-calendar');
+    const d = await dc.calendar();
+    res.json({ code: 0, data: d });
+  } catch (e) { res.json({ code: -1, msg: e.message, data: { recent: [], onAir: [] } }); }
+});
+
+router.get('/drama/rank', async (req, res) => {
+  try {
+    const dc = require('../utils/drama-calendar');
+    const d = await dc.rank();
+    res.json({ code: 0, data: d });
+  } catch (e) { res.json({ code: -1, msg: e.message, data: { items: [] } }); }
+});
+
+router.get('/drama/search', async (req, res) => {
+  try {
+    const dc = require('../utils/drama-calendar');
+    const d = await dc.search(String(req.query.q || ''));
+    res.json({ code: 0, data: d });
+  } catch (e) { res.json({ code: -1, msg: e.message, data: { items: [] } }); }
+});
+
+router.get('/drama/detail/:tvId', async (req, res) => {
+  try {
+    const dc = require('../utils/drama-calendar');
+    const d = await dc.detail(req.params.tvId);
+    res.json({ code: d ? 0 : -1, data: d, msg: d ? '' : '取不到剧集详情' });
   } catch (e) { res.json({ code: -1, msg: e.message }); }
 });
 
@@ -246,7 +288,8 @@ router.post('/match-online', async (req, res) => {
     const online = require('../utils/series-online');
     const found = await online.searchAllWeb(keyword, {
       timeout: Number(req.body.timeout) || 12000,
-      force: req.body.force === true
+      force: req.body.force === true,
+      media: String(req.body.media || 'anime')
     });
     const autoPick = online.pickBest(found.hits, keyword);
     // captcha 源单独拎出来，前端给「去验证」入口（不然用户只看到"没有结果"）
@@ -277,6 +320,7 @@ router.post('/episode/sources', async (req, res) => {
     const found = await online.searchAllWeb(kw, {
       timeout: Number(req.body.timeout) || 10000,
       force: req.body.force === true,
+      media: String(req.body.media || 'anime'),
     });
     const maxSources = Math.min(12, Math.max(1, Number(req.body.maxSources) || 8));
     const targets = (found.hits || []).slice(0, maxSources);
@@ -385,6 +429,7 @@ router.post('/sources', async (req, res) => {
         const found = await online.searchAllWeb(keyword, {
             timeout: Number(req.body.timeout) || 12000,
             force: req.body.force === true,
+            media: String(req.body.media || 'anime'),
         });
         const { titleScore } = online;
         const seen = new Set();

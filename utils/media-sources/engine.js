@@ -558,11 +558,14 @@ function loadSources(force) {
         }
         // Kazumi 规则是「顶层字段」结构（name/baseURL/searchMode...），没有 arguments 包一层
         const isKazumi = String(def.factoryId || '') === 'kazumi';
+        const isMacCms = String(def.factoryId || '') === 'maccms';
         const args = def.arguments || (isKazumi ? def : {});
         const sc = args.searchConfig || {};
         // json-api 源没有 searchUrl，入口在 search.request.url；统一给一个「搜索地址」便于状态灯/UI
+        // maccms 源的入口是 args.api（苹果CMS JSON 接口）
         const searchEntry = sc.searchUrl
             || String((sc.search && sc.search.request && sc.search.request.url) || '')
+            || (isMacCms ? String(args.api || '') : '')
             || (isKazumi ? String(def.searchURL || (def.searchApiConfig && def.searchApiConfig.request && def.searchApiConfig.request.url) || '') : '');
         const host = hostOf(searchEntry);
         const rec = {
@@ -573,6 +576,9 @@ function loadSources(force) {
             factoryId: def.factoryId,
             version: def.version || 1,
             kind: def.factoryId === 'rss' ? 'bt' : 'web',
+            /* v6.9.9：maccms 源按 media 分「追剧」还是「追番」，
+               默认 drama（这类源绝大多数是影视剧，不是新番）。 */
+            media: isMacCms ? String(args.media || 'drama') : 'anime',
             tier: typeof args.tier === 'number' ? args.tier : (isKazumi ? 2 : 9),
             host,
             searchUrl: searchEntry,
@@ -635,6 +641,9 @@ function urlCandidates(text) {
 
 async function searchOn(source, keyword, opts = {}) {
     if (source.factoryId === 'json-api') return searchOnApi(source, keyword, opts);
+    /* v6.9.9：MacCMS（苹果CMS）JSON 源 —— 追剧页的主力源类型。
+       协议见 utils/media-sources/maccms.js 顶部注释。 */
+    if (source.factoryId === 'maccms') return searchOnMacCms(source, keyword, opts);
     if (source.factoryId === 'kazumi') {
         // Kazumi 原生规则：XPath 或 JSON API，规则形态由 source.def 顶层字段决定
         const kz = require('./kazumi');
@@ -677,9 +686,68 @@ async function searchOn(source, keyword, opts = {}) {
 }
 
 /**
- * round185 · json-api 工厂（稀饭动漫 Next 这类纯 RPC 源）。
- * 与 web-selector 的本质区别：没有可解析的 HTML，全部是 JSON 接口 + 受限 JSONPath。
+ * v6.9.9 · MacCMS（苹果CMS）搜索。
+ * 只依赖 args.api（形如 https://host/api.php/provide/vod），关键词只进 query。
+ * 失败时按「空结果 / 网络错误 / 源站业务错误」分类，便于前端显示可操作原因。
  */
+async function searchOnMacCms(source, keyword, opts = {}) {
+    const mc = require('./maccms');
+    const args = source.def.arguments || {};
+    const api = String(args.api || '');
+    if (!/^https?:\/\//i.test(api)) return { items: [], error: '该源没有配置 api', state: 'error' };
+    const kw = String(keyword || '').trim();
+    if (!kw) return { items: [], error: '缺少关键词', state: 'error' };
+    const searchOpt = args.search || {};
+    const target = mc.buildSearchUrl(api, kw, opts.page || 1, {
+        ac: searchOpt.ac || 'detail',
+        param: searchOpt.param || 'wd',
+        pageParam: searchOpt.pageParam || 'pg',
+        extend: searchOpt.extend || '',
+    });
+    const r = await grab(target, {
+        timeout: opts.timeout || 15000,
+        headers: Object.assign(mc.defaultHeaders(args.detail || ''), args.headers || {}),
+        referer: args.detail || target,
+    });
+    if (!r.ok) {
+        const cls = classifyHttp(r);
+        return { items: [], error: cls.error, state: cls.state };
+    }
+    let json = null;
+    try { json = JSON.parse(r.text); } catch (e) {
+        /* 返回 HTML 而不是 JSON —— 通常是被 WAF 挡了或域名挂了 */
+        return { items: [], error: '源站返回的不是 JSON（可能被拦截或已改版）', state: 'error' };
+    }
+    const parsed = mc.parseList(json);
+    if (!parsed.ok) return { items: [], error: parsed.error, state: 'error' };
+    const items = parsed.items.map((it) => {
+        const item = mc.toSearchItem(it, api);
+        return {
+            name: item.name,
+            url: item.url,
+            cover: item.cover,
+            latest: item.latest,
+            author: item.author,
+            sourceId: source.id,
+            sourceName: source.name,
+            tier: source.tier,
+            kind: 'web',
+            vodId: item.vodId,
+            typeName: item.typeName,
+            year: item.year,
+            remarks: item.remarks,
+        };
+    });
+    return {
+        items,
+        error: items.length ? '' : '',
+        state: items.length ? 'success' : 'noResult',
+        page: parsed.page,
+        pageCount: parsed.pageCount,
+    };
+}
+
+
 async function searchOnApi(source, keyword, opts = {}) {
     const sc = source.def.arguments.searchConfig || {};
     const cfg = sc.search || {};
@@ -856,6 +924,8 @@ function parseRss(xml, source, kw) {
 // ==================================================================
 async function episodesOf(source, detailUrl, opts = {}) {
     if (source.factoryId === 'json-api') return episodesOfApi(source, detailUrl, opts);
+    /* v6.9.9：MacCMS 分集 —— 从详情接口的 vod_play_url 解析（$$$ 线路 / # 分集 / $ 名称） */
+    if (source.factoryId === 'maccms') return episodesOfMacCms(source, detailUrl, opts);
     if (source.factoryId === 'kazumi') {
         const kz = require('./kazumi');
         const r = await kz.episodes(source.def, detailUrl, { grab, timeout: opts.timeout || 15000 });
@@ -999,8 +1069,70 @@ async function episodesOf(source, detailUrl, opts = {}) {
 }
 
 /** round185 · json-api 剧集：subject.request 拿详情 JSON，按 grouped 频道 + episodes 模板展开 */
-async function episodesOfApi(source, detailUrl, opts = {}) {
-    const sc = source.def.arguments.searchConfig || {};
+/**
+ * v6.9.9 · MacCMS 分集解析。
+ * detailUrl 就是 searchOnMacCms 产出的 `{api}?ac=detail&ids=<vodId>`，直接请求即可。
+ * 返回统一结构 [{name, sort, url, channel, channelIndex, direct}]，
+ * 与现有 player-v2 的选集抽屉 / 自动换源逻辑兼容。
+ */
+async function episodesOfMacCms(source, detailUrl, opts = {}) {
+    const mc = require('./maccms');
+    const args = source.def.arguments || {};
+    const r = await grab(detailUrl, {
+        timeout: opts.timeout || 15000,
+        headers: Object.assign(mc.defaultHeaders(args.detail || ''), args.headers || {}),
+        referer: args.detail || detailUrl,
+    });
+    if (!r.ok) {
+        const cls = classifyHttp(r);
+        return { episodes: [], error: cls.error, state: cls.state };
+    }
+    let json = null;
+    try { json = JSON.parse(r.text); } catch (e) {
+        return { episodes: [], error: '详情接口返回的不是 JSON', state: 'error' };
+    }
+    const parsed = mc.parseList(json);
+    if (!parsed.ok) return { episodes: [], error: parsed.error, state: 'error' };
+    const vod = parsed.items[0];
+    if (!vod) return { episodes: [], error: '详情里没有这条作品', state: 'noResult' };
+    const all = mc.parsePlayUrl(vod.playFrom, vod.playUrl);
+    if (!all.length) {
+        return {
+            episodes: [], error: '这个源没有返回播放地址（可能只有网页播放页）',
+            state: 'noResult', vod,
+        };
+    }
+    /* 默认线路优先 m3u8，其余线路也保留（前端可切换）。
+       排序：先按线路出现顺序，再按集名里的数字。 */
+    const best = mc.pickBestChannel(all);
+    const bestChannel = best.length ? best[0].channel : '';
+    const ordered = all.slice().sort((a, b) => {
+        if (a.channel === bestChannel && b.channel !== bestChannel) return -1;
+        if (b.channel === bestChannel && a.channel !== bestChannel) return 1;
+        return 0;
+    });
+    const episodes = ordered.map((e, i) => ({
+        name: e.name,
+        sort: (function () {
+            const m = /(\d+(?:\.\d+)?)/.exec(e.name || '');
+            return m ? parseFloat(m[1]) : (i + 1);
+        })(),
+        url: e.url,
+        channel: e.channel,
+        channelIndex: e.channelIndex,
+        direct: e.direct,
+    }));
+    return {
+        episodes,
+        error: '',
+        state: 'success',
+        vod,
+        channels: Array.from(new Set(all.map((e) => e.channel))),
+        defaultChannel: bestChannel,
+    };
+}
+
+async function episodesOfApi(source, detailUrl, opts = {}) {    const sc = source.def.arguments.searchConfig || {};
     const subj = sc.subject || {};
     const req = subj.request || {};
     if (!req.url) return { episodes: [], error: 'json-api 源缺少 subject.request.url', state: 'error' };

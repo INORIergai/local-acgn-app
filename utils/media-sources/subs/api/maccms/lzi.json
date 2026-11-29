@@ -1,0 +1,23 @@
+{
+    "factoryId": "maccms",
+    "version": 1,
+    "arguments": {
+        "name": "量子资源",
+        "description": "苹果CMS JSON 接口（影视剧为主，含短剧分类）",
+        "tier": 5,
+        "media": "drama",
+        "api": "https://cj.lziapi.com/api.php/provide/vod",
+        "detail": "https://cj.lziapi.com/",
+        "preferM3u8": true,
+        "categories": [
+            "国产剧",
+            "港剧",
+            "台剧",
+            "日剧",
+            "韩剧",
+            "欧美剧",
+            "泰剧",
+            "短剧"
+        ]
+    }
+}

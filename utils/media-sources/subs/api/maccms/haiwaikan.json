@@ -1,0 +1,14 @@
+{
+    "factoryId": "maccms",
+    "version": 1,
+    "arguments": {
+        "name": "海外看",
+        "description": "苹果CMS JSON 接口（影视剧为主，含短剧分类）",
+        "tier": 4,
+        "media": "drama",
+        "api": "https://haiwaikan.com/api.php/provide/vod",
+        "detail": "https://haiwaikan.com/",
+        "preferM3u8": true,
+        "categories": ["国产剧", "港剧", "台剧", "日剧", "韩剧", "欧美剧", "泰剧", "短剧"]
+    }
+}

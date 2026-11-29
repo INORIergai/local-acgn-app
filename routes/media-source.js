@@ -63,6 +63,8 @@ router.get('/sources', async (req, res) => {
             id: s.id,
             name: s.name,
             kind: s.kind,
+            /* v6.9.9：media 区分「动漫源」与「剧集源」，追剧页只展示 drama 源 */
+            media: s.media || 'anime',
             tier: s.tier,
             host: s.host,
             iconUrl: s.iconUrl,

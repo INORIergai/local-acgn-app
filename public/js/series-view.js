@@ -13,10 +13,46 @@
 (function () {
     'use strict';
 
-    const ROOT_ID = 'seriesView';
+    /* v6.9.9：同一套视图同时服务「追番」与「追剧」。
+       两者的看板/详情/选源/选集/进度逻辑完全一致，只有三处不同：
+         1) 数据过滤 type（cartoon / drama）
+         2) 多源搜索的 media（anime / drama，决定搜动漫源还是 MacCMS 剧集源）
+         3) 文案（追番 / 追剧）
+       因此不做两份代码，用 VIEW 参数区分。 */
+    let ROOT_ID = 'seriesView';
+    let VIEW_TYPE = 'cartoon';
+
+    const COPY = {
+        cartoon: {
+            title: '追番',
+            followLabel: '追番中',
+            addFollow: '+ 加入追番',
+            addFollowShort: '+ 追番',
+            followed: '✓ 已追番',
+            mine: '我的追番',
+            searchPlaceholder: '搜索番剧：我的追番 / 在线番剧库（按 / 聚焦）',
+            emptyHint: '还没有追番。点上面的「本周放送」或搜索一部开始。',
+        },
+        drama: {
+            title: '追剧',
+            followLabel: '追剧中',
+            addFollow: '+ 加入追剧',
+            addFollowShort: '+ 追剧',
+            followed: '✓ 已追剧',
+            mine: '我的追剧',
+            searchPlaceholder: '搜索剧集：我的追剧 / 在线剧集源（按 / 聚焦）',
+            emptyHint: '还没有追剧。搜索一部剧，或从「正在热播」里挑一部开始。',
+        },
+    };
+    const T = () => COPY[VIEW_TYPE] || COPY.cartoon;
+
     const LS_LAST_SRC = 'cv.svLastSource';
 
-    const STATUS_LABELS = { watching: '追番中', planned: '计划看', onhold: '搁置', completed: '已完成', dropped: '抛弃' };
+    const STATUS_LABELS_BASE = { planned: '计划看', onhold: '搁置', completed: '已完成', dropped: '抛弃' };
+    /* 追番显示「追番中」，追剧显示「追剧中」——同一个 watching 状态 */
+    function statusLabels() {
+        return Object.assign({ watching: T().followLabel }, STATUS_LABELS_BASE);
+    }
     const STATUS_ORDER = ['watching', 'planned', 'onhold', 'completed', 'dropped'];
 
     const S = {
@@ -143,7 +179,8 @@
         const box = q('#svBoard');
         if (box && !S.board.length) box.innerHTML = '<div class="sv-empty">加载中…</div>';
         try {
-            const r = await api('/api/series/follows');
+            /* v6.9.9：按 type 过滤，追番页只看 cartoon，追剧页只看 drama */
+            const r = await api('/api/series/follows?type=' + encodeURIComponent(VIEW_TYPE));
             S.board = (r && r.code === 0 && Array.isArray(r.data)) ? r.data : [];
         } catch (e) {
             S.board = [];
@@ -156,6 +193,9 @@
     async function loadCalendar(force) {
         const cal = q('#svCalendar');
         if (cal && !S.calDays.length) cal.innerHTML = '<div class="sv-empty-line">加载中…</div>';
+        /* v6.9.9：追剧用 TMDB 新剧表，追番用 ACG 日历。两者结构不同，
+           这里统一成 {items:[{title,cover,airDate,score,overview,provider,providerId}], days}。 */
+        if (VIEW_TYPE === 'drama') return loadDramaCalendar(force);
         try {
             const r = await api('/api/series/from-calendar' + (force ? '?force=1' : ''), { timeout: 40000 });
             const d = (r && r.code === 0 && r.data) || {};
@@ -183,8 +223,57 @@
         ensureRatings(((day && day.items) || []).map((it) => it.seriesId));
     }
 
-    function groupItemsByDate(items) {
-        const map = new Map();
+    /**
+     * 追剧的新剧表（TMDB）。
+     * 与追番的 ACG 日历在数据结构上不同，这里转成同一份 {items, days}：
+     *   items 里每个条目带 airDate，days 按 airDate 分组（前端按日期标签切换）。
+     * 失败时清空并显示一行说明，绝不把页面卡在加载态。
+     */
+    async function loadDramaCalendar(force) {
+        try {
+            const r = await api('/api/series/drama/calendar' + (force ? '?force=1' : ''), { timeout: 40000 });
+            const d = (r && r.code === 0 && r.data) || {};
+            const recent = Array.isArray(d.recent) ? d.recent : [];
+            const onAir = Array.isArray(d.onAir) ? d.onAir : [];
+            /* 最近首播优先，在播的补在后面（去重：同 providerId 只留一条） */
+            const seen = new Set();
+            const merged = [];
+            recent.concat(onAir).forEach((it) => {
+                const key = String(it.providerId || it.title || '');
+                if (!key || seen.has(key)) return;
+                seen.add(key);
+                merged.push(it);
+            });
+            S.calItems = merged.map((it) => ({
+                title: it.title,
+                cover: it.cover,
+                airDate: it.airDate || '',
+                score: it.score || 0,
+                overview: it.overview || '',
+                provider: it.provider || 'tmdb',
+                providerId: it.providerId || '',
+                seriesId: 0,          // 还没进库；点「加入追剧」时才建
+            }));
+            S.calDays = groupItemsByDate(S.calItems);
+        } catch (e) {
+            S.calItems = [];
+            S.calDays = [];
+        }
+        S.calScore = {};
+        S.calItems.forEach((it) => {
+            if (it.seriesId && it.score) S.calScore[Number(it.seriesId)] = Number(it.score);
+        });
+        if (!S.calDay || !S.calDays.some((d) => d.date === S.calDay)) {
+            S.calDay = S.calDays.length ? S.calDays[0].date : '';
+        }
+        renderDays();
+        renderCalendar();
+        S.heroItems = [];
+        renderHero();
+        renderHeadSub();
+    }
+
+    function groupItemsByDate(items) {        const map = new Map();
         (items || []).forEach((it) => {
             const key = it.date || '';
             if (!map.has(key)) map.set(key, []);
@@ -196,6 +285,25 @@
     async function loadRank(force) {
         const box = q('#svRank');
         if (box && !S.rank.length) box.innerHTML = '<div class="sv-empty-line">加载中…</div>';
+        /* v6.9.9：追剧用 TMDB 趋势榜，追番用 ACG 榜 */
+        if (VIEW_TYPE === 'drama') {
+            try {
+                const r = await api('/api/series/drama/rank' + (force ? '?force=1' : ''), { timeout: 30000 });
+                const items = (r && r.code === 0 && r.data && r.data.items) ? r.data.items : [];
+                S.rank = items.slice(0, 10).map((it, i) => ({
+                    rank: i + 1,
+                    title: it.title,
+                    cover: it.cover,
+                    score: it.score,
+                    providerId: it.providerId,
+                    airDate: it.airDate,
+                }));
+            } catch (e) {
+                S.rank = [];
+            }
+            renderRank();
+            return;
+        }
         try {
             let r = await api('/api/acg/rank?source=fankuhub' + (force ? '&force=1' : ''), { timeout: 30000 });
             let list = (r && r.code === 0 && r.data && r.data.items) ? r.data.items : [];
@@ -255,12 +363,12 @@
             + '<span class="svh-rating big" data-rating-sid="' + esc(it.seriesId) + '" style="display:none"></span>'
             + (r ? '' : '')
             + '<span>' + esc(epLabel) + '</span>'
-            + '<span class="svh-chip">' + (following ? '追番中' : '放送中') + '</span>'
+            + '<span class="svh-chip">' + (following ? T().followLabel : '放送中') + '</span>'
             + '</div>'
             + '<div class="svh-hero-actions">'
             + '<button class="svh-btn primary" data-act="detail" data-sid="' + esc(it.seriesId) + '">查看详情 · 选源播放</button>'
             + '<button class="svh-btn' + (following ? ' ghost' : '') + '" data-act="follow" data-sid="' + esc(it.seriesId) + '" data-title="' + esc(it.title) + '" data-status="watching">'
-            + (following ? '✓ 已追番' : '+ 加入追番') + '</button>'
+            + (following ? T().followed : T().addFollow) + '</button>'
             + '</div></div></div>'
             + '<div class="svh-hero-dots">' + dots + '</div>';
         applyRatings();
@@ -311,10 +419,13 @@
             const ep = it.episode != null ? '第 ' + it.episode + ' 集' : (it.totalEps ? '全 ' + it.totalEps + ' 集' : '');
             return '<article class="svh-card' + (sid ? '' : ' disabled') + '"' + (sid ? ' data-act="detail" data-sid="' + sid + '" role="button" tabindex="0"' : '') + '>'
                 + '<div class="svh-poster">'
-                + (it.cover ? '<img src="' + esc(svCover(it.cover)) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '<div class="svh-poster-ph">' + esc((it.title || '').slice(0, 6)) + '</div>')
+                + (it.cover
+                    ? '<img src="' + esc(svCover(it.cover)) + '" alt="" loading="lazy" data-t="' + esc(it.title || '') + '"'
+                        + ' onerror="this.style.display=\'none\';var p=document.createElement(\'div\');p.className=\'svh-poster-ph\';p.textContent=(this.dataset.t||\'\').slice(0,6);this.parentNode.insertBefore(p,this.parentNode.firstChild)">'
+                    : '<div class="svh-poster-ph">' + esc((it.title || '').slice(0, 6)) + '</div>')
                 + '<span class="svh-rating" data-rating-sid="' + esc(sid) + '" style="display:none"></span>'
                 + (ep ? '<span class="svh-ep-badge">' + esc(ep) + '</span>' : '')
-                + (sid ? '<button class="svh-follow' + (following ? ' on' : '') + '" data-act="follow" data-sid="' + sid + '" data-title="' + esc(it.title) + '" data-status="watching">' + (following ? '✓' : '+ 追番') + '</button>' : '')
+                + (sid ? '<button class="svh-follow' + (following ? ' on' : '') + '" data-act="follow" data-sid="' + sid + '" data-title="' + esc(it.title) + '" data-status="watching">' + (following ? '✓' : T().addFollowShort) + '</button>' : '')
                 + '</div>'
                 + '<div class="svh-card-title" title="' + esc(it.title) + '">' + esc(it.title) + '</div>'
                 + '</article>';
@@ -326,11 +437,14 @@
         const box = q('#svRank');
         if (!box) return;
         if (!S.rank.length) {
-            box.innerHTML = '<div class="sv-empty-line">排行榜暂时取不到（源不可达），不影响追番</div>';
+            box.innerHTML = '<div class="sv-empty-line">排行榜暂时取不到（源不可达），不影响' + T().title + '</div>';
             return;
         }
         box.innerHTML = S.rank.map((it, i) => {
             const cover = String(it.cover || '');
+            /* v6.9.9：统一走同源图片代理。
+               TMDB 的 image.tmdb.org 在国内常被阻断，而 api.tmdb.org 可达 ——
+               服务端代理带 DoH 兜底，能救回一部分；救不回来由 onerror 显示占位。 */
             const proxied = cover ? '/api/acg/cover?u=' + encodeURIComponent(cover) : '';
             const sc = it.score != null ? Number(it.score).toFixed(1) : '';
             return '<button class="svh-rank-row" data-act="rank-open" data-title="' + esc(it.title) + '">'
@@ -372,7 +486,7 @@
                 + '<span class="svh-rating" data-rating-sid="' + esc(b.id) + '" style="display:none"></span>'
                 + '<span class="svh-pct">' + pct + '%</span>'
                 + '<span class="svh-prog"><i style="width:' + pct + '%"></i></span>'
-                + (b.followStatus && b.followStatus !== 'watching' ? '<span class="svh-state">' + esc(STATUS_LABELS[b.followStatus] || b.followStatus) + '</span>' : '')
+                + (b.followStatus && b.followStatus !== 'watching' ? '<span class="svh-state">' + esc(statusLabels()[b.followStatus] || b.followStatus) + '</span>' : '')
                 + '</div>'
                 + '<div class="svh-card-title" title="' + esc(b.title) + '">' + esc(b.title) + '</div>'
                 + '<div class="svh-card-sub">已看 ' + watched + ' / ' + total + ' 集</div>'
@@ -445,7 +559,7 @@
             + '<button class="svd-btn primary" data-act="continue-watch">▶ 继续观看</button>'
             + '<select class="svd-follow" aria-label="追番状态">'
             + '<option value=""' + (!following ? ' selected' : '') + '>未追番</option>'
-            + STATUS_ORDER.map((st) => '<option value="' + st + '"' + (following === st ? ' selected' : '') + '>' + STATUS_LABELS[st] + '</option>').join('')
+            + STATUS_ORDER.map((st) => '<option value="' + st + '"' + (following === st ? ' selected' : '') + '>' + statusLabels()[st] + '</option>').join('')
             + '</select>'
             + '<button class="svd-btn" data-act="search-bt" data-title="' + esc(s.title) + '">🔍 搜 BT</button>'
             + '<button class="svd-btn" data-act="wiki" data-title="' + esc(s.title) + '">📖 资料</button>'
@@ -499,7 +613,7 @@
         try {
             const r = await api('/api/series/sources', {
                 method: 'POST',
-                body: JSON.stringify({ seriesId: d.series.id, keyword: d.series.title, force: force === true }),
+                body: JSON.stringify({ seriesId: d.series.id, keyword: d.series.title, force: force === true, media: VIEW_TYPE === 'drama' ? 'drama' : 'anime' }),
                 timeout: 75000,
             });
             if (seq !== S.srcSeq) return;
@@ -997,7 +1111,7 @@
                 await api('/api/series/follow', { method: 'POST', body: JSON.stringify({ seriesId: sid, status }) });
             }
             if (S.detail && Number(S.detail.series.id) === sid) S.detail.followStatus = status || null;
-            notify(status ? '已加入' + (STATUS_LABELS[status] || '追番') : '已移出追番',
+            notify(status ? '已加入' + (statusLabels()[status] || T().title) : '已移出' + T().title,
                 status ? (title || '') : '');
             loadBoard();
             loadCalendar(false);
@@ -1325,7 +1439,7 @@
         const localRows = (st.local || []).map((s) => {
             const cover = svCover(s.posterPath);
             const sub = s.followStatus
-                ? '已追 · ' + (STATUS_LABELS[s.followStatus] || s.followStatus)
+                ? '已追 · ' + (statusLabels()[s.followStatus] || s.followStatus)
                 : '本地已有 · 打开';
             return '<button class="svsr-row" data-act="search-open" data-sid="' + esc(s.id) + '">'
                 + '<span class="svsr-poster">' + (cover
@@ -1534,7 +1648,7 @@
         if (r.dataset.built === '1') return;
         r.innerHTML = '<div class="sv-wrap sv-home">'
             + '<div class="sv-head">'
-            + '<div class="sv-head-title"><h2>追番</h2><span class="sv-head-sub" id="svHeadSub"></span></div>'
+            + '<div class="sv-head-title"><h2>' + T().title + '</h2><span class="sv-head-sub" id="svHeadSub"></span></div>'
             + '<div class="sv-head-actions">'
             + '<button class="sv-refresh" data-act="check-updates">检查更新</button>'
             + '<button class="sv-refresh" data-act="downloads">⬇ 下载任务<span class="sv-dl-badge" id="svDlBadge" style="display:none"></span></button>'
@@ -1543,7 +1657,7 @@
             + '</div></div>'
             + '<div class="sv-search" id="svSearch">'
             + '<span class="sv-search-ic" aria-hidden="true">🔍</span>'
-            + '<input id="svSearchInput" type="search" autocomplete="off" spellcheck="false" placeholder="搜索番剧：我的追番 / 在线番剧库（按 / 聚焦）" aria-label="搜索番剧">'
+            + '<input id="svSearchInput" type="search" autocomplete="off" spellcheck="false" placeholder="' + esc(T().searchPlaceholder) + '" aria-label="搜索番剧">'
             + '<button class="sv-search-clear" id="svSearchClear" type="button" aria-label="清空" hidden>×</button>'
             + '<div class="sv-search-panel" id="svSearchPanel" hidden></div>'
             + '</div>'
@@ -1560,10 +1674,10 @@
             + '</section>'
             + '</div>'
             + '<section class="svh-panel svh-mine">'
-            + '<header class="svh-panel-head"><h3>我的追番 <small id="svMineCount"></small></h3>'
+            + '<header class="svh-panel-head"><h3>' + T().mine + ' <small id="svMineCount"></small></h3>'
             + '<div class="sv-tabs" id="svTabs">'
             + '<button data-tab="" class="active">全部</button>'
-            + '<button data-tab="watching">追番中</button>'
+            + '<button data-tab="watching">' + T().followLabel + '</button>'
             + '<button data-tab="planned">计划看</button>'
             + '<button data-tab="onhold">搁置</button>'
             + '<button data-tab="completed">已完成</button>'
@@ -1616,7 +1730,15 @@
         });
     }
 
-    function show() {
+    function show(opts) {
+        /* v6.9.9：opts = { type:'cartoon'|'drama', rootId:'seriesView'|'dramaView' } */
+        if (opts && opts.type) VIEW_TYPE = opts.type === 'drama' ? 'drama' : 'cartoon';
+        if (opts && opts.rootId) ROOT_ID = String(opts.rootId);
+        else ROOT_ID = VIEW_TYPE === 'drama' ? 'dramaView' : 'seriesView';
+        /* 追番/追剧是两个独立容器、同一个视图实例：进哪个就先把另一个收起来，
+           否则从追番切到追剧会看到两块内容上下叠着。 */
+        const other = document.getElementById(ROOT_ID === 'seriesView' ? 'dramaView' : 'seriesView');
+        if (other) other.style.display = 'none';
         const r = root();
         if (!r) return;
         r.style.display = 'block';
@@ -1641,8 +1763,11 @@
     }
 
     function hide() {
-        const r = root();
-        if (r) r.style.display = 'none';
+        /* 两个容器都收（追番/追剧共用实例，只按 ROOT_ID 收会留下另一块） */
+        ['seriesView', 'dramaView'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = 'none';
+        });
         document.body.classList.remove('sv-mode');
         if (S.heroTimer) { clearInterval(S.heroTimer); S.heroTimer = 0; }
         closeDetail();

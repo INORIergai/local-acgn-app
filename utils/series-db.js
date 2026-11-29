@@ -272,8 +272,11 @@ function getFollowStatus(seriesId) {
  * 追番看板：每个已追番的番，带总集数/已看集数/下一集。
  * ★ nextEpisode = 最小未看集号，前端「继续看」直接用它。
  */
-function getFollowBoard(status = '') {
+function getFollowBoard(status = '', type = '') {
   const st = String(status || '');
+  /* v6.9.9：按 type 过滤，让追番（cartoon）与追剧（drama）共用同一张表但互不串页。
+     type 为空时保持旧行为（返回全部），不影响既有调用。 */
+  const tp = String(type || '');
   return db.prepare(`
     SELECT s.*, f.status AS followStatus, f.favorite, f.updatedAt AS followUpdatedAt,
       (SELECT COUNT(*) FROM episodes e WHERE e.seriesId = s.id) AS episodeTotal,
@@ -283,8 +286,9 @@ function getFollowBoard(status = '') {
          WHERE e.seriesId = s.id AND (p.watched IS NULL OR p.watched = 0)) AS nextEpisode
     FROM follows f JOIN series s ON s.id = f.seriesId
     WHERE (? = '' OR f.status = ?)
+      AND (? = '' OR s.type = ?)
     ORDER BY f.updatedAt DESC
-  `).all(st, st);
+  `).all(st, st, tp, tp);
 }
 
 // ---------- episode_progress ----------

@@ -363,6 +363,10 @@
                 <div class="nav-item" data-view="series">
                     <span>📺 追番</span>
                 </div>
+                <!-- v6.9.9：追剧（与追番同构，源换成 MacCMS 剧集站） -->
+                <div class="nav-item" data-view="drama">
+                    <span>🎬 追剧</span>
+                </div>
                 <div class="nav-item" data-view="comic">
                     <span>📚 漫画库</span>
                     <span class="count" id="countComic">0</span>
@@ -818,6 +822,8 @@
 
             <!-- round173b：追番页独立视图容器 -->
             <div id="seriesView" style="display:none;"></div>
+            <!-- v6.9.9：追剧（与追番同一套视图，type=drama / 多源搜 MacCMS 剧集源） -->
+            <div id="dramaView" style="display:none;"></div>
 
             <!-- v4：次元资料独立视图容器（萌娘百科 / GameKee） -->
             <div id="wikiView" style="display:none;"></div>

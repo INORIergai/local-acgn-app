@@ -117,8 +117,12 @@ async function searchAllWeb(keyword, opts = {}) {
     const kw = String(keyword || '').trim();
     // 与 /api/media-source/search 一致：用缓存源列表。此前每次 force 重载会把
     // 22 份规则文件全部重解析（HTTP 高频调用时既慢又容易与其他请求互相干扰）。
+    /* v6.9.9：按 media 过滤。追番只搜动漫源，追剧只搜影视源（MacCMS），
+       否则追剧页会混进一堆动漫站的结果、追番页也会被剧集源污染。 */
+    const media = opts.media === 'drama' ? 'drama' : (opts.media === 'all' ? 'all' : 'anime');
     const web = engine.loadSources()
-        .filter((x) => x.kind === 'web' && engine.isSourceEnabled(x.id));
+        .filter((x) => x.kind === 'web' && engine.isSourceEnabled(x.id))
+        .filter((x) => media === 'all' || (x.media || 'anime') === media);
     const force = opts.force === true;
     const timeout = opts.timeout || 12000;
 
