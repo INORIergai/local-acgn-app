@@ -247,3 +247,21 @@ body.wk-mode .toolbar-right, body.gk-mode .toolbar-right { margin-left: auto; }
 @media (prefers-reduced-motion: reduce) {
     .wk-spin { animation: none; }
 }
+
+/* 2026-11-29：萌娘百科线路体检（错误块里的检测按钮 + 结果列表） */
+.wk-err-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 10px 0 8px;
+}
+.wk-line-report { font-size: 12px; color: var(--text-muted); }
+.wk-lines {
+    font-size: 12px;
+    line-height: 1.8;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg-elevated);
+}

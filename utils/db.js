@@ -660,6 +660,7 @@ function migrate() {
     CREATE INDEX IF NOT EXISTS idx_episodes_movie ON episodes(movieId) WHERE movieId IS NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_follows_status ON follows(status, updatedAt DESC);
     CREATE INDEX IF NOT EXISTS idx_episode_progress_watched ON episode_progress(watched, updatedAt DESC);
+    CREATE INDEX IF NOT EXISTS idx_episode_progress_updated ON episode_progress(updatedAt DESC);
   `);
 
   db.exec(`

@@ -56,3 +56,11 @@
 @media (max-width: 860px) {
     #playerModal .player-submenu { bottom: 64px; }
 }
+
+/* v6.9.2：播放器打开期间的状态钩子与滚轮隔离。
+   ★ 不用 body{overflow:hidden} —— 那会让 Windows 滚动条消失、页面横向跳一下；
+     真正的滚轮穿透由 app.js 里的 wheel 拦截处理。 */
+body.player-open { overscroll-behavior: none; }
+#playerModal { overscroll-behavior: contain; }
+#playerModal .modal-content { overscroll-behavior: contain; }
+

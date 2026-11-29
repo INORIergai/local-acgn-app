@@ -470,6 +470,7 @@ app.use('/api/scanner', require('./routes/scanner'));
 app.use('/api/tasks', require('./routes/tasks'));        // round72：全局任务中心（右上角胶囊 / AI 查状态）
 app.use('/api/media', require('./routes/media-progress')); // round73：漫画/小说阅读进度与状态
 app.use('/api/tts', require('./routes/tts'));   // round74：语音朗读（一键体检/自启/音色）
+app.use('/api/asr', require('./routes/asr'));   // 2026-11-29：在线语音识别（OpenAI/硅基流动/百炼/自定义）
 app.use('/api/actress', require('./routes/actress'));
 app.use('/api/tags', require('./routes/tags'));
 app.use('/api/enrich', require('./routes/enrich'));   // round169：漫画/小说元数据补齐
@@ -514,6 +515,7 @@ app.use('/api/bangumi', require('./routes/bangumi-sync'));   // round173e：Bang
 app.use('/api/player', require('./routes/player'));   // round173g：播放器增强（字幕扫描/VTT 转换）
 app.use('/api/bt', require('./routes/bt-search'));   // round173h：阶段4 BT 搜索 + 夸克离线任务（须在反代前）
 app.use('/api/jellyfin', require('./routes/jellyfin'));   // v6.5.0：Jellyfin 只读接入评估（须在反代前）
+app.use('/api/series', require('./routes/series-search'));   // v6.9.2：追番页在线番剧库搜索（须在主 router 的 /:id 前）
 app.use('/api/series', require('./routes/series'));   // round173：追番数据层（series/season/episode/follows/progress）
 app.use('/api/wiki', require('./routes/wiki'));       // v4：萌娘百科资料页（搜索/正文清洗/镜像降级）
 app.use('/api/gamekee', require('./routes/gamekee')); // v4：GameKee 资料页（/v1 JSON + 正文清洗）

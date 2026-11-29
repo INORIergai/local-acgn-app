@@ -49,7 +49,7 @@ router.get('/article', async (req, res) => {
     try {
         const id = Number(req.query.id);
         if (!id) return res.json({ code: -1, msg: '缺少文章 id' });
-        res.json({ code: 0, data: await gk.article(id) });
+        res.json({ code: 0, data: await gk.article(id, req.query.gameId) });
     } catch (e) { res.json({ code: -1, msg: e.message }); }
 });
 

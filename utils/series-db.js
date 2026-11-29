@@ -84,6 +84,23 @@ function searchSeries(keyword, limit = 30) {
   `).all(kw, kw, Number(limit) || 30);
 }
 
+/**
+ * v6.9.2：按标题找一个已存在的番（搜索落库前查重）。
+ * 放送表导入的番 provider 是 cycanime/anilist；Bangumi 搜索如果再插一条，
+ * 同一部番会出现两张卡、追番状态也对不上。这里优先 title/originalTitle 精确命中。
+ */
+function findSeriesByTitle(title, originalTitle = '') {
+  const t = String(title || '').trim();
+  const o = String(originalTitle || '').trim();
+  if (!t && !o) return null;
+  return db.prepare(`
+    SELECT * FROM series
+    WHERE title = ? OR (originalTitle <> '' AND originalTitle = ?)
+    ORDER BY (provider = 'bangumi') DESC, id ASC
+    LIMIT 1
+  `).get(t, o) || null;
+}
+
 function listSeries({ type = '', limit = 60, offset = 0 } = {}) {
   return db.prepare(`
     SELECT s.*, f.status AS followStatus, f.favorite
@@ -385,6 +402,65 @@ function clearEpisodeProgress(episodeId) {
 }
 
 /**
+ * v6.9.2：追番首页「历史观看」。
+ * 每部番只留最近看的一集（继续观看语义，避免同一部剧刷屏）。
+ * 在线集走 episode_progress；本地集（episodes.movieId）走 playback_progress，
+ * 两条链路的 position/duration/updatedAt 在这里合并，取较新的一条。
+ */
+function getRecentEpisodes(limit = 20) {
+  const want = Math.min(50, Math.max(1, Number(limit) || 20));
+  // 多取几倍再按 seriesId 去重：一部番可能刚连看三集
+  const rows = db.prepare(`
+    SELECT s.id AS seriesId, s.title, s.posterPath,
+           e.id AS episodeId, e.episodeNo, e.movieId,
+           e.sourceId, e.sourceName, e.sourceUrl,
+           COALESCE(ep.position, 0)   AS epPosition,
+           COALESCE(ep.duration, 0)   AS epDuration,
+           COALESCE(ep.watched, 0)    AS epWatched,
+           COALESCE(ep.updatedAt, 0)  AS epUpdatedAt,
+           COALESCE(pp.position, 0)   AS ppPosition,
+           COALESCE(pp.duration, 0)   AS ppDuration,
+           COALESCE(pp.updatedAt, 0)  AS ppUpdatedAt
+    FROM episodes e
+    JOIN series s ON s.id = e.seriesId
+    LEFT JOIN episode_progress ep ON ep.episodeId = e.id
+    LEFT JOIN playback_progress pp ON pp.movieId = e.movieId
+    WHERE (ep.episodeId IS NOT NULL AND (ep.position > 10 OR ep.watched = 1))
+       OR (pp.movieId IS NOT NULL AND pp.position > 10)
+    ORDER BY MAX(COALESCE(ep.updatedAt, 0), COALESCE(pp.updatedAt, 0)) DESC
+    LIMIT ?
+  `).all(want * 3);
+
+  const seen = new Set();
+  const out = [];
+  for (const r of rows) {
+    if (seen.has(r.seriesId)) continue;
+    seen.add(r.seriesId);
+    const useEp = (r.epUpdatedAt || 0) >= (r.ppUpdatedAt || 0);
+    const position = Number(useEp ? r.epPosition : r.ppPosition) || 0;
+    const duration = Number(useEp ? r.epDuration : r.ppDuration) || 0;
+    out.push({
+      seriesId: r.seriesId,
+      title: r.title,
+      posterPath: r.posterPath,
+      episodeId: r.episodeId,
+      episodeNo: r.episodeNo,
+      movieId: Number(r.movieId) || 0,
+      sourceId: r.sourceId || '',
+      sourceName: r.sourceName || '',
+      sourceUrl: r.sourceUrl || '',
+      position,
+      duration,
+      watched: useEp ? (r.epWatched ? 1 : 0) : 0,
+      percent: duration > 0 ? Math.min(100, Math.round(position / duration * 100)) : 0,
+      updatedAt: Math.max(Number(r.epUpdatedAt) || 0, Number(r.ppUpdatedAt) || 0)
+    });
+    if (out.length >= want) break;
+  }
+  return out;
+}
+
+/**
  * 从新番放送表数据批量 upsert 成 series，并标注每部是否已入库/已追番。
  * ★ 幂等键 = (provider, providerId)，providerId 优先 anilistId > bangumiId > cycId > 标题。
  * 同一部番在不同源重复出现时按标题去重（归一化去空格/符号）。
@@ -455,6 +531,7 @@ module.exports = {
   getSeriesById,
   getSeriesByProvider,
   searchSeries,
+  findSeriesByTitle,
   listSeries,
   ensureSeason,
   getSeasons,
@@ -473,6 +550,7 @@ module.exports = {
   getEpisodeProgress,
   getEpisodeProgressMap,
   clearEpisodeProgress,
+  getRecentEpisodes,
   getSeriesDetail,
   importFromCalendar
 };

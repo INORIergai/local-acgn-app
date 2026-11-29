@@ -187,8 +187,12 @@
             /* 条目名可能不是萌娘百科的正式标题（番剧长名、带副标题）：
              * 失败时自动改成「搜索相关条目」，把候选列出来，而不是只留一个红字。 */
             if (box) {
+                /* 网络类失败（所有线路不通）时给出可操作的建议 + 一键线路体检，
+                   而不是只留一句「没有直接打开」。 */
                 box.innerHTML = '<div class="wk-error">没有直接打开《' + esc(t) + '》：' + esc(e.message)
-                    + '<br>已为你搜索相关条目，点左侧结果继续。</div>';
+                    + '<div class="wk-err-actions"><button type="button" class="btn btn-sm btn-secondary" onclick="window.WikiView&&WikiView.checkLines()">🔍 检测线路</button>'
+                    + '<span class="wk-line-report" id="wkLineReport"></span></div>'
+                    + '<span style="color:var(--text-muted);font-size:12px;">已为你搜索相关条目，点左侧结果继续。</span></div>';
             }
             wSearch(t, { autoOpen: false });
         }
@@ -254,11 +258,33 @@
         document.body.classList.remove('wk-mode');
     }
 
+    /* 2026-11-29：线路体检 —— 点一下就知道哪条线通、要不要开代理 */
+    async function wCheckLines() {
+        const box = document.getElementById('wkLineReport');
+        if (box) box.innerHTML = ' <span class="wk-spin"></span> 正在检测…';
+        try {
+            const r = await api('/api/wiki/status', { timeout: 40000 });
+            if (!r || r.code !== 0) throw new Error((r && r.msg) || '检测失败');
+            const d = r.data || {};
+            const line = (d.lines || []).map((l) =>
+                '<b style="color:' + (l.ok ? 'var(--ok, #10b981)' : 'var(--danger, #ef4444)') + '">'
+                + (l.ok ? '✓' : '✗') + ' ' + esc(l.host) + '</b> ' + esc(l.note) + ' · ' + l.ms + 'ms').join('<br>');
+            if (box) {
+                box.innerHTML = '<div class="wk-lines">' + line
+                    + (d.advice ? '<div style="margin-top:6px;color:var(--text-muted);">' + esc(d.advice) + '</div>' : '')
+                    + '</div>';
+            }
+        } catch (e) {
+            if (box) box.textContent = ' 检测失败：' + e.message;
+        }
+    }
+
     window.WikiView = {
         show: wShow,
         hide: wHide,
         open: (title) => { wShow(); wOpen(title); },
         search: (q) => { wShow(); wSearch(q); },
+        checkLines: wCheckLines,
     };
 
     // ================================================================
@@ -447,7 +473,10 @@
         if (art) art.innerHTML = '<div class="wk-loading"><span class="wk-spin"></span>加载文章…</div>';
         const seq = ++G.seq;
         try {
-            const r = await api('/api/gamekee/article?id=' + id, { timeout: 35000 });
+            /* 2026-11-29：带上当前游戏 id —— GameKee 按 Game-Id 头定上下文，
+               不带就只能拿到默认游戏（崩坏星穹铁道）的文章。 */
+            const r = await api('/api/gamekee/article?id=' + id
+                + (G.gameId ? '&gameId=' + G.gameId : ''), { timeout: 35000 });
             if (seq !== G.seq) return;
             if (!r || r.code !== 0 || !r.data) throw new Error((r && r.msg) || '加载失败');
             const d = r.data;

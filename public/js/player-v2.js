@@ -1,0 +1,442 @@
+// ================================================================
+// player-v2.js —— 播放器 v2（v6.9.2 P1）
+//   ① 自定义控制条（取代 <video controls>：播放/进度/音量/全屏）
+//   ② 追番选集抽屉 + 换源（复用 #playerPlaylistDrawer）
+//   ③ 浮窗模式（拖拽 / 缩放 / 记忆 / 双击标题栏切换）
+//
+// 依赖：
+//   · app.js 提供 closePlayer / playPrevEpisode / togglePlayerPlaylistDrawer 等全局函数
+//   · series-view.js 提供 SeriesView.getSeason / getSources / playIndex / changeSource
+// 本模块只做 UI 与窗口行为，不碰播放地址/进度上报。
+// ================================================================
+(function () {
+    'use strict';
+
+    const $ = (id) => document.getElementById(id);
+    const LS_MODE = 'cv.player.mode';   // theater | float
+    const LS_GEOM = 'cv.player.geom';   // { x, y, w, h }
+    const FLOAT_MIN_W = 320;
+    const FLOAT_MIN_H = 220;
+    const DEFAULT_W = 560;
+    const HEAD_FOOT_EST = 96;
+
+    let els = null;
+    let floatMode = false;
+    let geom = null;
+    let drag = null;          // { kind, sx, sy, ox, oy, w, h }
+    let clickTimer = 0;
+    let bound = false;
+
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+
+    function loadJson(key, fallback) {
+        try {
+            const raw = localStorage.getItem(key);
+            if (raw == null) return fallback;
+            const v = JSON.parse(raw);
+            return v == null ? fallback : v;
+        } catch (e) { return fallback; }
+    }
+    function saveJson(key, v) {
+        try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* 忽略 */ }
+    }
+    function isOpen() {
+        return !!(els && els.modal && els.modal.classList.contains('show'));
+    }
+    function season() {
+        return (window.SeriesView && typeof window.SeriesView.getSeason === 'function')
+            ? window.SeriesView.getSeason() : null;
+    }
+    function fmt(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const ss = String(s % 60).padStart(2, '0');
+        return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + ss;
+    }
+
+    // ----------------------------------------------------------------
+    // 元素缓存与基础同步
+    // ----------------------------------------------------------------
+    function cache() {
+        if (els) return els;
+        els = {
+            modal: $('playerModal'),
+            win: $('playerWindow'),
+            stage: $('playerStage'),
+            head: $('playerHead'),
+            video: $('videoPlayer'),
+            playBtn: $('playerPlayBtn'),
+            bigPlay: $('playerBigPlay'),
+            muteBtn: $('playerMuteBtn'),
+            vol: $('playerVolume'),
+            fsBtn: $('playerFullscreenBtn'),
+            floatBtn: $('playerFloatBtn'),
+            epBtn: $('playerEpisodesBtn'),
+            epBadge: $('playerEpBadge'),
+            time: $('playerTime'),
+            drawer: $('playerPlaylistDrawer'),
+            drawerTitle: $('playerDrawerTitle'),
+            sourceSel: $('playerSourceSelect'),
+            list: $('playerPlaylistItems'),
+            resize: $('playerResize'),
+        };
+        return els;
+    }
+
+    function syncPlay() {
+        const v = cache().video;
+        if (!v) return;
+        const paused = v.paused;
+        if (els.playBtn) {
+            els.playBtn.textContent = paused ? '▶' : '❚❚';
+            els.playBtn.setAttribute('aria-label', paused ? '播放' : '暂停');
+        }
+        if (els.bigPlay) els.bigPlay.classList.toggle('show', paused);
+    }
+    function syncVolume() {
+        const v = els.video;
+        if (!v) return;
+        const muted = v.muted || v.volume === 0;
+        if (els.muteBtn) {
+            els.muteBtn.textContent = muted ? '🔇' : (v.volume > 0.5 ? '🔊' : '🔉');
+            els.muteBtn.setAttribute('aria-label', muted ? '取消静音' : '静音');
+        }
+        if (els.vol) els.vol.value = String(muted ? 0 : v.volume);
+    }
+    function syncTime() {
+        const v = els.video;
+        if (!v || !els.time) return;
+        els.time.textContent = fmt(v.currentTime) + ' / ' + fmt(v.duration);
+    }
+
+    // ----------------------------------------------------------------
+    // 播放 / 全屏
+    // ----------------------------------------------------------------
+    function togglePlay() {
+        const v = els.video;
+        if (!v) return;
+        if (v.paused) {
+            try {
+                const p = v.play();
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch (e) { /* 老内核 play() 可能不同步返回 Promise */ }
+        } else {
+            v.pause();
+        }
+    }
+    function toggleFullscreen() {
+        // 全屏整个播放器窗口（而不是 stage）：自定义控制条要留在画面里
+        const target = els.win || els.stage;
+        if (!target) return;
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else target.requestFullscreen().catch(() => {});
+    }
+
+    // ----------------------------------------------------------------
+    // 浮窗：几何 / 拖拽 / 缩放
+    // ----------------------------------------------------------------
+    function defaultGeom() {
+        const w = Math.min(DEFAULT_W, Math.max(FLOAT_MIN_W, window.innerWidth - 48));
+        const h = Math.min(
+            Math.round(w * 9 / 16) + HEAD_FOOT_EST,
+            Math.max(FLOAT_MIN_H, window.innerHeight - 48)
+        );
+        return { x: Math.max(12, window.innerWidth - w - 24), y: Math.max(12, window.innerHeight - h - 40), w, h };
+    }
+    function clampGeom(g) {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const w = Math.min(Math.max(FLOAT_MIN_W, Number(g.w) || DEFAULT_W), Math.max(FLOAT_MIN_W, vw - 8));
+        const h = Math.min(Math.max(FLOAT_MIN_H, Number(g.h) || (DEFAULT_W * 9 / 16 + HEAD_FOOT_EST)), Math.max(FLOAT_MIN_H, vh - 8));
+        const x = Math.min(Math.max(4, Number(g.x) || 0), Math.max(4, vw - w - 4));
+        const y = Math.min(Math.max(4, Number(g.y) || 0), Math.max(4, vh - h - 4));
+        return { x, y, w, h };
+    }
+    function applyGeom(g) {
+        const win = els.win;
+        if (!win) return;
+        win.style.setProperty('--pw-x', g.x + 'px');
+        win.style.setProperty('--pw-y', g.y + 'px');
+        win.style.setProperty('--pw-w', g.w + 'px');
+        win.style.setProperty('--pw-h', g.h + 'px');
+    }
+    function saveGeom() {
+        if (geom) saveJson(LS_GEOM, geom);
+    }
+
+    function setFloat(on, persist) {
+        const { modal, resize, floatBtn } = cache();
+        if (!modal) return;
+        if (on && window.innerWidth < 720) {
+            if (typeof window.showNotification === 'function') {
+                window.showNotification('浮窗不可用', '屏幕太窄，建议直接用全屏观看');
+            }
+            return;
+        }
+        floatMode = !!on;
+        modal.classList.toggle('is-float', floatMode);
+        document.body.classList.toggle('player-float', floatMode);
+        if (resize) resize.hidden = !floatMode;
+        if (floatBtn) {
+            floatBtn.textContent = floatMode ? '⛶' : '⇱';
+            floatBtn.title = floatMode ? '回到剧场（双击标题栏也可切换）' : '浮窗播放（应用可继续操作）';
+        }
+        if (floatMode) {
+            geom = clampGeom(loadJson(LS_GEOM, null) || geom || defaultGeom());
+            applyGeom(geom);
+        } else {
+            saveGeom();
+        }
+        if (persist) saveJson(LS_MODE, floatMode ? 'float' : 'theater');
+    }
+
+    function startDrag(e) {
+        if (!floatMode || e.button !== 0) return;
+        if (e.target.closest('button, select, input, .close-btn, .ph-btn')) return;
+        const r = els.win.getBoundingClientRect();
+        drag = { kind: 'move', sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, w: r.width, h: r.height };
+        els.modal.classList.add('is-dragging');
+        try { els.head.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+        e.preventDefault();
+    }
+    function startResize(e) {
+        if (!floatMode || e.button !== 0) return;
+        const r = els.win.getBoundingClientRect();
+        drag = { kind: 'resize', sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, w: r.width, h: r.height };
+        els.modal.classList.add('is-resizing');
+        try { els.resize.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+        e.preventDefault();
+        e.stopPropagation();
+    }
+    function onPointerMove(e) {
+        if (!drag) return;
+        if (drag.kind === 'move') {
+            const x = Math.min(Math.max(4, drag.ox + e.clientX - drag.sx), Math.max(4, window.innerWidth - drag.w - 4));
+            const y = Math.min(Math.max(4, drag.oy + e.clientY - drag.sy), Math.max(4, window.innerHeight - drag.h - 4));
+            geom = { x, y, w: drag.w, h: drag.h };
+        } else {
+            const w = Math.min(Math.max(FLOAT_MIN_W, drag.w + e.clientX - drag.sx), Math.max(FLOAT_MIN_W, window.innerWidth - drag.ox - 4));
+            const h = Math.min(Math.max(FLOAT_MIN_H, drag.h + e.clientY - drag.sy), Math.max(FLOAT_MIN_H, window.innerHeight - drag.oy - 4));
+            geom = { x: drag.ox, y: drag.oy, w, h };
+        }
+        applyGeom(geom);
+    }
+    function endDrag() {
+        if (!drag) return;
+        drag = null;
+        els.modal.classList.remove('is-dragging', 'is-resizing');
+        saveGeom();
+    }
+
+    // ----------------------------------------------------------------
+    // 选集抽屉（追番在线季）
+    // ----------------------------------------------------------------
+    function renderQueueDrawer() {
+        const s = season();
+        const list = els.list;
+        if (!s || !list || !Array.isArray(s.episodes)) return false;
+
+        const eps = s.episodes;
+        const cur = Number(s.current);
+        if (els.drawerTitle) {
+            els.drawerTitle.textContent = '☰ ' + (s.title || '选集') + (s.sourceName ? ' · ' + s.sourceName : '');
+        }
+
+        // 换源下拉（只有存在多个源时才有意义）
+        const sources = (window.SeriesView && window.SeriesView.getSources && window.SeriesView.getSources()) || [];
+        if (els.sourceSel) {
+            if (sources.length > 1) {
+                els.sourceSel.hidden = false;
+                els.sourceSel.innerHTML = sources.map((src) => (
+                    '<option value="' + esc(src.sourceId) + '"' + (src.sourceId === s.sourceId ? ' selected' : '') + '>'
+                    + esc(src.sourceName) + '</option>'
+                )).join('');
+            } else {
+                els.sourceSel.hidden = true;
+            }
+        }
+
+        list.className = 'ppd-list ped-grid';
+        list.innerHTML = eps.map((ep, i) => {
+            const p = (s.progress || {})[ep.episodeNo] || {};
+            const cls = (i === cur ? ' current' : '') + (p.watched && i !== cur ? ' watched' : '') + (p.position > 3 && i !== cur ? ' partial' : '');
+            return '<button type="button" class="ped-ep' + cls + '" data-ped-idx="' + i + '" title="'
+                + esc(ep.title || ('第' + ep.episodeNo + '集')) + '">' + esc(ep.episodeNo) + '</button>';
+        }).join('');
+        list.querySelectorAll('[data-ped-idx]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const idx = Number(btn.getAttribute('data-ped-idx'));
+                closeDrawer();
+                if (window.SeriesView && window.SeriesView.playIndex) window.SeriesView.playIndex(idx);
+            });
+        });
+
+        if (els.epBadge) {
+            els.epBadge.hidden = !(cur >= 0 && eps[cur]);
+            els.epBadge.textContent = (cur >= 0 && eps[cur]) ? '第 ' + eps[cur].episodeNo + ' 集' : '';
+        }
+        const badge = $('playerQueueBadge');
+        if (badge) badge.textContent = (cur >= 0 ? cur + 1 : 1) + '/' + eps.length;
+        if (els.epBtn) els.epBtn.hidden = false;
+        return true;
+    }
+
+    function closeDrawer() {
+        if (els.drawer) els.drawer.style.display = 'none';
+        const hover = $('playerHoverPreview');
+        if (hover) hover.style.display = 'none';
+    }
+    function openDrawer() {
+        if (!els.drawer) return;
+        if (!renderQueueDrawer()) {
+            // 不是追番在线季：交给原播放队列逻辑
+            if (typeof window.togglePlayerPlaylistDrawer === 'function' && els.drawer.style.display === 'none') {
+                window.togglePlayerPlaylistDrawer();
+            }
+            return;
+        }
+        els.drawer.style.display = 'flex';
+    }
+    function openEpisodes() {
+        const e = cache();
+        if (!e || !e.drawer) return;
+        if (!season()) {
+            if (typeof window.showNotification === 'function') window.showNotification('没有选集', '当前播放的不是追番在线剧集');
+            return;
+        }
+        // E / 选集按钮都是开合
+        if (e.drawer.style.display !== 'none') { closeDrawer(); return; }
+        openDrawer();
+    }
+
+    // ----------------------------------------------------------------
+    // 生命周期
+    // ----------------------------------------------------------------
+    function onOpen() {
+        cache();
+        if (!els || !els.video) return;
+        syncPlay();
+        syncVolume();
+        syncTime();
+        const s = season();
+        if (els.epBtn) els.epBtn.hidden = !s;
+        if (els.epBadge) {
+            const cur = s ? Number(s.current) : -1;
+            const curEp = (s && cur >= 0) ? (s.episodes || [])[cur] : null;
+            els.epBadge.hidden = !curEp;
+            els.epBadge.textContent = curEp ? '第 ' + curEp.episodeNo + ' 集' : '';
+        }
+        if (!s && els.sourceSel) els.sourceSel.hidden = true;
+
+        // 小屏不做浮窗（没有拖动空间），强制剧场
+        const savedMode = loadJson(LS_MODE, 'theater');
+        const wantFloat = savedMode === 'float' && window.innerWidth >= 720;
+        setFloat(wantFloat, false);
+
+        // 让队列/选集抽屉跟着新一集刷新（app.js 里会优先走本模块的 renderQueueDrawer）
+        try { window.updatePlayerQueueUI(); } catch (e) { /* 忽略 */ }
+        // 新片开始，抽屉先收起
+        closeDrawer();
+    }
+
+    function onClose() {
+        if (floatMode) saveGeom();
+        document.body.classList.remove('player-float');
+        clearTimeout(clickTimer);
+        clickTimer = 0;
+    }
+
+    // ----------------------------------------------------------------
+    // 绑定
+    // ----------------------------------------------------------------
+    function bind() {
+        if (bound) return;
+        cache();
+        if (!els || !els.modal) return;
+        bound = true;
+
+        const { video, modal, stage, head, resize, playBtn, bigPlay, muteBtn, vol, fsBtn, floatBtn, epBtn } = els;
+
+        playBtn && playBtn.addEventListener('click', togglePlay);
+        bigPlay && bigPlay.addEventListener('click', togglePlay);
+        fsBtn && fsBtn.addEventListener('click', toggleFullscreen);
+        floatBtn && floatBtn.addEventListener('click', (e) => { e.stopPropagation(); setFloat(!floatMode, true); });
+        epBtn && epBtn.addEventListener('click', (e) => { e.stopPropagation(); openEpisodes(); });
+
+        muteBtn && muteBtn.addEventListener('click', () => {
+            if (!video) return;
+            video.muted = !video.muted;
+        });
+        vol && vol.addEventListener('input', () => {
+            if (!video) return;
+            video.muted = false;
+            video.volume = Math.max(0, Math.min(1, Number(vol.value) || 0));
+        });
+
+        // 点击视频：暂停/播放；双击：全屏。单击延迟 200ms 让位于双击。
+        stage && stage.addEventListener('click', (e) => {
+            if (e.target.closest('button, input, select, .player-submenu, .player-playlist-drawer')) return;
+            clearTimeout(clickTimer);
+            clickTimer = setTimeout(togglePlay, 200);
+        });
+        stage && stage.addEventListener('dblclick', (e) => {
+            if (e.target.closest('button, input, select, .player-submenu, .player-playlist-drawer')) return;
+            clearTimeout(clickTimer);
+            toggleFullscreen();
+        });
+
+        // 浮窗拖拽 / 缩放
+        head && head.addEventListener('pointerdown', startDrag);
+        head && head.addEventListener('dblclick', (e) => {
+            if (e.target.closest('button, .ph-btn, .close-btn')) return;
+            setFloat(!floatMode, true);
+        });
+        resize && resize.addEventListener('pointerdown', startResize);
+        window.addEventListener('pointermove', onPointerMove);
+        window.addEventListener('pointerup', endDrag);
+        window.addEventListener('pointercancel', endDrag);
+
+        window.addEventListener('resize', () => {
+            if (!floatMode || !geom) return;
+            geom = clampGeom(geom);
+            applyGeom(geom);
+        });
+
+        // 媒体事件 → 控件状态
+        if (video) {
+            video.addEventListener('play', syncPlay);
+            video.addEventListener('pause', syncPlay);
+            video.addEventListener('volumechange', syncVolume);
+            video.addEventListener('loadedmetadata', () => { syncTime(); syncPlay(); });
+            video.addEventListener('timeupdate', syncTime);
+        }
+
+        // 抽屉换源：始终按“当前这一集”换，保持观看位置
+        els.sourceSel && els.sourceSel.addEventListener('change', () => {
+            const s = season();
+            if (!s || !window.SeriesView || !window.SeriesView.changeSource) return;
+            const cur = Number(s.current);
+            const epNo = (s.episodes[cur] || {}).episodeNo;
+            window.SeriesView.changeSource(els.sourceSel.value, epNo);
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => { bind(); });
+    } else {
+        bind();
+    }
+
+    window.PlayerV2 = {
+        onOpen,
+        onClose,
+        openEpisodes,
+        renderQueueDrawer,
+        closeDrawer,
+        setFloat: (on) => setFloat(!!on, true),
+        isFloat: () => floatMode,
+    };
+})();

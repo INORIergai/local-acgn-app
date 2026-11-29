@@ -28,11 +28,28 @@ router.get('/page', async (req, res) => {
     } catch (e) {
         try {
             const data = await wiki.pageFallback(title);
-            res.json({ code: 0, data, msg: '镜像不可达，仅显示导语：' + (e.message || '') });
+            res.json({
+                code: 0, data,
+                msg: '镜像线路不通，已降级为主站导语：' + (e.message || ''),
+                lines: e.lines || null,
+            });
         } catch (e2) {
-            res.json({ code: -1, msg: (e && e.message) || (e2 && e2.message) || '取正文失败' });
+            res.json({
+                code: -1,
+                msg: (e && e.message) || (e2 && e2.message) || '取正文失败',
+                lines: (e && e.lines) || null,
+            });
         }
     }
+});
+
+/* 2026-11-29：线路体检 —— 用户遇到空白/超时时点一下就知道哪条线通，
+ * 以及要不要开代理。返回各线路的可用性与耗时，不返回任何正文。 */
+router.get('/status', async (req, res) => {
+    try {
+        const r = await wiki.lineStatus();
+        res.json({ code: 0, data: r });
+    } catch (e) { res.json({ code: -1, msg: e.message }); }
 });
 
 module.exports = router;

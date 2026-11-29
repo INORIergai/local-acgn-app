@@ -21,7 +21,10 @@ const cheerio = require('cheerio');
 const { request } = require('./updater');
 
 const MAIN = 'https://zh.moegirl.org.cn';
-const MIRRORS = ['https://moegirl.uk', 'https://moegirl.icu'];
+/* 2026-11-29：线路池。mirrors 优先（对大陆网络更稳），主站垫底（偶发被墙，
+   但配了代理时反而最全）。mzh 是官方手机版域，部分时段能绕过主站的限流。 */
+const MIRRORS = ['https://moegirl.uk', 'https://moegirl.icu', 'https://mzh.moegirl.org.cn'];
+const LINE_ORDER = [...MIRRORS, MAIN];
 const STORAGE = 'https://storage.moegirl.org.cn/moegirl/commons';
 const UA = 'CinemaVault/1.4 (local personal media library)';
 const PAGE_TTL = 7 * 24 * 3600 * 1000;
@@ -80,6 +83,7 @@ async function search(q) {
 
     for (const base of MIRRORS) {
         if (out.size >= 8) break;
+        /* 不把主站放进搜索循环：主站 opensearch 已在上面试过，再打一次只会更慢 */
         try {
             const j = await getJsonBoth(base + '/api.php?action=query&list=search&srsearch=' + encodeURIComponent(kw)
                 + '&srlimit=10&srprop=snippet%7Ctitlesnippet&format=json&utf8=1', 15000);
@@ -190,8 +194,11 @@ function sanitizeArticle(html) {
 
 // ---------------------------------------------------------------- 正文
 async function fetchParse(title) {
-    let lastErr = null;
-    for (const base of MIRRORS) {
+    /* 逐条线路试；每条都记下失败原因，全挂时把「哪条线、什么错」一起抛给前端，
+       用户才知道是网络问题还是条目不存（以前只抛最后一条，界面上一句 HTTP 522 看不出所以然）。 */
+    const fails = [];
+    for (const base of LINE_ORDER) {
+        const host = hostOf(base);
         try {
             const url = base + '/api.php?action=parse&page=' + encodeURIComponent(title)
                 + '&prop=text%7Csections&redirects=1&format=json&utf8=1&disableeditsection=1';
@@ -199,12 +206,33 @@ async function fetchParse(title) {
             if (j && j.parse && j.parse.text && j.parse.text['*']) {
                 return { base, parse: j.parse };
             }
-            lastErr = new Error((j && j.error && j.error.info) || '镜像没有返回正文');
+            fails.push(host + '：' + ((j && j.error && j.error.info) || '没有返回正文'));
         } catch (e) {
-            lastErr = e;
+            fails.push(host + '：' + humanizeNetErr(e));
         }
     }
-    throw lastErr || new Error('萌娘百科镜像不可达');
+    const err = new Error('萌娘百科所有线路均不可达（' + fails.join('；')
+        + '）。若其它在线功能正常，多半是这些镜像被网络阻断 —— 到设置里配置代理后重试。');
+    err.lines = fails;
+    throw err;
+}
+
+function hostOf(base) {
+    try { return new URL(base).hostname; } catch (e) { return String(base); }
+}
+
+/** 把底层网络错误翻成人话（Timeout / DNS / 连接被拒 / 5xx） */
+function humanizeNetErr(e) {
+    const msg = String((e && e.message) || e);
+    const code = (e && e.code) || '';
+    if (/ETIMEDOUT|timeout/i.test(msg) || code === 'ETIMEDOUT') return '连接超时';
+    if (/ENOTFOUND|EAI_AGAIN/i.test(msg)) return '域名解析失败';
+    if (/ECONNREFUSED/i.test(msg)) return '连接被拒绝';
+    if (/ECONNRESET/i.test(msg)) return '连接被重置';
+    if (/HTTP 5\d\d/.test(msg)) return msg.replace('HTTP ', '服务端 ') + '（镜像自身故障）';
+    if (/HTTP 403/.test(msg)) return '被拒绝访问（可能需要代理）';
+    if (/HTTP 404/.test(msg)) return '接口不存在';
+    return msg.slice(0, 80);
 }
 
 /** 主站 extracts：镜像全挂时的纯文本兜底（只有导语） */
@@ -306,4 +334,26 @@ async function pageFallback(titleIn) {
     };
 }
 
-module.exports = { search, page, pageFallback, rewriteImage, sanitizeArticle };
+/** 线路体检：并发探测 opensearch（轻量、无风控），返回每条线是否可用与耗时 */
+async function lineStatus() {
+    const list = await Promise.all(LINE_ORDER.map(async (base) => {
+        const host = hostOf(base);
+        const t0 = Date.now();
+        try {
+            const j = await getJsonBoth(base + '/api.php?action=opensearch&search='
+                + encodeURIComponent('初音未来') + '&limit=1&format=json', 8000);
+            const ok = Array.isArray(j);
+            return { host, url: base, ok, ms: Date.now() - t0, note: ok ? '可用' : '返回格式异常' };
+        } catch (e) {
+            return { host, url: base, ok: false, ms: Date.now() - t0, note: humanizeNetErr(e) };
+        }
+    }));
+    const anyOk = list.some((x) => x.ok);
+    return {
+        lines: list,
+        anyOk,
+        advice: anyOk ? '' : '所有线路都不通：先确认本机能打开 www.moegirl.org.cn；仍不通请在「设置 → 扫描路径/网络」里配置代理。',
+    };
+}
+
+module.exports = { search, page, pageFallback, lineStatus, rewriteImage, sanitizeArticle };

@@ -33,13 +33,14 @@
     --shadow-2: 0 10px 30px -12px rgba(38, 33, 26, 0.28);
 
     --font-display: Georgia, "Times New Roman", "STZhongsong", "SimSun", serif;
-    /* ★ 2026-11-28：全局正文字体换 iOS 类风格栈 ——
-     *   苹果系优先（-apple-system/SF Pro），中文落到苹方/鸿蒙/小米系，
-     *   Windows 环境按微软雅黑 UI 渲染（同源度量最接近 iOS 观感）。
+    /* ★ 2026-11-29：内置 MiSans VF（fonts/misans/）作为中文主字体 ——
+     *   此前只写 -apple-system / PingFang SC 等苹果字体名，Windows 上全部落空，
+     *   最终渲染成微软雅黑（笔画粗、字面大），与 iOS 观感差得远。
+     *   MiSans 是免费商用的苹方近似体，自带拉丁与数字；苹果设备仍优先系统字体。
      *   --font-display（衬线标题）与 --font-mono 保持不动，属刻意设计。 */
     --font-body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro SC",
-        "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Helvetica Neue",
-        "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+        "PingFang SC", "MiSans VF", "MiSans", "HarmonyOS Sans SC",
+        "Helvetica Neue", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
     --font-mono: "Cascadia Mono", Consolas, "JetBrains Mono", monospace;
 
     --radius: 6px;
@@ -83,6 +84,11 @@ body {
     font-family: var(--font-body);
     font-size: 14px;
     line-height: 1.6;
+    /* 2026-11-29：Windows 默认走 GDI 次像素渲染，竖笔会发虚发粗；
+     * antialiased 让字形轮廓按灰度渲染，观感接近 macOS 的细净。 */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
     transition: background var(--mv2-d2, 0.25s) var(--mv2-snap, ease), color var(--mv2-d2, 0.25s) var(--mv2-snap, ease);
 }
 
@@ -2526,4 +2532,96 @@ kbd {
     color: var(--text-muted);
     letter-spacing: 0.04em;
     margin: 4px 0 -10px;
+}
+
+/* ============================================================
+   2026-11-29 · AI 设置卡片层级（settings → AI）
+   ------------------------------------------------------------
+   原来所有 AI 设置平铺成一条长页；现在一级是 6 张卡片，
+   点进去才展开该页内容（.ai-page），返回按钮回卡片网格。
+   全部走语义令牌，五套皮肤自动适配。
+   ============================================================ */
+.ai-hub {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+    margin: 4px 0 18px;
+}
+.ai-hub-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    text-align: left;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 10px);
+    background: var(--bg-elevated);
+    color: var(--text);
+    cursor: pointer;
+    font: inherit;
+    transition: border-color .18s ease, transform .18s ease, background .18s ease;
+}
+.ai-hub-card:hover {
+    border-color: var(--primary);
+    transform: translateY(-1px);
+}
+.ai-hub-card:active { transform: translateY(0); }
+.ai-hub-ic {
+    flex: 0 0 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
+    font-size: 19px;
+    border-radius: 10px;
+    background: var(--primary-soft, rgba(127,127,127,.12));
+}
+.ai-hub-tx { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.ai-hub-tx b { font-size: 14.5px; font-weight: 600; }
+.ai-hub-tx i {
+    font-style: normal;
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ai-hub-arrow { color: var(--text-muted); font-size: 20px; line-height: 1; }
+
+/* 二级分页头 */
+.ai-page-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 0 0 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+}
+.ai-page-head b { font-size: 15px; }
+.ai-page-head span { font-size: 12px; color: var(--text-muted); }
+
+/* 在线引擎配置卡片 */
+.ai-online-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg, 10px);
+    background: var(--bg-elevated);
+    padding: 12px 14px;
+    margin: 10px 0;
+}
+.ai-online-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+    margin: 8px 0 10px;
+}
+.ai-f-label {
+    display: block;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+}
+.ai-online-loading {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    padding: 10px 2px;
 }

@@ -30,14 +30,30 @@ const { GptSovitsEngine } = require('../utils/tts/gptsovits-engine');
 const { BreezeEngine } = require('../utils/tts/breeze-engine');
 const { IndexTtsEngine } = require('../utils/tts/indextts-engine');
 const { FishAudioEngine } = require('../utils/tts/fishaudio-engine');
+const { OnlineTtsEngine, listProviders, fetchVoices } = require('../utils/tts/online-engine');
 const player = require('../utils/tts/player');
 const vitsModel = require('../utils/tts/vits-model');
 
 /* ---------- 引擎单例（vits / gptsovits / breeze / indextts / fishaudio） ---------- */
 const engines = { vits: null, gptsovits: null, breeze: null, indextts: null, fishaudio: null };
 const ENGINE_KEYS = ['vits', 'breeze', 'indextts', 'fishaudio'];
+/* 2026-11-29：在线 TTS 提供商 —— engine 名直接用 provider id，与本地引擎并列可选。
+ * 每次按需新建（对象里只有配置，无连接状态），换 Key / 换代理即时生效。 */
+const ONLINE_PROVIDERS = ['openai', 'dashscope', 'siliconflow', 'custom'];
+
+function onlineEngine(provider) {
+  const cfg = cfgStore.read();
+  const networkProxy = (() => { try { return (require('../utils/config').network || {}).proxyServer || ''; } catch (e) { return ''; } })();
+  return new OnlineTtsEngine(cfg, {
+    provider,
+    cacheDir: cfg.cacheDir,
+    proxy: cfg.proxyUrl || networkProxy,
+  });
+}
+
 function engineOf(name) {
   const cfg = cfgStore.read();
+  if (ONLINE_PROVIDERS.includes(name)) return onlineEngine(name);
   const key = ENGINE_KEYS.includes(name) ? name : 'gptsovits';
   if (!engines[key]) {
     if (key === 'breeze') {
@@ -131,6 +147,38 @@ function syncCompanionVoice(appliedEngine) {
   } catch (e) { out.note = String(e.message || e).slice(0, 120); }
   return out;
 }
+
+/* ---------------- 在线 TTS（2026-11-29） ----------------
+ * ① /online/providers  能力表 + 内置音色（前端一次拿全，不逐家问）
+ * ② /online/voices     拉某家的音色列表（内置表 / 自定义服务尝试枚举）
+ * ③ /online/test       用极短文本试一句，确认 Key 与地址可用（会花极少量额度）
+ */
+router.get('/online/providers', (req, res) => {
+  try { res.json({ code: 0, data: listProviders() }); } catch (e) { fail(res, e); }
+});
+
+router.get('/online/voices', async (req, res) => {
+  try {
+    const provider = String(req.query.provider || '').toLowerCase();
+    if (!ONLINE_PROVIDERS.includes(provider)) return res.json({ code: -1, msg: '未知的在线 TTS 提供商' });
+    const cfg = cfgStore.read();
+    const networkProxy = (() => { try { return (require('../utils/config').network || {}).proxyServer || ''; } catch (e) { return ''; } })();
+    const r = await fetchVoices(cfg, provider, { cacheDir: cfg.cacheDir, proxy: cfg.proxyUrl || networkProxy });
+    res.json({ code: 0, data: r });
+  } catch (e) { fail(res, e); }
+});
+
+router.post('/online/test', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const provider = String(b.provider || '').toLowerCase();
+    if (!ONLINE_PROVIDERS.includes(provider)) return res.json({ code: -1, msg: '未知的在线 TTS 提供商' });
+    const text = String(b.text || '你好，语音连接测试成功。').slice(0, 60);
+    const engine = onlineEngine(provider);
+    const r = await engine.synthesize({ text, voice: b.voice, speed: b.speed, noCache: true });
+    res.json({ code: 0, data: r, msg: '合成成功，共 ' + r.bytes + ' 字节' });
+  } catch (e) { fail(res, e); }
+});
 
 router.post('/fishaudio/test', async (req, res) => {
   try {
@@ -426,7 +474,8 @@ router.post('/synthesize', async (req, res) => {
             ? (b.voice !== undefined ? b.voice : (c.gptVoice || ''))
             : (name === 'fishaudio'
                 ? (b.voice || b.referenceId || (c.fishAudio && c.fishAudio.referenceId) || undefined)
-                : undefined)),
+                /* 2026-11-29：在线提供商 —— 显式 voice 优先，未传则由引擎读 online.providers[id].voice */
+                : (ONLINE_PROVIDERS.includes(name) ? (b.voice || undefined) : undefined))),
       // round76：GPT 引擎默认 1.0 —— speed_factor 变速有损（全局 speed 曾是 1.3，
       // 同音色比 Alife 里「听着怪」的主因），语速改由前端 playbackRate 无损变速。
       // VITS 的引擎内变速质量好，维持跟随全局配置。

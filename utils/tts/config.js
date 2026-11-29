@@ -110,9 +110,64 @@ const DEFAULTS = {
     proxyUrl: '',                 // 留空 = 自动跟随全局 network.proxyServer
     timeoutMs: 45000,
   },
+
+  /* ======================================================================
+   * 2026-11-29 · 在线 TTS 提供商（Key 落在同一份 tts-config.json，不回传前端）
+   *
+   * engine 直接取 provider id（'openai' | 'dashscope' | 'siliconflow' | 'custom'），
+   * 与本地引擎（breeze/gptsovits/vits/indextts）并列，前端下拉一处选。
+   * 每个 provider 只需要 apiKey + 音色；其余字段都有可用的默认值。
+   * ====================================================================== */
+  online: {
+    providers: {
+      openai: {
+        apiKey: '',
+        baseUrl: 'https://api.openai.com/v1',
+        model: 'gpt-4o-mini-tts',
+        voice: 'alloy',
+      },
+      dashscope: {
+        // 阿里云百炼 CosyVoice：走 DashScope 自有协议（没有 OpenAI 兼容的 /audio/speech）
+        apiKey: '',
+        baseUrl: 'https://dashscope.aliyuncs.com',
+        model: 'cosyvoice-v2',
+        voice: 'longxiaochun_v2',
+      },
+      siliconflow: {
+        apiKey: '',
+        baseUrl: 'https://api.siliconflow.cn/v1',
+        model: 'FunAudioLLM/CosyVoice2-0.5B',
+        voice: 'alex',
+      },
+      custom: {
+        // 任意 OpenAI 兼容 /audio/speech 服务（自建 CosyVoice、Xinference、one-api 等）
+        apiKey: '',
+        baseUrl: '',
+        model: '',
+        voice: '',
+      },
+    },
+    format: 'mp3',
+    timeoutMs: 60000,
+  },
 };
 
 let _cache = null;
+
+/** online 配置的逐 provider 深合并（默认值垫底，用户值覆盖，未知 provider 原样保留） */
+function mergeOnline(def, user) {
+  const out = { providers: {} };
+  out.format = (user && user.format) || def.format;
+  out.timeoutMs = Number((user && user.timeoutMs) || def.timeoutMs) || def.timeoutMs;
+  const keys = new Set([
+    ...Object.keys(def.providers || {}),
+    ...Object.keys((user && user.providers) || {}),
+  ]);
+  for (const k of keys) {
+    out.providers[k] = Object.assign({}, (def.providers || {})[k] || {}, ((user && user.providers) || {})[k] || {});
+  }
+  return out;
+}
 
 function read() {
   if (_cache) return _cache;
@@ -124,6 +179,9 @@ function read() {
   /* round141：fishAudio 是嵌套对象，浅合并会让用户只改一个字段就丢掉其余默认值。
      这里对嵌套块单独深合并一次。 */
   _cache.fishAudio = Object.assign({}, DEFAULTS.fishAudio, (user && user.fishAudio) || {});
+  /* 2026-11-29：online.providers 是两层嵌套，同样要逐 provider 深合并——
+   * 否则用户只填了 openai.apiKey，其余 provider 的默认 baseUrl/model 会整块消失。 */
+  _cache.online = mergeOnline(DEFAULTS.online, (user && user.online) || {});
   // 迁移：旧默认把缓存放在 C 盘的 %APPDATA% 下，round72 起改到 exe 同级可写数据区。
   // 只在「还是旧默认值」或「没配」时改，用户手动指定过的不动。
   const oldDefault = path.join(runtimeDir(), 'tts-cache');
@@ -138,6 +196,11 @@ function write(patch) {
      否则前端只提交 {fishAudio:{apiKey}} 一处修改，其余字段就被抹成 undefined。 */
   if (patch && patch.fishAudio && typeof patch.fishAudio === 'object') {
     _cache.fishAudio = Object.assign({}, cur.fishAudio || {}, patch.fishAudio);
+  }
+  /* 2026-11-29：online 写回同样逐 provider 深合并。前端可能只提交
+   * { online: { providers: { openai: { apiKey } } } }，不能把其它字段抹掉。 */
+  if (patch && patch.online && typeof patch.online === 'object') {
+    _cache.online = mergeOnline(cur.online || DEFAULTS.online, patch.online);
   }
   try {
     fs.mkdirSync(path.dirname(CONFIG_FILE), { recursive: true });
@@ -246,6 +309,22 @@ function publicView() {
         proxyUrl: f.proxyUrl,
         timeoutMs: f.timeoutMs,
       };
+    })(),
+    /* 2026-11-29：在线 TTS 提供商（apiKey 只回「是否配置 + 脱敏串」） */
+    online: (() => {
+      const on = mergeOnline(DEFAULTS.online, c.online || {});
+      const providers = {};
+      for (const [id, p] of Object.entries(on.providers || {})) {
+        const key = String(p.apiKey || '');
+        providers[id] = {
+          configured: !!key,
+          apiKeyMasked: key ? (key.slice(0, 4) + '…' + key.slice(-3)) : '',
+          baseUrl: p.baseUrl || '',
+          model: p.model || '',
+          voice: p.voice || '',
+        };
+      }
+      return { providers, format: on.format, timeoutMs: on.timeoutMs };
     })(),
     configFile: CONFIG_FILE,
   };

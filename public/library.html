@@ -5,6 +5,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>本地影库</title>
+    <!-- 2026-11-29：内置 MiSans VF（小米，免费商用）—— iOS 苹方观感的开源替代。
+         按 unicode-range 拆 375 片，浏览器只拉实际用到的几片（首屏约 200KB）。 -->
+    <link rel="stylesheet" href="fonts/misans/misans.css">
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/online-browse.css">
     <link rel="stylesheet" href="css/magic-likes.css">
@@ -213,6 +216,11 @@
     <!-- ★ round190：中窗口排版与细节打磨（脉搏台账 2×2 / 聊天头副标题 / md 代码块 / 小按钮） -->
     <link rel="stylesheet" href="css/round190-polish.css">
     <link rel="stylesheet" href="css/palette.css">
+    <!-- ★ v8 接入：色板提案（data-v4skin 兼容映射）+ 图标分件三态动效 -->
+    <link rel="stylesheet" href="css/palette-v8.css">
+    <link rel="stylesheet" href="css/icon-motion.css">
+    <!-- v6.9.2 P1：播放器 v2（主题令牌 / 自定义控制条 / 浮窗 / 选集抽屉） -->
+    <link rel="stylesheet" href="css/player-v2.css">
 </head>
 
 <body>
@@ -506,7 +514,7 @@
                     <span>⚙️ 设置</span>
                 </div>
                 <div class="nav-item" onclick="showAIAssistant()">
-                    <span>🤖 AI助手</span>
+                    <span>🤖 AI 策划人</span>
                 </div>
             </div>
             
@@ -860,17 +868,24 @@
         <div class="plb-caption" id="plbCaption"></div>
     </div>
 
-    <!-- 播放器弹窗 -->
+    <!-- 播放器弹窗（v6.9.2 P1：自定义控制条 + 浮窗 + 选集抽屉） -->
     <div id="playerModal" class="modal player-modal">
-        <div class="modal-content">
-            <div class="player-head">
+        <div class="modal-content" id="playerWindow">
+            <div class="player-head" id="playerHead">
                 <span class="ph-dot"></span>
                 <span class="ph-title" id="playerTitle">加载中…</span>
                 <span class="ph-avid" id="playerAvid"></span>
-                <button class="close-btn" id="closePlayer">&times;</button>
+                <span class="ph-ep" id="playerEpBadge" hidden></span>
+                <div class="ph-actions">
+                    <button type="button" class="ph-btn" id="playerEpisodesBtn" title="选集（快捷键 E）" aria-label="选集" hidden>☰</button>
+                    <button type="button" class="ph-btn" id="playerFloatBtn" title="浮窗 / 剧场（双击标题栏也可切换）" aria-label="切换浮窗">⇱</button>
+                    <button type="button" class="close-btn" id="closePlayer" aria-label="关闭">&times;</button>
+                </div>
             </div>
-            <div class="player-stage">
-                <video id="videoPlayer" controls playsinline title="快捷键：空格=播放/暂停 · ←/→=±5s（长按渐进快进 5s→10s→50s→5min→10min） · ↑/↓=音量 · M=静音 · F=全屏 · [ ]=倍速 · Backspace=复位 · 数字=百分比跳转"></video>
+            <div class="player-stage" id="playerStage" tabindex="-1">
+                <video id="videoPlayer" playsinline title="空格=播放/暂停 · ←/→=±5s（长按渐进） · ↑/↓=音量 · M=静音 · F=全屏 · [ ]=倍速 · E=选集"></video>
+                <!-- 暂停时的中央播放键（点击穿透到舞台） -->
+                <div class="player-bigplay" id="playerBigPlay" aria-hidden="true">▶</div>
                 <!-- 长按渐进快进 / 单次快进的屏幕反馈 -->
                 <div class="player-osd" id="playerOsd" aria-live="polite"></div>
                 <!-- round36：弹幕层 -->
@@ -879,27 +894,38 @@
                 <div class="ass-sub-layer" id="assSubLayer" style="display:none;" aria-hidden="true"></div>
             </div>
             <div class="player-foot">
-                <button class="btn btn-sm btn-secondary" id="openPotPlayer"><svg class="ic ic-play" width="13" height="13" style="vertical-align:-2px;margin-right:4px;"><use href="#ic-play"/></svg> PotPlayer</button>
-                <button class="btn btn-sm btn-secondary" id="danmakuToggle" title="弹幕设置"><svg class="ic ic-chat" width="13" height="13" style="vertical-align:-2px;margin-right:4px;"><use href="#ic-chat"/></svg> 弹幕</button>
-                <!-- round173g：字幕 / 跳过片头片尾 / 画中画 -->
-                <button class="btn btn-sm btn-secondary" id="playerSubtitleBtn" title="外挂字幕（同目录 srt/ass/vtt）">CC 字幕</button>
-                <button class="btn btn-sm btn-secondary" id="playerSkipBtn" title="标记/跳过片头片尾（在片头处点设起点，片尾处点设终点）" style="display:none;">⏭ 跳过片头</button>
-                <button class="btn btn-sm btn-secondary" id="playerPipBtn" title="画中画" style="display:none;">🖼 画中画</button>
-                <div id="playerSubtitleMenu" class="player-submenu" style="display:none;"></div>
-                <!-- r64: 上一集与下一集按钮，附带快捷键提示 -->
-                <button class="btn btn-sm btn-secondary" id="playerPrevBtn" onclick="playPrevEpisode()" title="上一集（快捷键：PageUp 或 P）">⏮ 上集 <kbd style="font-size:10px;opacity:.7;">P</kbd></button>
-                <button class="btn btn-sm btn-secondary" id="playerNextBtn" onclick="playNextEpisode()" title="下一集（快捷键：PageDown 或 N）">下集 ⏭ <kbd style="font-size:10px;opacity:.7;">N</kbd></button>
-                <button class="btn btn-sm" id="playerLoopBtn" onclick="togglePlayerLoopMode()" title="切换播放循环模式">⇄ 顺序连播</button>
-                <button class="btn btn-sm btn-secondary" id="playerPlaylistBtn" onclick="togglePlayerPlaylistDrawer()" title="查看播放队列与顺序">📋 队列 <span id="playerQueueBadge" style="font-size:11px;opacity:.85;">1/1</span></button>
-                <div class="player-progress" id="playerProgress">
-                    <div class="player-progress-fill" id="playerProgressFill"></div>
+                <!-- 主控制行：播放 / 进度 / 音量 / 全屏（v6.9.2 取代原生 controls） -->
+                <div class="player-ctrl-main">
+                    <button type="button" class="pc-btn pc-play" id="playerPlayBtn" aria-label="播放 / 暂停">▶</button>
+                    <span class="pc-time" id="playerTime">00:00 / 00:00</span>
+                    <div class="player-progress" id="playerProgress">
+                        <div class="player-progress-fill" id="playerProgressFill"></div>
+                    </div>
+                    <button type="button" class="pc-btn" id="playerMuteBtn" aria-label="静音">🔊</button>
+                    <input class="pc-vol" id="playerVolume" type="range" min="0" max="1" step="0.01" value="1" aria-label="音量">
+                    <button type="button" class="pc-btn" id="playerFullscreenBtn" aria-label="全屏">⛶</button>
                 </div>
-                <span style="font-size:12px;color:var(--text-muted);font-family:var(--font-mono);white-space:nowrap;" id="playerTime">00:00 / 00:00</span>
+                <!-- 次级动作行 -->
+                <div class="player-ctrl-sub">
+                    <button class="btn btn-sm btn-secondary" id="openPotPlayer"><svg class="ic ic-play" width="13" height="13" style="vertical-align:-2px;margin-right:4px;"><use href="#ic-play"/></svg> PotPlayer</button>
+                    <button class="btn btn-sm btn-secondary" id="danmakuToggle" title="弹幕设置"><svg class="ic ic-chat" width="13" height="13" style="vertical-align:-2px;margin-right:4px;"><use href="#ic-chat"/></svg> 弹幕</button>
+                    <!-- round173g：字幕 / 跳过片头片尾 / 画中画 -->
+                    <button class="btn btn-sm btn-secondary" id="playerSubtitleBtn" title="外挂字幕（同目录 srt/ass/vtt）">CC 字幕</button>
+                    <button class="btn btn-sm btn-secondary" id="playerSkipBtn" title="标记/跳过片头片尾（在片头处点设起点，片尾处点设终点）" style="display:none;">⏭ 跳过片头</button>
+                    <button class="btn btn-sm btn-secondary" id="playerPipBtn" title="画中画" style="display:none;">🖼 画中画</button>
+                    <!-- r64: 上一集与下一集按钮，附带快捷键提示 -->
+                    <button class="btn btn-sm btn-secondary" id="playerPrevBtn" onclick="playPrevEpisode()" title="上一集（快捷键：PageUp 或 P）">⏮ 上集 <kbd style="font-size:10px;opacity:.7;">P</kbd></button>
+                    <button class="btn btn-sm btn-secondary" id="playerNextBtn" onclick="playNextEpisode()" title="下一集（快捷键：PageDown 或 N）">下集 ⏭ <kbd style="font-size:10px;opacity:.7;">N</kbd></button>
+                    <button class="btn btn-sm" id="playerLoopBtn" onclick="togglePlayerLoopMode()" title="切换播放循环模式">⇄ 顺序连播</button>
+                    <button class="btn btn-sm btn-secondary" id="playerPlaylistBtn" onclick="togglePlayerPlaylistDrawer()" title="查看播放队列 / 选集">📋 队列 <span id="playerQueueBadge" style="font-size:11px;opacity:.85;">1/1</span></button>
+                    <div id="playerSubtitleMenu" class="player-submenu" style="display:none;"></div>
+                </div>
             </div>
-            <!-- r64: 播放器待播序列抽屉 -->
+            <!-- r64：播放器待播序列 / 追番选集抽屉（v6.9.2 起二合一） -->
             <div class="player-playlist-drawer" id="playerPlaylistDrawer" style="display:none;">
                 <div class="ppd-head">
-                    <span>📋 连续播放队列</span>
+                    <span id="playerDrawerTitle">📋 连续播放队列</span>
+                    <select class="ped-src" id="playerSourceSelect" title="换一个在线源" hidden></select>
                     <button type="button" class="close-btn" onclick="togglePlayerPlaylistDrawer()">&times;</button>
                 </div>
                 <div class="ppd-list" id="playerPlaylistItems"></div>
@@ -916,6 +942,8 @@
                     <div class="ppd-preview-dur" id="ppdPreviewDur"></div>
                 </div>
             </div>
+            <!-- 浮窗缩放手柄（仅浮窗模式显示） -->
+            <div class="player-resize" id="playerResize" hidden aria-hidden="true"></div>
         </div>
     </div>
     
@@ -1130,8 +1158,16 @@
                             <span class="sc-keys"><kbd>长按 →</kbd></span>
                         </div>
                         <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
-                            <span style="color:var(--text-muted);">音量微调 (±10%)</span>
+                            <span style="color:var(--text-muted);">音量微调 (±5%)</span>
                             <span class="sc-keys"><kbd>↑</kbd> <kbd>↓</kbd></span>
+                        </div>
+                        <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
+                            <span style="color:var(--text-muted);">选集（追番在线季）</span>
+                            <span class="sc-keys"><kbd>E</kbd></span>
+                        </div>
+                        <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
+                            <span style="color:var(--text-muted);">关菜单 / 退全屏 / 关播放器</span>
+                            <span class="sc-keys"><kbd>Esc</kbd></span>
                         </div>
                         <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
                             <span style="color:var(--text-muted);">全屏切换</span>
@@ -1314,8 +1350,8 @@
         <button class="m-tab" data-view="comic" aria-label="书架">
             <span class="m-tab-glyph"><svg class="ic" width="20" height="20"><use href="#ic-book"/></svg></span><span class="m-tab-label">书架</span>
         </button>
-        <button class="m-tab" id="mTabAi" aria-label="AI助手">
-            <span class="m-tab-glyph"><svg class="ic" width="20" height="20"><use href="#ic-ai"/></svg></span><span class="m-tab-label">AI助手</span>
+        <button class="m-tab" id="mTabAi" aria-label="AI 策划人">
+            <span class="m-tab-glyph"><svg class="ic" width="20" height="20"><use href="#ic-ai"/></svg></span><span class="m-tab-label">AI 策划人</span>
         </button>
         <button class="m-tab" id="mTabMore" aria-label="全功能导航与我的">
             <span class="m-tab-glyph"><svg class="ic" width="20" height="20"><use href="#ic-grid"/></svg></span><span class="m-tab-label">全库·我的</span>
@@ -1354,6 +1390,8 @@
     <script src="js/bangumi-panel.js"></script>
     <!-- round173g：播放器增强（必须在 app.js 之后） -->
     <script src="js/player-enhance.js"></script>
+    <!-- v6.9.2 P1：播放器 v2（自定义控制条 / 选集抽屉 / 浮窗，必须在 app.js + series-view.js 之后） -->
+    <script src="js/player-v2.js"></script>
     <script src="js/tags-ui.js"></script>
     <script src="js/magic-likes.js"></script>
     <script src="js/command-palette.js"></script>

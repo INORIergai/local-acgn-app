@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.0'
+TAG = 'v6.9.2'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,16 +35,17 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.0：入库日历 + 隐私内容双入口 + 观看记录
+COMMIT_MSG = """v6.9.2：追番搜索 + 历史观看 + 播放器 v2（控制条/选集/浮窗）+ v8 图标与五皮肤
 
-- 入库日历：按月像素格海报墙，右上角数量角标，点日期展开当日入库一览
-- 隐私内容：新作监视 / 年度报告 / 刮削失败 / 海报健康 各出隐私版，随锁显隐
-- 隐私观看记录：续播进度、第 N 次重看、连续天数、12 周热力条
-- 收藏夹：视频播放列表随锁隐藏，详情补收录数/总时长/已看比例/收录跨度
-- 四页改版：SVG 环形健康分、月度双轴折线、女优排行、大数字入场
-- 字体换 iOS 体系（SF Pro / PingFang SC），侧栏字号 +1
+- 追番页搜索：本地追番 + Bangumi 在线番剧库 + 在线源兜底
+- 追番页「继续观看」：每部番最近一集断点续播；源失效自动回详情重新搜源
+- 播放器 v2：自定义控制条取代原生 controls；全屏保留控制条；选集抽屉（E/☰）
+- 浮窗播放：拖拽 / 缩放 / 记忆位置，主应用保持可操作
+- 点外不关闭 / 键盘归播放器 / Esc 分层 / 五皮肤播放器配色 / 墨主题硬边
+- 修：本地集进度回写、全屏后方向键、追番标签透底花纹
+- 保留 v8 图标分件与五皮肤新色板
 
-版本：6.9.0"""
+版本：6.9.2"""
 
 
 def get_token():

@@ -97,6 +97,14 @@ router.get('/follows', (req, res) => {
   } catch (e) { res.json({ code: -1, msg: e.message }); }
 });
 
+/* v6.9.2：追番首页「历史观看」—— 每部番最近看的一集（在线 + 本地进度合并）。
+ * 纯读库，不发网络请求；放在裸 /:id 之前，避免被参数路由吞掉。 */
+router.get('/history', (req, res) => {
+  try {
+    res.json({ code: 0, data: sdb.getRecentEpisodes(req.query.limit) });
+  } catch (e) { res.json({ code: -1, msg: e.message }); }
+});
+
 router.post('/follow', (req, res) => {
   try {
     const seriesId = Number(req.body.seriesId);

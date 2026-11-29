@@ -45,6 +45,11 @@
         season: null,
         dlData: null,
         dlTimer: 0,
+        /* v6.9.2：追番页搜索（输入即搜）与历史观看 */
+        searchTimer: 0,
+        searchSeq: 0,
+        searchKw: '',
+        history: [],
     };
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
@@ -239,10 +244,10 @@
         const epLabel = it.episode != null ? '第 ' + it.episode + ' 集' : (it.totalEps ? '全 ' + it.totalEps + ' 集' : '放送中');
         const dots = S.heroItems.map((_, i) => '<button class="svh-hero-dot' + (i === S.heroIndex % S.heroItems.length ? ' active' : '')
             + '" data-act="hero-dot" data-idx="' + i + '" aria-label="第' + (i + 1) + '个"></button>').join('');
-        el.innerHTML = '<div class="svh-hero-bg"><img src="' + esc(it.cover) + '" alt="" loading="lazy"></div>'
+        el.innerHTML = '<div class="svh-hero-bg"><img src="' + esc(svCover(it.cover)) + '" alt="" loading="lazy"></div>'
             + '<div class="svh-hero-shade"></div>'
             + '<div class="svh-hero-inner">'
-            + '<div class="svh-hero-poster"><img src="' + esc(it.cover) + '" alt="" loading="lazy"></div>'
+            + '<div class="svh-hero-poster"><img src="' + esc(svCover(it.cover)) + '" alt="" loading="lazy"></div>'
             + '<div class="svh-hero-copy">'
             + '<div class="svh-hero-eyebrow">' + esc(wd) + ' · 本周新番</div>'
             + '<h1 class="svh-hero-title">' + esc(it.title) + '</h1>'
@@ -306,7 +311,7 @@
             const ep = it.episode != null ? '第 ' + it.episode + ' 集' : (it.totalEps ? '全 ' + it.totalEps + ' 集' : '');
             return '<article class="svh-card' + (sid ? '' : ' disabled') + '"' + (sid ? ' data-act="detail" data-sid="' + sid + '" role="button" tabindex="0"' : '') + '>'
                 + '<div class="svh-poster">'
-                + (it.cover ? '<img src="' + esc(it.cover) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '<div class="svh-poster-ph">' + esc((it.title || '').slice(0, 6)) + '</div>')
+                + (it.cover ? '<img src="' + esc(svCover(it.cover)) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '<div class="svh-poster-ph">' + esc((it.title || '').slice(0, 6)) + '</div>')
                 + '<span class="svh-rating" data-rating-sid="' + esc(sid) + '" style="display:none"></span>'
                 + (ep ? '<span class="svh-ep-badge">' + esc(ep) + '</span>' : '')
                 + (sid ? '<button class="svh-follow' + (following ? ' on' : '') + '" data-act="follow" data-sid="' + sid + '" data-title="' + esc(it.title) + '" data-status="watching">' + (following ? '✓' : '+ 追番') + '</button>' : '')
@@ -363,7 +368,7 @@
             const label = next != null ? '▶ 继续看第 ' + next + ' 集' : (total ? '✓ 已看完' : '▶ 打开选源');
             return '<article class="svh-card svh-mine-card' + (b.followStatus !== 'watching' ? ' off' : '') + '" data-act="detail" data-sid="' + b.id + '" role="button" tabindex="0">'
                 + '<div class="svh-poster">'
-                + (b.posterPath ? '<img src="' + esc(b.posterPath) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '<div class="svh-poster-ph">' + esc((b.title || '').slice(0, 6)) + '</div>')
+                + (b.posterPath ? '<img src="' + esc(svCover(b.posterPath)) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '<div class="svh-poster-ph">' + esc((b.title || '').slice(0, 6)) + '</div>')
                 + '<span class="svh-rating" data-rating-sid="' + esc(b.id) + '" style="display:none"></span>'
                 + '<span class="svh-pct">' + pct + '%</span>'
                 + '<span class="svh-prog"><i style="width:' + pct + '%"></i></span>'
@@ -429,7 +434,7 @@
             + '<button class="svd-close" data-act="close-detail" aria-label="关闭">✕</button>'
             + '<div class="svd-hero">'
             + '<div class="svd-poster">'
-            + (s.posterPath ? '<img src="' + esc(s.posterPath) + '" alt="" onerror="this.style.display=\'none\'">' : '<div class="svd-poster-ph">' + esc((s.title || '').slice(0, 6)) + '</div>')
+            + (s.posterPath ? '<img src="' + esc(svCover(s.posterPath)) + '" alt="" onerror="this.style.display=\'none\'">' : '<div class="svd-poster-ph">' + esc((s.title || '').slice(0, 6)) + '</div>')
             + '</div>'
             + '<div class="svd-info">'
             + '<div class="svd-eyebrow">' + esc(s.originalTitle || '动画') + '</div>'
@@ -893,7 +898,7 @@
             closeDetail();
             if (typeof window.showVideoPlayer === 'function') {
                 window.showVideoPlayer(d.data.streamUrl, season.title + ' · 第' + ep.episodeNo + '集',
-                    d.data.kind, startAt, p.id || 0);
+                    d.data.kind, startAt, p.id || 0, { keepSeason: true });
             } else {
                 notify('播放器不可用', '请刷新页面后重试');
             }
@@ -910,7 +915,15 @@
 
     async function playFromNextSource(epNo, tried) {
         const cand = (S.sources || []).find((s) => !tried.includes(s.sourceId));
-        if (!cand) { notify('没有更多可用源', '可以换关键词后重新搜源，或用 BT 兜底'); return; }
+        if (!cand) {
+            /* v6.9.2：源全挂了不能只弹一条 toast —— 播放器不会出现，用户只会觉得「点了没反应」。
+               直接把详情页打开（里面会重新并发搜源 + 给 BT 兜底入口）。 */
+            const sid = (S.season && S.season.seriesId)
+                || (S.detail && S.detail.series && S.detail.series.id) || 0;
+            notify('这个源失效了', sid ? '已打开详情，换一个源或搜 BT 兜底' : '可以换关键词后重新搜源，或用 BT 兜底');
+            if (sid) openDetail(sid);
+            return;
+        }
         if (!S.detail) {
             notify('已离开详情页', '重新打开这部番再试');
             return;
@@ -930,14 +943,19 @@
         if (!ep || !ep.movieId) return;
         season.current = idx;
         window.__svSeason = null;
+        /* v6.9.2：本地集也要有 episodeId —— 播放器据此回写 episode_progress，
+           否则追番看板/历史观看永远漏掉本地播放。 */
+        const p = (season.progress || {})[ep.episodeNo] || {};
+        window.__svPlayingEpisode = p.id || 0;
         window.currentPlaylist = eps.map((e) => ({
             id: e.movieId,
             title: season.title + ' · 第' + e.episodeNo + '集',
+            episodeId: ((season.progress || {})[e.episodeNo] || {}).id || 0,
         }));
         window.currentPlaylistIndex = idx;
         closeDetail();
         if (typeof window.playMovieInline === 'function') {
-            window.playMovieInline(ep.movieId, { keepPlaylist: true });
+            window.playMovieInline(ep.movieId, { keepPlaylist: true, episodeId: p.id || 0 });
         } else {
             notify('播放器不可用', '请刷新页面后重试');
         }
@@ -1080,6 +1098,18 @@
             return;
         }
         if (act === 'detail') { openDetail(sid); return; }
+        /* v6.9.2：搜索面板与历史观看 */
+        if (act === 'search-open') { closeSearch(); if (sid) openDetail(sid); return; }
+        if (act === 'search-source') {
+            const kw = btn.getAttribute('data-kw') || '';
+            closeSearch();
+            openOnlineSourceSearch(kw);
+            return;
+        }
+        if (act === 'resume-history') {
+            resumeFromHistory(sid, Number(btn.getAttribute('data-eid')) || 0);
+            return;
+        }
         if (act === 'hero-dot') {
             S.heroIndex = Number(btn.getAttribute('data-idx')) || 0;
             renderHero();
@@ -1202,9 +1232,299 @@
     }
 
     function onKeydown(e) {
+        // v6.9.2：按 / 聚焦搜索框（输入框内不抢键）
+        if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const t = e.target;
+            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+            const inp = q('#svSearchInput');
+            if (inp) { e.preventDefault(); inp.focus(); inp.select(); }
+            return;
+        }
         if (e.key !== 'Escape') return;
+
+        // 搜索面板开着时，Esc 先收面板
+        const panel = q('#svSearchPanel');
+        if (panel && !panel.hidden) {
+            e.stopPropagation();
+            closeSearch(false);
+            return;
+        }
+
         closeDetail();
         const bt = document.getElementById('svBtHost'); if (bt) bt.innerHTML = '';
+    }
+
+    // ================================================================
+    // v6.9.2：搜索（本地追番库 + Bangumi 在线番剧库 + 在线源兜底）
+    // ================================================================
+    function svCover(url) {
+        const u = String(url || '');
+        if (!u) return '';
+        if (u.charAt(0) === '/') return u;              // 已是本地代理/相对路径
+        if (!/^https?:\/\//i.test(u)) return u;         // data:/blob: 原样
+        return '/api/acg/cover?u=' + encodeURIComponent(u);
+    }
+
+    function closeSearch(clearInput) {
+        clearTimeout(S.searchTimer);
+        S.searchSeq++;
+        S.searchKw = '';
+        const panel = q('#svSearchPanel');
+        if (panel) { panel.hidden = true; panel.innerHTML = ''; }
+        const clear = q('#svSearchClear');
+        if (clear) clear.hidden = true;
+        if (clearInput) {
+            const inp = q('#svSearchInput');
+            if (inp) inp.value = '';
+        }
+    }
+
+    async function runSearch(raw) {
+        const panel = q('#svSearchPanel');
+        if (!panel) return;
+        const kw = String(raw || '').trim();
+        S.searchKw = kw;
+        const clear = q('#svSearchClear');
+        if (clear) clear.hidden = !kw;
+        if (!kw) { closeSearch(false); return; }
+        if (kw.length < 2) {
+            panel.hidden = false;
+            panel.innerHTML = '<div class="sv-search-tip">再输入一个字就开始搜索</div>';
+            return;
+        }
+
+        const seq = ++S.searchSeq;
+        panel.hidden = false;
+        panel.innerHTML = '<div class="sv-search-tip">正在搜索「' + esc(kw) + '」…</div>';
+
+        // 本地库先出（快），在线番剧库随后补 —— 两段都失败也保留「在线源直搜」兜底
+        let local = [];
+        try {
+            const r = await api('/api/series/search?kw=' + encodeURIComponent(kw) + '&limit=8', { timeout: 8000 });
+            local = (r && Array.isArray(r.data)) ? r.data : [];
+        } catch (e) { local = []; }
+        if (seq !== S.searchSeq) return;
+        renderSearchPanel({ kw, local, online: [], onlineState: 'loading' });
+
+        try {
+            const r2 = await api('/api/series/search-online?kw=' + encodeURIComponent(kw) + '&limit=10', { timeout: 16000 });
+            if (seq !== S.searchSeq) return;
+            if (!r2 || r2.code !== 0) throw new Error((r2 && r2.msg) || '番剧库不可用');
+            renderSearchPanel({ kw, local, online: r2.data || [], onlineState: 'ok' });
+        } catch (e) {
+            if (seq !== S.searchSeq) return;
+            renderSearchPanel({ kw, local, online: [], onlineState: 'fail', msg: e.message });
+        }
+    }
+
+    function renderSearchPanel(st) {
+        const panel = q('#svSearchPanel');
+        if (!panel) return;
+        const kw = st.kw || '';
+
+        const localRows = (st.local || []).map((s) => {
+            const cover = svCover(s.posterPath);
+            const sub = s.followStatus
+                ? '已追 · ' + (STATUS_LABELS[s.followStatus] || s.followStatus)
+                : '本地已有 · 打开';
+            return '<button class="svsr-row" data-act="search-open" data-sid="' + esc(s.id) + '">'
+                + '<span class="svsr-poster">' + (cover
+                    ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
+                    : '<i>' + esc(String(s.title || '?').slice(0, 1)) + '</i>') + '</span>'
+                + '<span class="svsr-main"><b>' + esc(s.title) + '</b><small>' + esc(sub) + '</small></span>'
+                + '<span class="svsr-go">打开</span></button>';
+        }).join('');
+
+        const onlineRows = (st.online || []).map((s) => {
+            const cover = svCover(s.cover);
+            const meta = [
+                String(s.airDate || '').slice(0, 4),
+                s.score ? Number(s.score).toFixed(1) + ' 分' : '',
+                s.episodeCount ? '全 ' + s.episodeCount + ' 集' : ''
+            ].filter(Boolean).join(' · ');
+            return '<button class="svsr-row" data-act="search-open" data-sid="' + esc(s.seriesId) + '">'
+                + '<span class="svsr-poster">' + (cover
+                    ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
+                    : '<i>' + esc(String(s.title || '?').slice(0, 1)) + '</i>') + '</span>'
+                + '<span class="svsr-main"><b>' + esc(s.title) + '</b><small>' + esc(meta || s.originalTitle || '') + '</small></span>'
+                + '<span class="svsr-go">' + (s.followStatus ? '已追' : '打开') + '</span></button>';
+        }).join('');
+
+        let onlineBlock;
+        if (st.onlineState === 'loading') onlineBlock = '<div class="sv-search-tip">正在搜在线番剧库…</div>';
+        else if (st.onlineState === 'fail') onlineBlock = '<div class="sv-search-tip">番剧库搜索不可用：' + esc(st.msg || '网络异常') + '</div>';
+        else if (!onlineRows) onlineBlock = '<div class="sv-search-tip">番剧库里没有匹配条目</div>';
+        else onlineBlock = onlineRows;
+
+        panel.innerHTML = (localRows
+                ? '<div class="svsr-sec"><div class="svsr-head">我的番剧</div>' + localRows + '</div>'
+                : '')
+            + '<div class="svsr-sec"><div class="svsr-head">在线番剧库 <span>Bangumi</span></div>' + onlineBlock + '</div>'
+            + '<div class="svsr-foot"><button class="svsr-source" data-act="search-source" data-kw="' + esc(kw) + '">'
+            + '🔍 用在线源直接搜「' + esc(kw) + '」</button></div>';
+    }
+
+    function openOnlineSourceSearch(kw) {
+        const word = String(kw || '').trim();
+        if (!word) return;
+        if (window.MediaSource && typeof window.MediaSource.openWithQuery === 'function') {
+            if (typeof window.switchView === 'function') window.switchView('ms');
+            window.MediaSource.openWithQuery(word);
+        } else {
+            notify('在线源模块未加载', '请刷新页面后重试');
+        }
+    }
+
+    function onDocClickForSearch(e) {
+        const box = document.getElementById('svSearch');
+        if (!box) return;
+        if (!box.contains(e.target)) closeSearch(false);
+    }
+
+    // ================================================================
+    // v6.9.2：历史观看（每部番最近一集；在线/本地进度合并）
+    // ================================================================
+    function timeAgo(ts) {
+        const t = Number(ts) || 0;
+        if (!t) return '';
+        const d = Date.now() - t;
+        if (d < 60e3) return '刚刚';
+        if (d < 3600e3) return Math.max(1, Math.round(d / 60e3)) + ' 分钟前';
+        if (d < 86400e3) return Math.round(d / 3600e3) + ' 小时前';
+        if (d < 7 * 86400e3) return Math.round(d / 86400e3) + ' 天前';
+        const dt = new Date(t);
+        return (dt.getMonth() + 1) + '-' + dt.getDate();
+    }
+
+    async function loadHistory() {
+        try {
+            const r = await api('/api/series/history?limit=12', { timeout: 12000 });
+            S.history = (r && r.code === 0 && Array.isArray(r.data)) ? r.data : [];
+        } catch (e) {
+            S.history = [];
+        }
+        renderHistory();
+    }
+
+    function renderHistory() {
+        const box = q('#svHistory');
+        if (!box) return;
+        const list = S.history || [];
+        box.hidden = false;
+        /* 空态也占一块位置：用户要的是「这个页面上有一块历史观看」，
+           没有记录时给一句说明，比整块消失更容易被发现。 */
+        if (!list.length) {
+            box.innerHTML = '<div class="svh-panel-head"><h3>继续观看</h3>'
+                + '<span class="svh-panel-sub">看过的剧集会出现在这里</span></div>'
+                + '<div class="sv-empty-line">还没有观看记录 · 随便点开一集，下次就从这里接着看</div>';
+            return;
+        }
+        const cards = list.map((h) => {
+            const cover = svCover(h.posterPath);
+            const pct = Math.max(0, Math.min(100, Number(h.percent) || 0));
+            const epLabel = h.episodeNo != null ? '第 ' + h.episodeNo + ' 集' : '继续观看';
+            const state = h.watched ? '已看完' : (pct ? pct + '%' : '继续');
+            return '<button class="svh-cw-card" data-act="resume-history" data-sid="' + esc(h.seriesId) + '" data-eid="' + esc(h.episodeId) + '">'
+                + '<span class="svh-cw-poster">' + (cover
+                    ? '<img src="' + esc(cover) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
+                    : '<i>' + esc(String(h.title || '?').slice(0, 1)) + '</i>')
+                + '<span class="svh-cw-play" aria-hidden="true">▶</span>'
+                + '<span class="svh-cw-bar"><i style="width:' + pct + '%"></i></span>'
+                + '</span>'
+                + '<span class="svh-cw-meta"><b>' + esc(h.title) + '</b><em>'
+                + esc(epLabel + ' · ' + state + (timeAgo(h.updatedAt) ? ' · ' + timeAgo(h.updatedAt) : ''))
+                + '</em></span></button>';
+        }).join('');
+        box.innerHTML = '<div class="svh-panel-head"><h3>继续观看</h3>'
+            + '<span class="svh-panel-sub">上次看到哪，从这里接着放</span></div>'
+            + '<div class="svh-cw-row">' + cards + '</div>';
+    }
+
+    function onPlayerClosed() {
+        const r = root();
+        if (r && r.style.display !== 'none') loadHistory();
+    }
+
+    /** 从历史卡继续：直接恢复那一集（本地优先），失败再回落到详情页重新选源 */
+    async function resumeFromHistory(seriesId, episodeId) {
+        const sid = Number(seriesId);
+        if (!sid) return;
+        try {
+            const r = await api('/api/series/' + sid + '/detail', { timeout: 25000 });
+            if (!r || r.code !== 0 || !r.data) throw new Error((r && r.msg) || '番剧不存在');
+            const d = r.data;
+            const eps = d.episodes || [];
+            const idx = eps.findIndex((e) => Number(e.id) === Number(episodeId));
+            if (idx < 0) throw new Error('这一集已不在库里');
+            const ep = eps[idx];
+            S.detail = d;
+
+            if (ep.movieId) {
+                S.season = {
+                    mode: 'local',
+                    seriesId: sid,
+                    title: d.series.title,
+                    sourceId: 'local',
+                    sourceName: '本地文件',
+                    entryName: '',
+                    episodes: eps.map((e) => ({
+                        episodeNo: e.episodeNo,
+                        title: e.title || ('第' + e.episodeNo + '集'),
+                        movieId: e.movieId
+                    })),
+                    progress: {},
+                    nextEpisode: 0,
+                    current: -1
+                };
+                eps.forEach((e) => {
+                    S.season.progress[e.episodeNo] = {
+                        id: e.id,
+                        watched: e.watched === 1,
+                        position: Number(e.position) || 0,
+                        duration: Number(e.progressDuration || e.duration) || 0
+                    };
+                });
+                window.__svSeason = null;
+                closeDetail();
+                playLocalEpisode(idx);
+                return;
+            }
+
+            if (!ep.sourceId || !ep.sourceUrl) throw new Error('这一集没有可用的在线源');
+            const season = {
+                mode: 'online',
+                seriesId: sid,
+                title: d.series.title,
+                sourceId: ep.sourceId,
+                sourceName: ep.sourceName || '',
+                entryName: '',
+                detailUrl: '',
+                episodes: eps.map((e) => ({
+                    episodeNo: e.episodeNo,
+                    title: e.title || ('第' + e.episodeNo + '集'),
+                    url: e.sourceUrl || '',
+                    id: e.id
+                })),
+                progress: {},
+                nextEpisode: 0,
+                current: -1
+            };
+            eps.forEach((e) => {
+                season.progress[e.episodeNo] = {
+                    id: e.id,
+                    watched: e.watched === 1,
+                    position: Number(e.position) || 0,
+                    duration: Number(e.progressDuration || e.duration) || 0
+                };
+            });
+            S.season = season;
+            window.__svSeason = season;
+            closeDetail();
+            playEpisodeByIndex(idx, {});
+        } catch (e) {
+            notify('无法继续播放', e.message || '已打开详情，请重新选源');
+            openDetail(sid);
+        }
     }
 
     // ================================================================
@@ -1221,7 +1541,14 @@
             + '<button class="sv-refresh" id="svSourcesBtn">🧩 插件商店</button>'
             + '<button class="sv-refresh" id="svRefreshBtn">刷新放送表</button>'
             + '</div></div>'
+            + '<div class="sv-search" id="svSearch">'
+            + '<span class="sv-search-ic" aria-hidden="true">🔍</span>'
+            + '<input id="svSearchInput" type="search" autocomplete="off" spellcheck="false" placeholder="搜索番剧：我的追番 / 在线番剧库（按 / 聚焦）" aria-label="搜索番剧">'
+            + '<button class="sv-search-clear" id="svSearchClear" type="button" aria-label="清空" hidden>×</button>'
+            + '<div class="sv-search-panel" id="svSearchPanel" hidden></div>'
+            + '</div>'
             + '<section class="svh-hero" id="svHero" style="display:none"></section>'
+            + '<section class="sv-history" id="svHistory" hidden></section>'
             + '<div class="svh-grid">'
             + '<section class="svh-panel svh-week">'
             + '<header class="svh-panel-head"><h3>本周放送</h3><div class="svh-days" id="svDays"></div></header>'
@@ -1261,6 +1588,32 @@
             tabs.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
             renderBoard();
         });
+
+        /* v6.9.2：搜索栏 —— 输入即搜（本地 + 在线番剧库），回车立即搜，Esc 收起 */
+        const searchInput = r.querySelector('#svSearchInput');
+        if (searchInput) {
+            searchInput.addEventListener('input', () => {
+                clearTimeout(S.searchTimer);
+                const v = searchInput.value;
+                S.searchTimer = setTimeout(() => runSearch(v), 280);
+            });
+            searchInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    clearTimeout(S.searchTimer);
+                    runSearch(searchInput.value);
+                } else if (e.key === 'Escape') {
+                    e.stopPropagation();
+                    closeSearch(!searchInput.value);
+                }
+            });
+        }
+        const searchClear = r.querySelector('#svSearchClear');
+        if (searchClear) searchClear.addEventListener('click', () => {
+            const inp = q('#svSearchInput');
+            if (inp) { inp.value = ''; inp.focus(); }
+            closeSearch(true);
+        });
     }
 
     function show() {
@@ -1273,11 +1626,14 @@
             document.addEventListener('click', onClick);
             document.addEventListener('keydown', onKeydown);
             document.addEventListener('change', onFollowSelect);
+            document.addEventListener('click', onDocClickForSearch);
+            document.addEventListener('cv:player-closed', onPlayerClosed);
             S.bound = true;
         }
         loadBoard();
         loadCalendar(false);
         loadRank(false);
+        loadHistory();
         refreshDownloadsBadge();
         if (window.SeriesGraph && window.SeriesGraph.injectButton) window.SeriesGraph.injectButton();
         if (window.JellyfinPanel && window.JellyfinPanel.injectButton) window.JellyfinPanel.injectButton();
@@ -1295,8 +1651,12 @@
             document.removeEventListener('click', onClick);
             document.removeEventListener('keydown', onKeydown);
             document.removeEventListener('change', onFollowSelect);
+            document.removeEventListener('click', onDocClickForSearch);
+            document.removeEventListener('cv:player-closed', onPlayerClosed);
             S.bound = false;
         }
+        closeSearch(false);
+        clearTimeout(S.searchTimer);
     }
 
     // 源规则新鲜度：超过 7 天后台拉一次（不阻塞 UI）
@@ -1332,6 +1692,38 @@
 
     // check-updates 按钮走事件委托里的 data-act 分支（见 onClick）
 
+    // ================================================================
+    // v6.9.2 P1：播放器 v2 的选集 / 换源接口
+    // ================================================================
+    function getSeason() { return window.__svSeason || null; }
+    function getSources() { return S.sources || []; }
+
+    function playIndex(idx) {
+        const s = window.__svSeason;
+        if (!s) return;
+        const i = Number(idx);
+        if (!(i >= 0 && i < (s.episodes || []).length)) return;
+        const ep = s.episodes[i];
+        // 播放器里选集没有详情面板可显示加载态，给一条轻提示
+        notify('正在解析第 ' + ep.episodeNo + ' 集…', s.sourceName || '');
+        playEpisodeByIndex(i, {});
+    }
+
+    /** 在播放器里换源：保持当前集号，换完直接播这一集 */
+    async function changeSource(sourceId, episodeNo) {
+        const src = (S.sources || []).find((x) => x.sourceId === sourceId);
+        if (!src) { notify('源不可用', '请先重新搜源'); return false; }
+        const ok = await pickSource(src, { silent: true });
+        if (!ok) { notify('换源失败', '这个源没有可用剧集'); return false; }
+        const idx = (S.season.episodes || []).findIndex((e) => Number(e.episodeNo) === Number(episodeNo));
+        if (idx < 0) {
+            notify('已换源', '这个源里没有第 ' + episodeNo + ' 集');
+            return true;
+        }
+        playEpisodeByIndex(idx, {});
+        return true;
+    }
+
     window.SeriesView = Object.assign(window.SeriesView || {}, {
         show,
         hide,
@@ -1340,5 +1732,9 @@
         loadCalendar,
         refresh: () => { loadBoard(); loadCalendar(false); loadRank(false); },
         onPlayerEnded,
+        getSeason,
+        getSources,
+        playIndex,
+        changeSource,
     });
 })();

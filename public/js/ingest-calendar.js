@@ -116,9 +116,15 @@
       if (!items || !items.length) {
         return '<div class="icv-mosaic is-empty"></div>';
       }
+      /* 2026-11-29：最多 9 张，不够就留空 —— 原来用 items[min(i, len-1)]
+       * 把最后一张反复贴满九宫格，看起来像「同一天入了 9 部同样的片」。 */
       var tiles = '';
       for (var i = 0; i < 9; i++) {
-        var it = items[Math.min(i, items.length - 1)];
+        if (i >= items.length) {
+          tiles += '<span class="icv-tile icv-tile-blank"></span>';
+          continue;
+        }
+        var it = items[i];
         var u = posterUrl(it);
         tiles += u
           ? '<img class="icv-tile" src="' + esc(u) + '" alt="" loading="lazy" decoding="async" draggable="false">'

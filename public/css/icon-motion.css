@@ -1,0 +1,117 @@
+/* CinemaVault · public/css/icon-motion.css — 78 枚图标本体物理三态动效
+   常驻 .ic-ambient / 悬停 .ic-trigger:hover / 点击 .ic-trigger.is-clicked
+   前提：图标必须内联渲染；<use> 的 shadow tree 不接这些选择器。 */
+/* CinemaVault v8 · public/css/icon-motion.css — 78 枚图标本体物理三态 SVG 动效（常驻 / 悬停 / 点击） */
+.ic-svg * { transform-box: fill-box; transform-origin: center; }
+.ic-svg .p-hand { transform-box: view-box; transform-origin: 12px 12px; }
+.ic-svg .p-rotor, .ic-svg .p-rotor-ccw { transform-box: view-box; transform-origin: 12px 12px; }
+.ic-svg .p-bell { transform-origin: 50% 12%; }
+.ic-svg .p-clapper { transform-origin: 50% 0%; }
+.ic-svg .p-hang { transform-origin: 40% 10%; }
+.ic-svg .p-lid { transform-origin: 15% 85%; }
+.ic-svg .p-shackle { transform-origin: 25% 100%; }
+.ic-svg .p-pen { transform-origin: 20% 85%; }
+.ic-svg .p-page { transform-origin: 0% 50%; }
+
+/* Keyframes */
+@keyframes kSpinSlow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes kSpinCcw  { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+@keyframes kBlink    { 0%,86%,100% { transform: scaleY(1); } 92% { transform: scaleY(.12); } }
+@keyframes kDblBlink { 0%,100% { transform: scaleY(1); } 25%,70% { transform: scaleY(.12); } 48% { transform: scaleY(1); } }
+@keyframes kPupil    { 0%,100% { transform: translate(0,0); } 30% { transform: translate(-2.2px, -.3px); } 70% { transform: translate(2.2px, .3px); } }
+@keyframes kFlameOut { 0%,100% { transform: scale(1) skewX(0deg); } 50% { transform: scale(1.04,1.06) skewX(-2.5deg); } }
+@keyframes kFlameIn  { 0%,100% { transform: scale(1) translateY(0); } 50% { transform: scale(1.16,1.22) translateY(-1px); } }
+@keyframes kBell     { 0%,100% { transform: rotate(0deg); } 20% { transform: rotate(-16deg); } 45% { transform: rotate(14deg); } 70% { transform: rotate(-8deg); } }
+@keyframes kClapper  { 0%,100% { transform: translateX(0); } 28% { transform: translateX(2.4px); } 55% { transform: translateX(-2.2px); } }
+@keyframes kHang     { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes kPop      { 0%,100% { transform: scale(1); } 45% { transform: scale(1.36); } }
+@keyframes kScan     { 0%,100% { transform: translateY(-4.5px); opacity: .7; } 50% { transform: translateY(4.5px); opacity: 1; } }
+@keyframes kWave     { 0%,100% { transform: scaleY(1); opacity: .82; } 50% { transform: scaleY(1.38); opacity: 1; } }
+@keyframes kSprocket { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.2px); } }
+@keyframes kSprockX  { 0%,100% { transform: translateX(0); } 50% { transform: translateX(2.2px); } }
+@keyframes kPenWrite { 0%,100% { transform: translate(0,0) rotate(0deg); } 35% { transform: translate(1.8px,-1.2px) rotate(-10deg); } 70% { transform: translate(3px,0) rotate(6deg); } }
+@keyframes kKeyTurn  { 0%,100% { transform: rotate(0deg); } 45% { transform: rotate(36deg); } }
+@keyframes kShake    { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-1.6px); } 75% { transform: translateX(1.6px); } }
+@keyframes kDraw     { 0% { stroke-dasharray: 42; stroke-dashoffset: 42; } 100% { stroke-dasharray: 42; stroke-dashoffset: 0; } }
+@keyframes kFloat    { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+@keyframes kClickPop { 0% { transform: scale(1); } 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
+@keyframes kClickSpin{ 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(180deg) scale(1.16); } 100% { transform: rotate(360deg) scale(1); } }
+
+/* 1. AMBIENT STATE (Subtle, form-native living motion) */
+.ic-ambient .p-rotor      { animation: kSpinSlow 14s linear infinite; }
+.ic-ambient .p-rotor-ccw  { animation: kSpinCcw 16s linear infinite; }
+.ic-ambient .p-hand       { animation: kSpinSlow 12s linear infinite; }
+.ic-ambient .p-blink      { animation: kBlink 5.2s ease-in-out infinite; }
+.ic-ambient .p-flame-out  { animation: kFlameOut 3.2s ease-in-out infinite; }
+.ic-ambient .p-flame-in   { animation: kFlameIn 2.2s ease-in-out infinite; }
+.ic-ambient .p-hang       { animation: kHang 4.4s ease-in-out infinite; }
+.ic-ambient .p-scanline   { animation: kScan 3.4s ease-in-out infinite; }
+.ic-ambient .p-wave-1     { animation: kWave 2.4s ease-in-out infinite; }
+.ic-ambient .p-wave-2     { animation: kWave 2.4s ease-in-out .25s infinite; }
+.ic-ambient .p-wave-3     { animation: kWave 2.4s ease-in-out .5s infinite; }
+.ic-ambient .p-float      { animation: kFloat 3.6s ease-in-out infinite; }
+.ic-ambient .p-pop        { animation: kPop 3.4s ease-in-out infinite; }
+
+/* 2. HOVER STATE (Expressive physical interaction of icon parts) */
+.ic-trigger:hover .p-rotor, .force-hover .p-rotor         { animation: kSpinSlow 1.8s linear infinite; }
+.ic-trigger:hover .p-rotor-ccw, .force-hover .p-rotor-ccw { animation: kSpinCcw 1.8s linear infinite; }
+.ic-trigger:hover .p-hand, .force-hover .p-hand           { animation: kSpinSlow 1.6s linear infinite; }
+.ic-trigger:hover .p-pupil, .force-hover .p-pupil         { animation: kPupil 1.2s cubic-bezier(.2,.7,.2,1) infinite; }
+.ic-trigger:hover .p-blink, .force-hover .p-blink         { animation: kBlink 2.4s ease-in-out infinite; }
+.ic-trigger:hover .p-flame-in, .force-hover .p-flame-in   { animation: kFlameIn .7s ease-in-out infinite; }
+.ic-trigger:hover .p-bell, .force-hover .p-bell           { animation: kBell .85s cubic-bezier(.2,.7,.2,1) infinite; }
+.ic-trigger:hover .p-clapper, .force-hover .p-clapper     { animation: kClapper .85s cubic-bezier(.2,.7,.2,1) infinite; }
+.ic-trigger:hover .p-knob-r, .force-hover .p-knob-r       { transform: translateX(4.2px); transition: transform .28s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-knob-l, .force-hover .p-knob-l       { transform: translateX(-4.2px); transition: transform .28s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-shackle, .force-hover .p-shackle     { transform: translateY(-2.4px) rotate(-8deg); transition: transform .25s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-lid, .force-hover .p-lid             { transform: translateY(-1.8px) rotate(-18deg); transition: transform .25s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-up, .force-hover .p-up               { transform: translateY(-2.4px); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-down, .force-hover .p-down           { transform: translateY(2.4px); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-right, .force-hover .p-right         { transform: translateX(2.4px); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-right-alt, .force-hover .p-right-alt { transform: translateX(1.6px); transition: transform .22s cubic-bezier(.2,.7,.2,1) .06s; }
+.ic-trigger:hover .p-left, .force-hover .p-left           { transform: translateX(-2.4px); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-c-tl, .force-hover .p-c-tl           { transform: translate(-1.8px,-1.8px); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-c-tr, .force-hover .p-c-tr           { transform: translate(1.8px,-1.8px); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-c-br, .force-hover .p-c-br           { transform: translate(1.8px,1.8px); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-c-bl, .force-hover .p-c-bl           { transform: translate(-1.8px,1.8px); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-quarter, .force-hover .p-quarter     { transform: rotate(90deg); transition: transform .28s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-star, .force-hover .p-star           { transform: rotate(24deg) scale(1.08); transition: transform .28s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-pen, .force-hover .p-pen             { animation: kPenWrite .9s cubic-bezier(.2,.7,.2,1) infinite; }
+.ic-trigger:hover .p-key, .force-hover .p-key             { animation: kKeyTurn .8s cubic-bezier(.2,.7,.2,1) infinite; }
+.ic-trigger:hover .p-shake, .force-hover .p-shake         { animation: kShake .42s ease-in-out infinite; }
+.ic-trigger:hover .p-draw, .force-hover .p-draw           { animation: kDraw .65s cubic-bezier(.2,.7,.2,1) forwards; }
+.ic-trigger:hover .p-sprocket, .force-hover .p-sprocket   { animation: kSprocket .7s linear infinite; }
+.ic-trigger:hover .p-sprocket-x, .force-hover .p-sprocket-x { animation: kSprockX .7s linear infinite; }
+.ic-trigger:hover .p-scanline, .force-hover .p-scanline   { animation: kScan 1.1s ease-in-out infinite; }
+.ic-trigger:hover .p-wave-1, .force-hover .p-wave-1       { animation: kWave .65s ease-in-out infinite; }
+.ic-trigger:hover .p-wave-2, .force-hover .p-wave-2       { animation: kWave .65s ease-in-out .12s infinite; }
+.ic-trigger:hover .p-wave-3, .force-hover .p-wave-3       { animation: kWave .65s ease-in-out .24s infinite; }
+.ic-trigger:hover .p-bubble, .force-hover .p-bubble       { transform: translate(1.4px,-1.8px) scale(1.08); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-page, .force-hover .p-page           { transform: scaleX(.84) skewY(-4deg); transition: transform .26s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-head, .force-hover .p-head           { transform: translateY(-1.4px); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-search, .force-hover .p-search       { transform: scale(1.1) rotate(-8deg); transition: transform .24s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-line-1, .force-hover .p-line-1       { transform: scaleX(1.08); transition: transform .2s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger:hover .p-line-2, .force-hover .p-line-2       { transform: scaleX(.76); transition: transform .2s cubic-bezier(.2,.7,.2,1) .06s; }
+.ic-trigger:hover .p-antenna, .force-hover .p-antenna     { transform: scale(1.12) rotate(6deg); transition: transform .22s cubic-bezier(.2,.7,.2,1); }
+
+/* 3. CLICK STATE (Crisp tactile confirmation burst) */
+.ic-trigger.is-clicked .ic-svg, .force-click .ic-svg             { animation: kClickPop .42s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger.is-clicked .p-blink, .force-click .p-blink           { animation: kDblBlink .52s ease-in-out; }
+.ic-trigger.is-clicked .p-rotor, .force-click .p-rotor           { animation: kClickSpin .55s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger.is-clicked .p-hand, .force-click .p-hand             { animation: kClickSpin .55s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger.is-clicked .p-draw, .force-click .p-draw             { animation: kDraw .45s cubic-bezier(.2,.7,.2,1) forwards; }
+.ic-trigger.is-clicked .p-pop, .force-click .p-pop               { animation: kPop .42s cubic-bezier(.2,.7,.2,1); }
+.ic-trigger.is-clicked .p-bell, .force-click .p-bell             { animation: kBell .45s cubic-bezier(.2,.7,.2,1) 2; }
+.ic-trigger.is-clicked .p-shackle, .force-click .p-shackle       { transform: translateY(0) rotate(0); }
+.ic-trigger.is-clicked .p-lid, .force-click .p-lid               { transform: translateY(0) rotate(0); }
+
+
+/* ---- 皮肤笔触：由 palette-v8 的 --ic-* 变量驱动 ---- */
+.ic-svg{
+  stroke-linecap: var(--ic-cap, round);
+  stroke-linejoin: var(--ic-join, round);
+  filter: var(--ic-glow, none);
+}
+@media (prefers-reduced-motion: reduce){
+  .ic-svg *{ animation: none !important; }
+}

@@ -7052,7 +7052,13 @@ function switchSettingsGroup(name) {
     if (name === 'fxsettings') renderFxSettingsSection();
     if (name === 'privacy') { loadSectionPwdSettings(); renderAdultNavList(); }   /* r42b：原 notify 组 → 独立隐私内容组 */
     // r89：进入「AI 设置」时实时刷新 AI 模型与伴侣克隆音色下拉
-    if (name === 'ai') loadAIConfig();
+    if (name === 'ai') {
+        loadAIConfig();
+        /* 2026-11-29：卡片式 AI 设置 —— 进页面先回到卡片网格，
+           再异步把两个语音页的当前引擎面板渲染出来。 */
+        aiBackToHub();
+        setTimeout(initAiVoicePanes, 60);
+    }
     // r89：进入「语音朗读」时刷新 TTS 状态与面板
     if (name === 'tts' && window.TtsPanel) window.TtsPanel.refresh();
     /* round142：进入「数据源」时自检浏览器环境 —— 用户不必点按钮就能知道
@@ -8957,9 +8963,50 @@ function renderSettings(config) {
                 <section class="settings-section" data-group="ai" style="display:none;">
                     <div class="settings-section-head">
                         <h3 class="settings-section-title">🤖 AI 设置</h3>
-                        <p class="settings-section-desc">配置AI模型，支持本地Ollama和云端API（DeepSeek、OpenAI等）</p>
+                        <p class="settings-section-desc">按卡片逐级进入；每页只放同一件事的设置，改完点底部保存。在外面打开的对话框叫「AI 策划人」，这里只管它的配置。</p>
                     </div>
 
+                    <!-- 2026-11-29：一级功能卡片（把原来一长条平铺的设置拆成 6 页） -->
+                    <div class="ai-hub" id="aiSettingsHub">
+                        <button type="button" class="ai-hub-card" data-ai-page="model">
+                            <span class="ai-hub-ic">🤖</span>
+                            <span class="ai-hub-tx"><b>模型接入</b><i>提供商 · API Key · 模型</i></span>
+                            <span class="ai-hub-arrow">›</span>
+                        </button>
+                        <button type="button" class="ai-hub-card" data-ai-page="asr">
+                            <span class="ai-hub-ic">🎙️</span>
+                            <span class="ai-hub-tx"><b>语音输入</b><i>按住说话 · 在线识别引擎</i></span>
+                            <span class="ai-hub-arrow">›</span>
+                        </button>
+                        <button type="button" class="ai-hub-card" data-ai-page="tts">
+                            <span class="ai-hub-ic">🔊</span>
+                            <span class="ai-hub-tx"><b>语音输出</b><i>朗读引擎 · 音色 · 口型同步</i></span>
+                            <span class="ai-hub-arrow">›</span>
+                        </button>
+                        <button type="button" class="ai-hub-card" data-ai-page="persona">
+                            <span class="ai-hub-ic">🎭</span>
+                            <span class="ai-hub-tx"><b>人格与记忆</b><i>说话口吻 · 长期记忆</i></span>
+                            <span class="ai-hub-arrow">›</span>
+                        </button>
+                        <button type="button" class="ai-hub-card" data-ai-page="live2d">
+                            <span class="ai-hub-ic">🧍</span>
+                            <span class="ai-hub-tx"><b>Live2D 陪伴</b><i>模型目录 · 体型缩放</i></span>
+                            <span class="ai-hub-arrow">›</span>
+                        </button>
+                        <button type="button" class="ai-hub-card" data-ai-page="routes">
+                            <span class="ai-hub-ic">🔀</span>
+                            <span class="ai-hub-tx"><b>模型路由</b><i>多路由切换 · 失败容灾</i></span>
+                            <span class="ai-hub-arrow">›</span>
+                        </button>
+                    </div>
+
+                    <!-- 二级：模型接入 -->
+                    <div class="ai-page" data-ai-page="model" style="display:none;">
+                        <div class="ai-page-head">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="aiBackToHub()">← 返回</button>
+                            <b>模型接入</b>
+                            <span>对话用的 LLM 从哪来：本地 Ollama 或各家云 API</span>
+                        </div>
                     <div class="settings-group">
                         <div class="settings-item">
                             <label>AI 提供商</label>
@@ -9071,6 +9118,16 @@ function renderSettings(config) {
                                 <span>启用 Agent 工具调用（搜索、播放、切换模块等）</span>
                             </label>
                         </div>
+                    </div>
+                    </div><!-- /ai-page model -->
+
+                    <!-- 二级：人格与记忆 -->
+                    <div class="ai-page" data-ai-page="persona" style="display:none;">
+                        <div class="ai-page-head">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="aiBackToHub()">← 返回</button>
+                            <b>人格与记忆</b>
+                            <span>它怎么说话、记得你什么</span>
+                        </div>
 
                         <div class="settings-item">
                             <label>AI 人格设定（对话口吻，首页与 AI 抽屉共用）</label>
@@ -9135,6 +9192,15 @@ function renderSettings(config) {
                                 重要度越高的记忆越优先注入 AI 上下文；删除错误记忆，AI 就会「忘掉」它。
                             </div>
                         </div>
+                    </div><!-- /ai-page persona -->
+
+                    <!-- 二级：Live2D 陪伴 -->
+                    <div class="ai-page" data-ai-page="live2d" style="display:none;">
+                        <div class="ai-page-head">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="aiBackToHub()">← 返回</button>
+                            <b>Live2D 陪伴</b>
+                            <span>右下角常驻角色的模型与大小</span>
+                        </div>
 
                         <div class="settings-item">
                             <label>🎭 Live2D 陪伴角色（页面右下角 · Alife 同款技术栈 · 默认大凤）</label>
@@ -9171,6 +9237,15 @@ function renderSettings(config) {
                                 发布版默认内置大凤；想用更多模型，把模型文件夹放进上面填的目录（或内置目录）即可被自动扫描，下拉框选择加载。
                             </div>
                         </div>
+                    </div><!-- /ai-page live2d -->
+
+                    <!-- 二级：模型路由 -->
+                    <div class="ai-page" data-ai-page="routes" style="display:none;">
+                        <div class="ai-page-head">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="aiBackToHub()">← 返回</button>
+                            <b>模型路由</b>
+                            <span>多条路由保存备用，失败自动切下一条</span>
+                        </div>
 
                         <div class="settings-item">
                             <label>🔀 模型路由（多路由保存 · 随时切换 · 失败自动容灾）</label>
@@ -9185,16 +9260,42 @@ function renderSettings(config) {
                                 容灾口径：当前路由优先，调用失败（连不上 / 鉴权失败 / 5xx / 超时）自动按列表顺序切到下一条<b>启用中</b>的路由，全链失败才报错。保存后立即生效，无需重启。
                             </div>
                         </div>
+                    </div><!-- /ai-page routes -->
+
+                    <!-- 二级：语音输入 -->
+                    <div class="ai-page" data-ai-page="asr" style="display:none;">
+                        <div class="ai-page-head">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="aiBackToHub()">← 返回</button>
+                            <b>语音输入</b>
+                            <span>按住说话走哪个识别引擎；桌面端建议用在线引擎</span>
+                        </div>
 
                         <div class="settings-group" style="margin-top:16px;">
-                            <div class="settings-group-title">🎙️ ASR 语音识别与输入（按住说话）</div>
+                            <div class="settings-group-title">🎙️ 语音识别（按住说话）</div>
                             <div class="settings-item">
                                 <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
                                     <input type="checkbox" id="aiAsrEnabled" checked>
                                     <span>启用语音识别输入（支持快捷键按住说话转文字）</span>
                                 </label>
-                                <p class="settings-tip">在首页或 AI 抽屉中，按住快捷键即可实时对着麦克风说话，松开后自动转写为文字并输入。</p>
+                                <p class="settings-tip">在首页或 AI 抽屉中，按住快捷键即可对着麦克风说话，松开后自动转写为文字。</p>
                             </div>
+
+                            <!-- 2026-11-29：识别引擎（浏览器内置 / 在线 ASR） -->
+                            <div class="settings-item">
+                                <label>识别引擎</label>
+                                <select class="settings-input" id="asrEngine" onchange="onAsrEngineChange(this.value)">
+                                    <option value="browser">浏览器内置（免配置，桌面端常不可用）</option>
+                                    <optgroup label="在线识别（需要 API Key）">
+                                        <option value="openai">OpenAI（gpt-4o-transcribe / whisper）</option>
+                                        <option value="siliconflow">硅基流动（SenseVoice）</option>
+                                        <option value="dashscope">阿里云百炼（Qwen3-ASR-Flash）</option>
+                                        <option value="custom">自定义（OpenAI 兼容）</option>
+                                    </optgroup>
+                                </select>
+                                <p class="settings-tip" id="asrEngineHint"></p>
+                            </div>
+                            <div id="asrOnlineBox" style="display:none;"></div>
+
                             <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(200px, 1fr));gap:12px;margin:8px 0;">
                                 <div class="settings-item">
                                     <label>按住说话快捷键</label>
@@ -9221,35 +9322,58 @@ function renderSettings(config) {
                             </div>
                             <div class="settings-btn-row">
                                 <button class="btn btn-sm btn-secondary" onclick="testMicPermission()">🎤 测试麦克风权限</button>
+                                <button type="button" class="btn btn-sm btn-secondary" id="asrTestBtn" style="display:none;" onclick="testOnlineAsr()">🔍 测试识别引擎</button>
                                 <span id="aiAsrStatus" style="font-size:12px;color:var(--text-muted);margin-left:8px;"></span>
                             </div>
                         </div>
+                    </div><!-- /ai-page asr -->
 
-                        <div class="settings-group" style="margin-top:16px;">
-                            <div class="settings-group-title">🔊 AI 伴侣语音对话与口型同步 (Live2D TTS & Lip Sync)</div>
+                    <!-- 二级：语音输出 -->
+                    <div class="ai-page" data-ai-page="tts" style="display:none;">
+                        <div class="ai-page-head">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="aiBackToHub()">← 返回</button>
+                            <b>语音输出</b>
+                            <span>选一个发声引擎和音色；在线引擎只需 API Key + 音色</span>
+                        </div>
+
+                        <div class="settings-group">
+                            <div class="settings-group-title">🔊 AI 伴侣语音与口型同步</div>
                             <div class="settings-item">
                                 <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
                                     <input type="checkbox" id="aiTtsEnabled" checked>
                                     <span>AI 回复时伴侣自动发声朗读</span>
                                 </label>
-                                <p class="settings-tip">Live2D 角色在回复时调用本地 TTS 引擎发声，并利用 Web Audio 实时分析振幅驱动口型开合。</p>
+                                <p class="settings-tip">Live2D 角色在回复时调用 TTS 引擎发声，并利用 Web Audio 实时分析振幅驱动口型开合。</p>
                             </div>
                             <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:12px;margin:8px 0;">
                                 <div class="settings-item">
                                     <label>伴侣声线引擎</label>
                                     <select class="settings-input" id="aiTtsEngine" onchange="onAiTtsEngineChange(this.value)">
-                                        <option value="breeze">Breeze-TTS-2（D盘新模型·30角色克隆）</option>
-                                        <option value="gptsovits">GPT-SoVITS（训练音色）</option>
-                                        <option value="vits">VITS（804音色）</option>
+                                        <optgroup label="本地引擎">
+                                            <option value="breeze">Breeze-TTS-2（30 角色克隆）</option>
+                                            <option value="gptsovits">GPT-SoVITS（训练音色）</option>
+                                            <option value="vits">VITS（804 音色）</option>
+                                        </optgroup>
+                                        <optgroup label="在线引擎（需要 API Key）">
+                                            <option value="openai">OpenAI TTS</option>
+                                            <option value="dashscope">阿里云百炼（CosyVoice / 千问 TTS）</option>
+                                            <option value="siliconflow">硅基流动（CosyVoice2）</option>
+                                            <option value="fishaudio">Fish Audio</option>
+                                            <option value="custom">自定义（OpenAI 兼容）</option>
+                                        </optgroup>
                                     </select>
                                 </div>
                                 <div class="settings-item">
                                     <label>伴侣音色角色</label>
-                                    <select class="settings-input" id="aiTtsVoice">
-                                        <option value="爱弥斯">爱弥斯（默认）</option>
-                                    </select>
+                                    <div class="settings-inline-row">
+                                        <select class="settings-input" id="aiTtsVoice" style="flex:1;">
+                                            <option value="爱弥斯">爱弥斯（默认）</option>
+                                        </select>
+                                        <button type="button" class="btn btn-sm btn-secondary" id="ttsVoiceRefreshBtn" onclick="onAiTtsEngineChange(document.getElementById('aiTtsEngine').value, true)">🔄</button>
+                                    </div>
                                 </div>
                             </div>
+                            <div id="ttsOnlineBox" style="display:none;"></div>
                             <div class="settings-item">
                                 <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
                                     <input type="checkbox" id="aiTtsLipSync" checked>
@@ -9261,12 +9385,12 @@ function renderSettings(config) {
                                 <span id="aiTtsPreviewStatus" style="font-size:12px;color:var(--text-muted);margin-left:8px;"></span>
                             </div>
                         </div>
+                    </div><!-- /ai-page tts -->
 
                         <div class="settings-save-bar">
                             <button class="btn btn-primary" onclick="saveAIConfig()">💾 保存AI设置</button>
                             <span id="aiConfigStatus" style="font-size:12px;margin-left:8px;"></span>
                         </div>
-                    </div>
                 </section>
 
                 <!-- 🔒 安全与通知 -->
@@ -10375,14 +10499,33 @@ async function loadAIConfig() {
             if (asrLang) asrLang.value = asr.lang || 'zh-CN';
             const asrAuto = document.getElementById('aiAsrAutoSend');
             if (asrAuto) asrAuto.checked = asr.autoSend !== false;
+            /* 2026-11-29 修既有 bug：window._aiAsrConfig 从来没人赋值 ——
+             * 快捷键/语言/自动发送这三项设置其实一直没传到 ASR 控制器，
+             * 用户改了半天仍是默认 F2 + zh-CN。这里补上，并带上引擎。 */
+            window._aiAsrConfig = {
+                enabled: asr.enabled !== false,
+                hotkey: asr.hotkey || 'F2',
+                lang: asr.lang || 'zh-CN',
+                autoSend: asr.autoSend !== false,
+                engine: 'browser',
+            };
+            fetch('/api/asr/config').then(r => r.json()).then(d => {
+                if (d.code === 0 && d.data && d.data.engine) {
+                    window._aiAsrConfig.engine = d.data.engine;
+                    const sel = document.getElementById('asrEngine');
+                    if (sel) { sel.value = d.data.engine; renderAsrOnlineBox(d.data.engine); }
+                }
+            }).catch(() => { });
 
             const tts = config.tts || {};
             const ttsEn = document.getElementById('aiTtsEnabled');
             if (ttsEn) ttsEn.checked = tts.enabled !== false;
+            /* 2026-11-29：引擎与音色的唯一真源是 tts-config.json（由 initAiVoicePanes 统一加载）。
+             * 这里以前也设一次 ai.tts.engine，两个异步请求谁后到谁赢 —— 实测会把
+             * 已经切到在线引擎的设置弹回旧值（界面显示 Fish Audio，实际配置是百炼）。 */
             const ttsEng = document.getElementById('aiTtsEngine');
-            if (ttsEng) {
+            if (ttsEng && !ttsEng.dataset.fromTtsConfig) {
                 ttsEng.value = tts.engine || 'breeze';
-                onAiTtsEngineChange(tts.engine || 'breeze', tts.voice);
             }
             const ttsLip = document.getElementById('aiTtsLipSync');
             if (ttsLip) ttsLip.checked = tts.lipSync !== false;
@@ -10890,6 +11033,33 @@ async function saveAIConfig() {
             body: JSON.stringify({ provider, providerConfig, enableAgent, asr, tts })
         });
         const data = await res.json();
+
+        /* 2026-11-29：语音引擎/ASR 引擎各自存在独立配置文件里，这里同步一份，
+         * 保证「在 AI 设置里换了引擎」真的生效（之前只有语音面板能改）。 */
+        const asrEngine = document.getElementById('asrEngine')?.value || 'browser';
+        const ttsEngine = document.getElementById('aiTtsEngine')?.value || 'breeze';
+        const ttsVoice = document.getElementById('aiTtsVoice')?.value || '';
+        try {
+            await fetch('/api/asr/config', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ engine: asrEngine }),
+            });
+            await fetch('/api/tts/config', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(AI_ONLINE_TTS.includes(ttsEngine)
+                    ? { engine: ttsEngine, online: { providers: { [ttsEngine]: Object.assign({ voice: ttsVoice }, (function () {
+                        const k = (document.getElementById('ttsOnlineKey')?.value || '').trim();
+                        const b = (document.getElementById('ttsOnlineBase')?.value || '').trim();
+                        const m = (document.getElementById('ttsOnlineModel')?.value || '').trim();
+                        const p = {};
+                        if (k) p.apiKey = k;
+                        if (b) p.baseUrl = b;
+                        if (m) p.model = m;
+                        return p;
+                    })()) } } }
+                    : { engine: ttsEngine, breezeVoice: ttsEngine === 'breeze' ? ttsVoice : undefined }),
+            });
+        } catch (e) { /* 语音配置同步失败不阻断主保存，下面统一提示 */ }
         
         if (data.code === 0) {
             if (statusEl) statusEl.innerHTML = '<span style="color:#10b981;">✅ 保存成功，已即时生效</span>';
@@ -10933,8 +11103,236 @@ async function toggleHomeChatVoice() {
 }
 window.toggleHomeChatVoice = toggleHomeChatVoice;
 
-async function onAiTtsEngineChange(engine, curVoice) {    const sel = document.getElementById('aiTtsVoice');
+/* ============================================================
+   2026-11-29 · AI 设置卡片导航 + 在线语音配置
+   ------------------------------------------------------------
+   一级卡片 → 二级分页（.ai-page），几页互斥显示，全部沿用原有 id，
+   既有 load/save 逻辑不受影响。
+   ============================================================ */
+const AI_ONLINE_TTS = ['openai', 'dashscope', 'siliconflow', 'custom', 'fishaudio'];
+const AI_ONLINE_ASR = ['openai', 'siliconflow', 'dashscope', 'custom'];
+const AI_PROVIDER_LABEL = {
+    openai: 'OpenAI', dashscope: '阿里云百炼', siliconflow: '硅基流动',
+    custom: '自定义服务', fishaudio: 'Fish Audio', browser: '浏览器内置',
+};
+
+function aiOpenPage(name) {
+    const hub = document.getElementById('aiSettingsHub');
+    if (hub) hub.style.display = 'none';
+    document.querySelectorAll('.ai-page[data-ai-page]').forEach(p => {
+        p.style.display = p.getAttribute('data-ai-page') === name ? 'block' : 'none';
+    });
+    const page = document.querySelector('.ai-page[data-ai-page="' + name + '"]');
+    if (page && page.scrollIntoView) page.scrollIntoView({ block: 'nearest' });
+}
+
+function aiBackToHub() {
+    document.querySelectorAll('.ai-page[data-ai-page]').forEach(p => { p.style.display = 'none'; });
+    const hub = document.getElementById('aiSettingsHub');
+    if (hub) hub.style.display = '';
+}
+
+/* 卡片点击用事件委托：设置区 HTML 是动态插入的，逐张绑会在重建后失效 */
+document.addEventListener('click', function (e) {
+    const card = e.target && e.target.closest ? e.target.closest('.ai-hub-card') : null;
+    if (card && card.dataset.aiPage) {
+        e.preventDefault();
+        aiOpenPage(card.dataset.aiPage);
+    }
+});
+
+/* ---------- 在线 TTS：配置面板 ---------- */
+async function renderTtsOnlineBox(provider) {
+    const box = document.getElementById('ttsOnlineBox');
+    if (!box) return;
+    const pid = provider === 'fishaudio' ? 'fishaudio' : provider;
+    box.innerHTML = '<div class="ai-online-loading">正在读取 ' + (AI_PROVIDER_LABEL[provider] || provider) + ' 配置…</div>';
+
+    if (provider === 'fishaudio') {
+        /* Fish Audio 的 Key/音色在语音面板里已有完整 UI（含音色搜索与试听），
+           这里只放跳转，避免两套表单各存一份导致「改了不生效」。 */
+        box.innerHTML = `
+            <div class="settings-item ai-online-card">
+                <label>Fish Audio</label>
+                <p class="settings-tip">Fish Audio 需要 Key + 音色 ID，并提供音色搜索；请到「语音面板」里配置与试听，这里保存后自动沿用。</p>
+                <div class="settings-btn-row">
+                    <button type="button" class="btn btn-sm" onclick="if(window.TtsPanel&&TtsPanel.open)TtsPanel.open();else showNotification('语音面板','点击右下角语音按钮打开',3000)">🎛️ 打开语音面板</button>
+                </div>
+            </div>`;
+        return;
+    }
+
+    let p = { configured: false, apiKeyMasked: '', baseUrl: '', model: '', voice: '' };
+    try {
+        const d = await (await fetch('/api/tts/config')).json();
+        if (d.code === 0 && d.data && d.data.online && d.data.online.providers) {
+            p = Object.assign(p, d.data.online.providers[pid] || {});
+        }
+    } catch (e) { /* 读不到就用空表单 */ }
+
+    const label = AI_PROVIDER_LABEL[provider] || provider;
+    const defaults = {
+        openai: { base: 'https://api.openai.com/v1', model: 'gpt-4o-mini-tts' },
+        dashscope: { base: 'https://dashscope.aliyuncs.com', model: 'cosyvoice-v2' },
+        siliconflow: { base: 'https://api.siliconflow.cn/v1', model: 'FunAudioLLM/CosyVoice2-0.5B' },
+        custom: { base: '', model: '' },
+    }[provider] || { base: '', model: '' };
+
+    box.innerHTML = `
+        <div class="settings-item ai-online-card">
+            <label>${escapeHtml(label)} 接入</label>
+            <p class="settings-tip">${p.configured ? '已配置 Key（' + escapeHtml(p.apiKeyMasked) + '）；留空表示不改动。' : '填入 API Key 后选音色即可，其余字段有默认值。'}</p>
+            <div class="ai-online-grid">
+                <div>
+                    <label class="ai-f-label">API Key</label>
+                    <input type="password" class="settings-input" id="ttsOnlineKey" autocomplete="off"
+                           placeholder="${p.configured ? '已保存，留空不修改' : 'sk-...'}">
+                </div>
+                <div>
+                    <label class="ai-f-label">API 地址</label>
+                    <input type="text" class="settings-input" id="ttsOnlineBase"
+                           value="${escapeHtml(p.baseUrl || defaults.base)}" placeholder="${escapeHtml(defaults.base || 'https://...')}">
+                </div>
+                <div>
+                    <label class="ai-f-label">模型</label>
+                    <input type="text" class="settings-input" id="ttsOnlineModel"
+                           value="${escapeHtml(p.model || defaults.model)}" placeholder="${escapeHtml(defaults.model || '模型名')}">
+                </div>
+                <div>
+                    <label class="ai-f-label">当前音色</label>
+                    <input type="text" class="settings-input" id="ttsOnlineVoice"
+                           value="${escapeHtml(p.voice || '')}" placeholder="从右侧下拉选择或直接填 ID">
+                </div>
+            </div>
+            <div class="settings-btn-row">
+                <button type="button" class="btn btn-sm" onclick="saveTtsOnlineConfig()">💾 保存并应用</button>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="testOnlineTts()">🔍 测试合成</button>
+                <span id="ttsOnlineStatus" style="font-size:12px;margin-left:8px;"></span>
+            </div>
+        </div>`;
+}
+
+/** 拉在线音色并填充「伴侣音色角色」下拉 */
+async function loadOnlineTtsVoices(provider, curVoice) {
+    const sel = document.getElementById('aiTtsVoice');
     if (!sel) return;
+    const pid = provider;
+    /* 没传当前音色时，用服务端配置里的 provider.voice 兜底 ——
+     * 否则下拉重建后永远落到第一个选项（实测界面显示「穗穗」，实际配置是爱弥斯）。 */
+    if (!curVoice) {
+        try {
+            const c = await (await fetch('/api/tts/config')).json();
+            const prov = (c.data && c.data.online && c.data.online.providers || {})[pid] || {};
+            curVoice = prov.voice || '';
+        } catch (e) { /* 读不到就按首项 */ }
+    }
+    sel.innerHTML = '<option value="">正在读取音色…</option>';
+    if (pid === 'fishaudio') {
+        sel.innerHTML = '<option value="da6a6205c31d451fabb28c3d139adfa8">魅魔（默认）</option>';
+        return;
+    }
+    try {
+        const d = await (await fetch('/api/tts/online/voices?provider=' + encodeURIComponent(pid))).json();
+        const voices = (d.code === 0 && d.data && d.data.voices) || [];
+        const note = (d.data && d.data.note) || '';
+        if (!voices.length) {
+            sel.innerHTML = '<option value="">' + escapeHtml(note || '请手动填写音色 ID') + '</option>';
+            return;
+        }
+        sel.innerHTML = voices.map(v =>
+            `<option value="${escapeHtml(v.id)}"${v.id === curVoice ? ' selected' : ''}>${escapeHtml(v.name || v.id)}${v.tag ? '（' + escapeHtml(v.tag) + '）' : ''}</option>`
+        ).join('');
+        const cur = document.getElementById('ttsOnlineVoice');
+        if (cur && !cur.value) cur.value = sel.value;
+        if (note && d.data) {
+            const st = document.getElementById('ttsOnlineStatus');
+            if (st) st.textContent = note;
+        }
+    } catch (e) {
+        sel.innerHTML = '<option value="">读取音色失败：' + escapeHtml(e.message) + '</option>';
+    }
+}
+
+/* ---------- 在线 ASR：配置面板 ---------- */
+function renderAsrOnlineBox(provider) {
+    const box = document.getElementById('asrOnlineBox');
+    if (!box) return;
+    const isOnline = AI_ONLINE_ASR.includes(provider);
+    box.style.display = isOnline ? 'block' : 'none';
+    const testBtn = document.getElementById('asrTestBtn');
+    if (testBtn) testBtn.style.display = isOnline ? '' : 'none';
+    const hint = document.getElementById('asrEngineHint');
+    if (hint) {
+        hint.textContent = isOnline
+            ? '录音在本机采集后直接发到所选服务商识别；Key 只存在本机配置文件里。'
+            : '浏览器内置识别由系统/浏览器提供，桌面端通常走不了，建议改用下面的在线引擎。';
+    }
+    if (!isOnline) { box.innerHTML = ''; return; }
+
+    const label = AI_PROVIDER_LABEL[provider] || provider;
+    const defaults = {
+        openai: { base: 'https://api.openai.com/v1', models: ['gpt-4o-transcribe', 'gpt-4o-mini-transcribe', 'whisper-1'] },
+        siliconflow: { base: 'https://api.siliconflow.cn/v1', models: ['FunAudioLLM/SenseVoiceSmall'] },
+        dashscope: { base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: ['qwen3-asr-flash'] },
+        custom: { base: '', models: [] },
+    }[provider] || { base: '', models: [] };
+
+    box.innerHTML = `
+        <div class="settings-item ai-online-card">
+            <label>${escapeHtml(label)} 识别</label>
+            <p class="settings-tip" id="asrOnlineHint">正在读取配置…</p>
+            <div class="ai-online-grid">
+                <div>
+                    <label class="ai-f-label">API Key</label>
+                    <input type="password" class="settings-input" id="asrOnlineKey" autocomplete="off" placeholder="sk-...">
+                </div>
+                <div>
+                    <label class="ai-f-label">API 地址</label>
+                    <input type="text" class="settings-input" id="asrOnlineBase" value="${escapeHtml(defaults.base)}" placeholder="${escapeHtml(defaults.base || 'https://...')}">
+                </div>
+                <div>
+                    <label class="ai-f-label">模型</label>
+                    ${defaults.models.length
+                        ? `<select class="settings-input" id="asrOnlineModel">${defaults.models.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join('')}</select>`
+                        : `<input type="text" class="settings-input" id="asrOnlineModel" placeholder="模型名">`}
+                </div>
+            </div>
+            <div class="settings-btn-row">
+                <button type="button" class="btn btn-sm" onclick="saveAsrOnlineConfig()">💾 保存并应用</button>
+                <span id="asrOnlineStatus" style="font-size:12px;margin-left:8px;"></span>
+            </div>
+        </div>`;
+
+    // 回填已保存值（Key 只显示掩码提示）
+    fetch('/api/asr/config').then(r => r.json()).then(d => {
+        if (!(d.code === 0 && d.data)) return;
+        const p = (d.data.providers || {})[provider] || {};
+        const h = document.getElementById('asrOnlineHint');
+        if (h) h.textContent = p.configured
+            ? '已配置 Key（' + p.apiKeyMasked + '）；留空表示不改动。'
+            : '填入 API Key 即可；地址与模型有默认值。';
+        const base = document.getElementById('asrOnlineBase');
+        if (base && p.baseUrl) base.value = p.baseUrl;
+        const model = document.getElementById('asrOnlineModel');
+        if (model && p.model) model.value = p.model;
+    }).catch(() => { });
+}
+
+async function onAsrEngineChange(engine) {
+    renderAsrOnlineBox(engine);
+}
+
+async function onAiTtsEngineChange(engine, refresh) {
+    const box = document.getElementById('ttsOnlineBox');
+    const isOnline = AI_ONLINE_TTS.includes(engine);
+    if (box) box.style.display = isOnline ? 'block' : 'none';
+    if (isOnline) {
+        await renderTtsOnlineBox(engine);
+        await loadOnlineTtsVoices(engine, refresh ? undefined : (document.getElementById('aiTtsVoice') || {}).value);
+        return;
+    }
+
+    const sel = document.getElementById('aiTtsVoice'); if (!sel) return;
     try {
         const r = await fetch('/api/tts/voices?engine=' + (engine || 'breeze'));
         const d = await r.json();
@@ -10974,6 +11372,133 @@ async function onAiTtsEngineChange(engine, curVoice) {    const sel = document.g
     } catch(e) {
         sel.innerHTML = '<option value="爱弥斯">爱弥斯</option><option value="达妮娅">达妮娅</option>';
     }
+}
+
+/* ---------- 在线 TTS：保存 / 测试 ---------- */
+async function saveTtsOnlineConfig() {
+    const st = document.getElementById('ttsOnlineStatus');
+    const provider = document.getElementById('aiTtsEngine')?.value;
+    if (!AI_ONLINE_TTS.includes(provider)) return;
+    const setSt = (html) => { if (st) st.innerHTML = html; };
+    setSt('保存中…');
+    try {
+        const patch = {};
+        const key = (document.getElementById('ttsOnlineKey')?.value || '').trim();
+        if (key) patch.apiKey = key;                    // 留空 = 不改动
+        const base = (document.getElementById('ttsOnlineBase')?.value || '').trim();
+        const model = (document.getElementById('ttsOnlineModel')?.value || '').trim();
+        const voice = (document.getElementById('ttsOnlineVoice')?.value || document.getElementById('aiTtsVoice')?.value || '').trim();
+        if (base) patch.baseUrl = base;
+        if (model) patch.model = model;
+        if (voice) patch.voice = voice;
+
+        const body = { engine: provider, online: { providers: { [provider]: patch } } };
+        const d = await (await fetch('/api/tts/config', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        })).json();
+        if (d.code !== 0) throw new Error(d.msg || '保存失败');
+        setSt('<span style="color:#10b981;">✅ 已保存并切到该引擎</span>');
+        showNotification('语音输出', '在线引擎已保存，伴侣下次发声即用新配置');
+        // 保存后刷新音色下拉（可能刚配好 Key，能拉到自定义音色了）
+        await loadOnlineTtsVoices(provider, voice);
+    } catch (e) {
+        setSt('<span style="color:#ef4444;">❌ ' + escapeHtml(e.message) + '</span>');
+    }
+}
+
+async function testOnlineTts() {
+    const st = document.getElementById('ttsOnlineStatus');
+    const setSt = (html) => { if (st) st.innerHTML = html; };
+    const provider = document.getElementById('aiTtsEngine')?.value;
+    setSt('正在合成试听…');
+    try {
+        const d = await (await fetch('/api/tts/online/test', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                provider,
+                voice: document.getElementById('ttsOnlineVoice')?.value || document.getElementById('aiTtsVoice')?.value || '',
+            })
+        })).json();
+        if (d.code !== 0) throw new Error(d.msg || '合成失败');
+        setSt('<span style="color:#10b981;">✅ ' + escapeHtml(d.msg || '合成成功') + '</span>');
+        // 顺手播一次（走同一个音频地址，前端播放器已支持缓存文件）
+        if (d.data && d.data.path) {
+            const name = String(d.data.path).split(/[\\/]/).pop();
+            try { new Audio('/api/tts/audio/' + encodeURIComponent(name)).play(); } catch (e) { }
+        }
+    } catch (e) {
+        setSt('<span style="color:#ef4444;">❌ ' + escapeHtml(e.message) + '</span>');
+    }
+}
+
+/* ---------- 在线 ASR：保存 / 测试 ---------- */
+async function saveAsrOnlineConfig() {
+    const st = document.getElementById('asrOnlineStatus');
+    const setSt = (html) => { if (st) st.innerHTML = html; };
+    const engine = document.getElementById('asrEngine')?.value;
+    if (!AI_ONLINE_ASR.includes(engine)) return;
+    setSt('保存中…');
+    try {
+        const patch = {};
+        const key = (document.getElementById('asrOnlineKey')?.value || '').trim();
+        if (key) patch.apiKey = key;
+        const base = (document.getElementById('asrOnlineBase')?.value || '').trim();
+        const model = (document.getElementById('asrOnlineModel')?.value || '').trim();
+        if (base) patch.baseUrl = base;
+        if (model) patch.model = model;
+
+        const d = await (await fetch('/api/asr/config', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ engine, providers: { [engine]: patch } })
+        })).json();
+        if (d.code !== 0) throw new Error(d.msg || '保存失败');
+        setSt('<span style="color:#10b981;">✅ 已保存，按住说话即用该引擎</span>');
+    } catch (e) {
+        setSt('<span style="color:#ef4444;">❌ ' + escapeHtml(e.message) + '</span>');
+    }
+}
+
+async function testOnlineAsr() {
+    const st = document.getElementById('aiAsrStatus');
+    const setSt = (html) => { if (st) st.innerHTML = html; };
+    const engine = document.getElementById('asrEngine')?.value;
+    setSt('正在用静音样本探测…');
+    try {
+        const d = await (await fetch('/api/asr/test', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ engine })
+        })).json();
+        if (d.code !== 0) throw new Error(d.msg || '测试失败');
+        setSt('<span style="color:#10b981;">✅ 连接正常（' + (d.data && d.data.costMs || 0) + 'ms）</span>');
+    } catch (e) {
+        setSt('<span style="color:#ef4444;">❌ ' + escapeHtml(e.message) + '</span>');
+    }
+}
+
+/** 打开设置页时把两个语音页的当前引擎面板渲染出来 */
+async function initAiVoicePanes() {
+    try {
+        const [tc, ac] = await Promise.all([
+            fetch('/api/tts/config').then(r => r.json()).catch(() => null),
+            fetch('/api/asr/config').then(r => r.json()).catch(() => null),
+        ]);
+        const ttsEngine = tc && tc.code === 0 ? tc.data.engine : '';
+        const engSel = document.getElementById('aiTtsEngine');
+        if (engSel && ttsEngine) {
+            engSel.dataset.fromTtsConfig = '1';
+            // 下拉里没有这个值时补一个 option，避免选中态丢失
+            if (![...engSel.options].some(o => o.value === ttsEngine)) {
+                const o = document.createElement('option');
+                o.value = ttsEngine; o.textContent = AI_PROVIDER_LABEL[ttsEngine] || ttsEngine;
+                engSel.appendChild(o);
+            }
+            engSel.value = ttsEngine;
+            await onAiTtsEngineChange(ttsEngine, true);
+        }
+        const asrEngine = ac && ac.code === 0 ? ac.data.engine : 'browser';
+        const asrSel = document.getElementById('asrEngine');
+        if (asrSel) { asrSel.value = asrEngine; renderAsrOnlineBox(asrEngine); }
+    } catch (e) { /* 设置页初始化失败不阻塞其它 */ }
 }
 
 async function testMicPermission() {
@@ -14018,9 +14543,12 @@ function switchView(view) {
     // ★ P0：切换代次 +1，所有 viewBound 请求在返回时会发现自己已过期。
     viewToken++;
     document.body.classList.remove('rr-mode');
-    // Phase A：离开影视库/动漫库时收起"在线最新"卡片区
+    /* Phase A：离开影视库/动漫库时收起「在线最新」卡片区。
+     * 2026-11-29 修正：原来白名单写的是 movies/anime/movies-adult ——
+     * `anime` 是**里番库**（隐私内容），`movies-adult` 是隐私全部内容，
+     * 结果里番库一进来顶部就挂一排在线动漫卡片。隐私库与本地库都不该出现在线内容。 */
     const ob = document.getElementById('onlineBrowseBar');
-    if (ob && !['movies', 'anime', 'movies-adult'].includes(view)) ob.hidden = true;
+    if (ob && !['film', 'cartoon'].includes(view)) ob.hidden = true;
     // 离开小说库/漫画库时收起「继续阅读」横幅
     const rrb = document.getElementById('readResumeBar');
     if (rrb && !['novel', 'comic'].includes(view)) rrb.style.display = 'none';
@@ -14070,7 +14598,14 @@ function switchView(view) {
     // 隐藏所有视图
     // r64: 控制多维切片筛选器的显隐，避免悬挂在非网格视图
     const facetBar = document.getElementById('facetFilterBar');
-    const isGridView = ['movies', 'movies-adult', 'jav', 'anime', 'film', 'cartoon', 'favorites', 'hot', 'unwatched', 'unwatched-all'].includes(view);
+    /* 2026-11-29：unwatched-adult（隐私-未观看）也要显示切片器 —— 原来漏了它，
+       用户在隐私库的未观看里完全没有筛选/排序入口。 */
+    const isGridView = ['movies', 'movies-adult', 'jav', 'anime', 'film', 'cartoon', 'favorites', 'hot',
+        'unwatched', 'unwatched-adult', 'unwatched-all'].includes(view);
+    /* 离开「未观看」时清掉它的专用渲染钩子，否则切片会把别的视图渲成未观看条带 */
+    if (!['unwatched', 'unwatched-adult', 'unwatched-all'].includes(view)) {
+        window.__facetRenderHook = null;
+    }
     if (facetBar) {
         facetBar.style.display = isGridView ? 'block' : 'none';
         if (isGridView && window.FacetFilter) {
@@ -14190,7 +14725,6 @@ function switchView(view) {
         case 'movies':
             document.getElementById('movieGrid').style.display = 'grid';
             loadMovies();
-            loadOnlineBrowse('movies');
             break;
         /* round42c 隐私内容组专属视图（只管 AV/里番） */
         case 'movies-adult':
@@ -14254,11 +14788,13 @@ function switchView(view) {
             document.getElementById('movieGrid').style.display = 'grid';
             hideGallery();
             loadFilmMovies();
+            loadOnlineBrowse('film');   // 本地为空时才出「在线最新」兜底
             break;
         case 'cartoon':
             document.getElementById('movieGrid').style.display = 'grid';
             hideGallery();
             loadCartoonMovies();
+            loadOnlineBrowse('cartoon');
             break;
         // round173b：追番（新番加追 + 分集进度看板）
         case 'series':
@@ -14342,7 +14878,6 @@ function switchView(view) {
             document.getElementById('sortSelect').parentElement.style.display = 'block';
             hideGallery();
             loadAnime();
-            loadOnlineBrowse('anime');
             setTimeout(() => { if (currentView === 'anime') { try { maybeShowScraperGuide(); } catch (e) {} } }, 600);
             break;
         case 'comic':
@@ -14590,8 +15125,14 @@ function obCoverArt(name, kind) {
    异步加载，失败静默隐藏，绝不影响本地库渲染。 */
 async function loadOnlineBrowse(view) {
     const bar = document.getElementById('onlineBrowseBar');
-    if (!bar || !['movies', 'anime', 'movies-adult'].includes(view)) { if (bar) bar.hidden = true; return; }
-    const kind = (view === 'anime') ? 'anime' : 'film';
+    /* 只在「影视库 / 动漫库」出现，而且只当该库本地是空的才当兜底推荐；
+     * 本地有内容时一律不显示 —— 用户进自己的库是来翻本地藏片的。 */
+    if (!bar || !['film', 'cartoon'].includes(view)) { if (bar) bar.hidden = true; return; }
+    try {
+        const st = await api.getStats(view);
+        if (st && typeof st.totalMovies === 'number' && st.totalMovies > 0) { bar.hidden = true; return; }
+    } catch (e) { /* 查不到数量就当空库，继续给在线兜底 */ }
+    const kind = (view === 'cartoon') ? 'anime' : 'film';
     const obHead = '<b>' + uiIcon('globe', 14) + ' 在线最新</b>';
     bar.hidden = false;
     bar.innerHTML = '<div class="ob-head">' + obHead + '<span>正在聚合在线源…</span></div>';
@@ -15281,9 +15822,20 @@ async function loadUnwatchedAll() {
 }
 
 /* 未观看网格（时间线条带 + 网格，复用旧渲染逻辑；追加在日历下方） */
-function appendUnwatchedGrid(movies, title) {
+function appendUnwatchedGrid(movies, title, fromFilter) {
     const grid = document.getElementById('movieGrid');
     const emptyTip = document.getElementById('emptyTip');
+    /* 2026-11-29：让切片器/排序对「未观看」生效 ——
+       这里不走 renderMovies，所以必须自己登记快照，并暴露一个「只重渲本条带」的钩子；
+       否则切片器拿不到原始列表，只能对空气过滤。
+       日历 mount 在 grid 里不能动，所以只替换本条带（data-uw-body）。 */
+    if (!fromFilter) {
+        window._rawViewMovies = movies;
+        window._rawViewMoviesView = currentView;
+        const keepTitle = title;
+        window.__facetRenderHook = function (list) { appendUnwatchedGrid(list, keepTitle, true); };
+    }
+    grid.querySelectorAll('[data-uw-body]').forEach(function (el) { el.remove(); });
     if (!movies || !movies.length) {
         emptyTip.style.display = 'block';
         const tip = document.createElement('div');
@@ -15299,6 +15851,7 @@ function appendUnwatchedGrid(movies, title) {
     const tlCards = buildTimelineCards(byAdded, { limit: 30 });
 
     const wrap = document.createElement('div');
+    wrap.setAttribute('data-uw-body', '1');
     wrap.style.cssText = 'grid-column:1/-1;';
     wrap.innerHTML = `
         <div class="tl-wrap">
@@ -16014,6 +16567,12 @@ async function playMovieInline(id, options = {}) {
     if (movie.type === 'novel') { closeModal(); openNovelReader(id); return; }
 
     currentPlayerMovie = movie;
+    /* v6.9.2：本地影片/本地片单播放不沿用追番在线选集上下文（避免选集抽屉串戏） */
+    window.__svSeason = null;
+    /* v6.9.2：本地追番集 —— 记下 episodeId，播放时同步回写 episode_progress。
+       普通影片传 0，顺便把上一部留下的值清掉。 */
+    currentPlayerEpisode = Number(options.episodeId) || 0;
+    window.__epLastSave = 0;
     await api.playMovie(id);
 
     // r64/r65: 自动构建当前视图的连续待播队列上下文，丰富海报与评分供悬浮预览
@@ -16055,6 +16614,8 @@ async function playMovieInline(id, options = {}) {
     if (av) av.textContent = movie.avid || '';
     updatePlayerLoopBtn();
     document.getElementById('playerModal').classList.add('show');
+    document.body.classList.add('player-open');
+    if (window.PlayerV2 && window.PlayerV2.onOpen) window.PlayerV2.onOpen();
     closeModal();
 
     // 续播：有保存的进度且未看完时自动跳转
@@ -16077,12 +16638,28 @@ async function playMovieInline(id, options = {}) {
             lastSaved = Date.now();
             window.Features.saveProgress(movie.id, video.currentTime, video.duration);
         }
+        /* v6.9.2：本地追番集同步写 episode_progress（10 秒节流）。
+           追番看板的 watchedCount / 首页「继续观看」都读这张表，以前只写 movie 级进度会漏。 */
+        if (currentPlayerEpisode && video.duration > 0 && Date.now() - window.__epLastSave > 10000) {
+            window.__epLastSave = Date.now();
+            fetch('/api/series/episode/progress', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ episodeId: currentPlayerEpisode, position: Math.floor(video.currentTime), duration: Math.floor(video.duration) })
+            }).then(r => r.json()).catch(() => {});
+        }
     };
 
     // 播放结束自动下一部（连播/循环模式）
     video.onended = () => {
         if (window.Features && window.Features.saveProgress) {
             window.Features.saveProgress(movie.id, video.duration, video.duration);
+        }
+        /* v6.9.2：本地追番集播完 → 标记已看，历史观看/看板立刻反映 */
+        if (currentPlayerEpisode && video.duration > 0) {
+            fetch('/api/series/episode/progress', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ episodeId: currentPlayerEpisode, position: Math.floor(video.duration), duration: Math.floor(video.duration), watched: 1 })
+            }).then(r => r.json()).catch(() => {});
         }
         // 单片循环：重新从头开始播放
         if (playerLoopMode === 'single') {
@@ -16105,7 +16682,7 @@ async function playMovieInline(id, options = {}) {
                 window.currentPlaylistIndex = nextIndex;
                 const nextMovie = window.currentPlaylist[nextIndex];
                 showNotification('自动连播', `正在播放：${nextMovie.title || nextMovie.fileName}`);
-                playMovieInline(nextMovie.id, { keepPlaylist: true });
+                playMovieInline(nextMovie.id, { keepPlaylist: true, episodeId: nextMovie.episodeId || 0 });
             } else {
                 showNotification('播放完成', '播放列表已全部播放完毕');
                 window.currentPlaylist = null;
@@ -16126,6 +16703,15 @@ async function playMovieInline(id, options = {}) {
 
 // r64/r66: 播放器待播队列界面联动与上下集切换
 function updatePlayerQueueUI() {
+    /* v6.9.2 P1：追番在线季优先交给播放器 v2 渲染「选集网格 + 换源」。
+       它返回 false 表示当前不是在线季，继续走原来的待播队列。 */
+    if (window.PlayerV2 && typeof window.PlayerV2.renderQueueDrawer === 'function') {
+        try { if (window.PlayerV2.renderQueueDrawer()) return; } catch (e) { /* 忽略 */ }
+    }
+    const drawerTitle = document.getElementById('playerDrawerTitle');
+    if (drawerTitle) drawerTitle.textContent = '📋 连续播放队列';
+    const srcSel = document.getElementById('playerSourceSelect');
+    if (srcSel) srcSel.hidden = true;
     const badge = document.getElementById('playerQueueBadge');
     if (badge && window.currentPlaylist) {
         const total = window.currentPlaylist.length;
@@ -16133,14 +16719,17 @@ function updatePlayerQueueUI() {
         badge.textContent = `${cur}/${total}`;
     }
     const listEl = document.getElementById('playerPlaylistItems');
+    if (listEl) listEl.className = 'ppd-list';   // 从选集网格切回普通队列时复位布局
     if (listEl && window.currentPlaylist) {
         listEl.innerHTML = window.currentPlaylist.map((item, idx) => {
             const mId = typeof item === 'object' ? item.id : item;
             const mTitle = typeof item === 'object' ? (item.title || item.avid) : `影片 ${mId}`;
             const isPlaying = idx === window.currentPlaylistIndex;
+            /* v6.9.2：本地追番队列项带 episodeId，点队列切集也要继续写分集进度 */
+            const epId = (typeof item === 'object' && item.episodeId) ? Number(item.episodeId) : 0;
             const clickAction = window.currentOnlinePlayback
                 ? `window.MediaSource.playQueue(${idx})`
-                : `playMovieInline(${JSON.stringify(mId)}, { keepPlaylist: true })`;
+                : `playMovieInline(${JSON.stringify(mId)}, { keepPlaylist: true, episodeId: ${epId} })`;
             return `<div class="ppd-item ${isPlaying ? 'active' : ''}" data-idx="${idx}" onclick='${clickAction}'>
                 <span class="ppd-idx">${idx + 1}</span>
                 <span class="ppd-title">${escapeHtml(mTitle)}</span>
@@ -16232,7 +16821,7 @@ function playNextEpisode() {
         window.currentPlaylistIndex = nextIndex;
         const target = window.currentPlaylist[nextIndex];
         const nextId = typeof target === 'object' ? target.id : target;
-        playMovieInline(nextId, { keepPlaylist: true });
+        playMovieInline(nextId, { keepPlaylist: true, episodeId: (typeof target === 'object' && target.episodeId) || 0 });
         showNotification('播放下一集', typeof target === 'object' ? target.title : `影片 ${nextId}`);
     } else {
         showNotification('播放提示', '已经是最后一集（顺序连播结束）');
@@ -16260,7 +16849,7 @@ function playPrevEpisode() {
     window.currentPlaylistIndex = prevIndex;
     const target = window.currentPlaylist[prevIndex];
     const prevId = typeof target === 'object' ? target.id : target;
-    playMovieInline(prevId, { keepPlaylist: true });
+    playMovieInline(prevId, { keepPlaylist: true, episodeId: (typeof target === 'object' && target.episodeId) || 0 });
     showNotification('播放上一集', typeof target === 'object' ? target.title : `影片 ${prevId}`);
 }
 
@@ -16391,130 +16980,195 @@ function resetPlayerSpeed() {
     clearPlayerSeekTimers();
 }
 
+/* 播放器是否开着：键盘所有权的唯一判据 */
+function playerIsOpen() {
+    const modal = document.getElementById('playerModal');
+    return !!(modal && modal.classList.contains('show'));
+}
+
+/* 输入框/可编辑区里的按键不接管（字幕、跳过片头秒数等要能正常打字） */
+function isPlayerTextEntry(el) {
+    if (!el) return false;
+    const tag = el.tagName || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    return !!el.isContentEditable;
+}
+
+/* 播放器自己的键位逻辑。由 installPlayerKeyboardOwnership 的 window 捕获层调用，
+ * 这里不负责事件传播 —— 调用方统一掐断。 */
+function handlePlayerKey(e) {
+// 焦点在输入框里时不劫持
+const tag = (e.target && e.target.tagName) || '';
+if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+
+    /* —— v1.3 #1 PotPlayer 式补充快捷键 ——
+     * 空格=播放/暂停 · ↑↓=音量±5% · M=静音 · F=全屏 · [ ]=倍速±0.25 · Backspace=倍速复位 · 数字0-9=百分比跳转
+     * 带修饰键的组合一律不劫持（放行浏览器/系统快捷键） */
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+
+    const vid = document.getElementById('videoPlayer');
+    if (!vid) return;
+
+    switch (e.key) {
+        case ' ':          // 空格：播放/暂停（preventDefault 顺带防住焦点按钮被空格误触发）
+        case 'Spacebar':
+            e.preventDefault();
+            if (vid.paused) { vid.play().catch(() => {}); playerOsd('▶ 继续播放'); }
+            else { vid.pause(); playerOsd('⏸ 已暂停'); }
+            return;
+        case 'ArrowUp':    // 音量
+        case 'ArrowDown': {
+            e.preventDefault();
+            if (!isFinite(vid.duration) || vid.duration <= 0) return;
+            const nv = Math.min(1, Math.max(0, +(vid.volume + (e.key === 'ArrowUp' ? 0.05 : -0.05)).toFixed(2)));
+            vid.muted = false;
+            vid.volume = nv;
+            playerOsd((e.key === 'ArrowUp' ? '🔊 ' : '🔉 ') + Math.round(nv * 100) + '%' + (nv === 0 ? '（已静音）' : ''));
+            return;
+        }
+        case 'm': case 'M':   // 静音切换
+            e.preventDefault();
+            vid.muted = !vid.muted;
+            playerOsd(vid.muted ? '🔇 静音' : '🔊 取消静音');
+            return;
+        case 'f': case 'F': { // 全屏（整个播放器窗口，控制条跟着进全屏）
+            e.preventDefault();
+            const target = document.getElementById('playerWindow') || document.querySelector('.player-stage');
+            if (!target) return;
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+            else target.requestFullscreen().catch(() => {});
+            return;
+        }
+        case '[':            // 倍速 -0.25
+        case ']': {          // 倍速 +0.25
+            e.preventDefault();
+            if (!isFinite(vid.duration) || vid.duration <= 0) return;
+            const next = Math.min(4, Math.max(0.25, +(vid.playbackRate + (e.key === ']' ? 0.25 : -0.25)).toFixed(2)));
+            vid.playbackRate = next;
+            if (next === 1) playerOsd('倍速已复位 1.00×');
+            else playerOsd((next > 1 ? '▶▶ ' : '◀◀ ') + next.toFixed(2) + '×', 'rate');
+            return;
+        }
+        case 'Backspace':    // 倍速复位
+            e.preventDefault();
+            vid.playbackRate = 1.0;
+            playerOsd('倍速已复位 1.00×');
+            return;
+        case 'e': case 'E': // 选集（追番在线季）
+            e.preventDefault();
+            if (window.PlayerV2 && window.PlayerV2.openEpisodes) window.PlayerV2.openEpisodes();
+            return;
+        case 'PageUp':
+        case 'p':
+        case 'P': { // 上一集
+            e.preventDefault();
+            playPrevEpisode();
+            return;
+        }
+        case 'PageDown':
+        case 'n':
+        case 'N': { // 下一集
+            e.preventDefault();
+            playNextEpisode();
+            return;
+        }
+        default:
+            break;
+    }
+    if (/^[0-9]$/.test(e.key)) {   // 数字键 = 百分比跳转（PotPlayer 惯例）
+        e.preventDefault();
+        if (!isFinite(vid.duration) || vid.duration <= 0) return;
+        vid.currentTime = (Number(e.key) / 10) * vid.duration;
+        playerOsd('跳至 ' + Number(e.key) * 10 + '%');
+        return;
+    }
+
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+
+    const video = document.getElementById('videoPlayer');
+    if (!video || !isFinite(video.duration) || video.duration <= 0) return;
+
+    const dir = e.key === 'ArrowRight' ? 1 : -1;
+
+    // 系统重复触发（已经在长按态）：忽略，交给跳跃定时器
+    if (e.repeat) return;
+    // 换方向：先清理上一个方向的状态
+    if (playerKeyState.dir !== dir) {
+        clearPlayerSeekTimers();
+        playerKeyState.dir = dir;
+    }
+
+    // 起长按判定：超过 LONG_PRESS_MS 进入 PotPlayer 式渐进快进
+    playerKeyState.timer = setTimeout(() => {
+        playerKeyState.isLong = true;
+        playerKeyState.seekLevel = 0;
+        playerKeyState.tickCount = 0;
+        playerSeekTick(dir);   // 第一跳就是基础步长（5s）
+        playerKeyState.seekTimer = setInterval(() => {
+            playerKeyState.tickCount++;
+            // 同档跳够 ESCALATE 次就升档（到顶后保持最大档）
+            if (playerKeyState.tickCount >= PLAYER_SEEK_ESCALATE &&
+                playerKeyState.seekLevel < PLAYER_SEEK_LADDER.length - 1) {
+                playerKeyState.tickCount = 0;
+                playerKeyState.seekLevel++;
+            }
+            playerSeekTick(dir);
+        }, PLAYER_SEEK_TICK_MS);
+    }, PLAYER_LONG_PRESS_MS);
+}
+
+/* v6.9.2：键盘所有权 —— 播放器一开，键盘就归它。
+ * 挂在 window 捕获阶段，比页面里所有 document/window 监听都早；
+ * 除「系统组合键 / Tab / F5 / F11 / F12 / 输入框」外一律在这里消费并掐断，
+ * 应用侧的 ?、R、Ctrl+K、F2、Esc 等快捷键一个都收不到。
+ * 这样即使光标不在播放器上、焦点被原生控件抢走，键盘也只操作播放器。 */
+function installPlayerKeyboardOwnership() {
+    window.addEventListener('keydown', (e) => {
+        if (!playerIsOpen()) return;
+        if (e.ctrlKey || e.altKey || e.metaKey) return;   // 放行系统/浏览器组合键
+        if (e.key === 'Tab' || e.key === 'F5' || e.key === 'F11' || e.key === 'F12') return;
+        if (isPlayerTextEntry(e.target)) return;          // 输入框内正常打字
+
+        // Esc：先收弹层（字幕/跳过菜单、待播队列），再退全屏，最后才关播放器
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            const sub = document.getElementById('playerSubtitleMenu');
+            const drawer = document.getElementById('playerPlaylistDrawer');
+            const hover = document.getElementById('playerHoverPreview');
+            if (sub && sub.style.display !== 'none') { sub.style.display = 'none'; return; }
+            if (drawer && drawer.style.display !== 'none') {
+                drawer.style.display = 'none';
+                if (hover) hover.style.display = 'none';
+                return;
+            }
+            if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+            else closePlayer();
+            return;
+        }
+
+        try { handlePlayerKey(e); } finally {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    }, true);
+
+    // 全屏切换后把焦点从原生控件挪回播放舞台：否则方向键会被控件拿去走焦点
+    document.addEventListener('fullscreenchange', () => {
+        if (!playerIsOpen()) return;
+        const stage = document.querySelector('.player-stage');
+        if (!stage) return;
+        stage.setAttribute('tabindex', '-1');
+        try { stage.focus({ preventScroll: true }); } catch (err) { /* 忽略 */ }
+    });
+}
+
 function bindPlayerShortcuts() {
     if (playerKeyState.bound) return;
     playerKeyState.bound = true;
 
-    document.addEventListener('keydown', (e) => {
-        const modal = document.getElementById('playerModal');
-        if (!modal || !modal.classList.contains('show')) return;
-
-        // 焦点在输入框里时不劫持
-        const tag = (e.target && e.target.tagName) || '';
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
-
-        /* —— v1.3 #1 PotPlayer 式补充快捷键 ——
-         * 空格=播放/暂停 · ↑↓=音量±5% · M=静音 · F=全屏 · [ ]=倍速±0.25 · Backspace=倍速复位 · 数字0-9=百分比跳转
-         * 带修饰键的组合一律不劫持（放行浏览器/系统快捷键） */
-        if (e.altKey || e.ctrlKey || e.metaKey) return;
-
-        const vid = document.getElementById('videoPlayer');
-        if (!vid) return;
-
-        switch (e.key) {
-            case ' ':          // 空格：播放/暂停（preventDefault 顺带防住焦点按钮被空格误触发）
-            case 'Spacebar':
-                e.preventDefault();
-                if (vid.paused) { vid.play().catch(() => {}); playerOsd('▶ 继续播放'); }
-                else { vid.pause(); playerOsd('⏸ 已暂停'); }
-                return;
-            case 'ArrowUp':    // 音量
-            case 'ArrowDown': {
-                e.preventDefault();
-                if (!isFinite(vid.duration) || vid.duration <= 0) return;
-                const nv = Math.min(1, Math.max(0, +(vid.volume + (e.key === 'ArrowUp' ? 0.05 : -0.05)).toFixed(2)));
-                vid.muted = false;
-                vid.volume = nv;
-                playerOsd((e.key === 'ArrowUp' ? '🔊 ' : '🔉 ') + Math.round(nv * 100) + '%' + (nv === 0 ? '（已静音）' : ''));
-                return;
-            }
-            case 'm': case 'M':   // 静音切换
-                e.preventDefault();
-                vid.muted = !vid.muted;
-                playerOsd(vid.muted ? '🔇 静音' : '🔊 取消静音');
-                return;
-            case 'f': case 'F': { // 播放区全屏
-                e.preventDefault();
-                const stage = document.querySelector('.player-stage');
-                if (!stage) return;
-                if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-                else stage.requestFullscreen().catch(() => {});
-                return;
-            }
-            case '[':            // 倍速 -0.25
-            case ']': {          // 倍速 +0.25
-                e.preventDefault();
-                if (!isFinite(vid.duration) || vid.duration <= 0) return;
-                const next = Math.min(4, Math.max(0.25, +(vid.playbackRate + (e.key === ']' ? 0.25 : -0.25)).toFixed(2)));
-                vid.playbackRate = next;
-                if (next === 1) playerOsd('倍速已复位 1.00×');
-                else playerOsd((next > 1 ? '▶▶ ' : '◀◀ ') + next.toFixed(2) + '×', 'rate');
-                return;
-            }
-            case 'Backspace':    // 倍速复位
-                e.preventDefault();
-                vid.playbackRate = 1.0;
-                playerOsd('倍速已复位 1.00×');
-                return;
-            case 'PageUp':
-            case 'p':
-            case 'P': { // 上一集
-                e.preventDefault();
-                playPrevEpisode();
-                return;
-            }
-            case 'PageDown':
-            case 'n':
-            case 'N': { // 下一集
-                e.preventDefault();
-                playNextEpisode();
-                return;
-            }
-            default:
-                break;
-        }
-        if (/^[0-9]$/.test(e.key)) {   // 数字键 = 百分比跳转（PotPlayer 惯例）
-            e.preventDefault();
-            if (!isFinite(vid.duration) || vid.duration <= 0) return;
-            vid.currentTime = (Number(e.key) / 10) * vid.duration;
-            playerOsd('跳至 ' + Number(e.key) * 10 + '%');
-            return;
-        }
-
-        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-        e.preventDefault();
-
-        const video = document.getElementById('videoPlayer');
-        if (!video || !isFinite(video.duration) || video.duration <= 0) return;
-
-        const dir = e.key === 'ArrowRight' ? 1 : -1;
-
-        // 系统重复触发（已经在长按态）：忽略，交给跳跃定时器
-        if (e.repeat) return;
-        // 换方向：先清理上一个方向的状态
-        if (playerKeyState.dir !== dir) {
-            clearPlayerSeekTimers();
-            playerKeyState.dir = dir;
-        }
-
-        // 起长按判定：超过 LONG_PRESS_MS 进入 PotPlayer 式渐进快进
-        playerKeyState.timer = setTimeout(() => {
-            playerKeyState.isLong = true;
-            playerKeyState.seekLevel = 0;
-            playerKeyState.tickCount = 0;
-            playerSeekTick(dir);   // 第一跳就是基础步长（5s）
-            playerKeyState.seekTimer = setInterval(() => {
-                playerKeyState.tickCount++;
-                // 同档跳够 ESCALATE 次就升档（到顶后保持最大档）
-                if (playerKeyState.tickCount >= PLAYER_SEEK_ESCALATE &&
-                    playerKeyState.seekLevel < PLAYER_SEEK_LADDER.length - 1) {
-                    playerKeyState.tickCount = 0;
-                    playerKeyState.seekLevel++;
-                }
-                playerSeekTick(dir);
-            }, PLAYER_SEEK_TICK_MS);
-        }, PLAYER_LONG_PRESS_MS);
-    });
+    installPlayerKeyboardOwnership();
 
     document.addEventListener('keyup', (e) => {
         const modal = document.getElementById('playerModal');
@@ -16540,9 +17194,16 @@ function bindPlayerShortcuts() {
 
     // 播放器关闭时一定要清干净，否则倍速会带到下一部片
     document.getElementById('closePlayer')?.addEventListener('click', resetPlayerSpeed);
-    document.getElementById('playerModal')?.addEventListener('click', (e) => {
-        if (e.target.id === 'playerModal') resetPlayerSpeed();
-    });
+    /* 点播放器外部不再关闭/复位 —— 用户明确要求「点到外面不能把播放器关掉」。
+       剧场模式的背景点击由 .player-modal 自身吸收；浮窗模式没有背景层。 */
+
+    /* 滚轮不再穿透：光标在播放器上时滚轮不滚动背后的片库列表。
+       字幕菜单 / 待播队列这类内部可滚区域放行，别把人家的滚动也掐了。 */
+    document.getElementById('playerModal')?.addEventListener('wheel', (e) => {
+        const t = e.target;
+        if (t && t.closest && t.closest('.player-submenu, .player-playlist-drawer, .ppd-list')) return;
+        e.preventDefault();
+    }, { passive: false });
 }
 
 function closePlayer() {
@@ -16571,7 +17232,11 @@ function closePlayer() {
     video.removeAttribute('src');
     video.src = '';
     document.getElementById('playerModal').classList.remove('show');
+    document.body.classList.remove('player-open');
+    if (window.PlayerV2 && window.PlayerV2.onClose) window.PlayerV2.onClose();
     currentPlayerMovie = null;
+    /* v6.9.2：通知追番页刷新「历史观看」栏（刚看过的集/进度要立刻出现） */
+    try { document.dispatchEvent(new CustomEvent('cv:player-closed')); } catch (e) { /* 忽略 */ }
     // r87：触发全天候伴侣事件总线 —— 播放结束主动点评与推荐
     if (playedMovie && window.CompanionEventBus) {
         window.CompanionEventBus.onPlayFinished(playedMovie);
@@ -16593,7 +17258,11 @@ function cleanMediaTitle(t) {
         .trim();
 }
 
-function showVideoPlayer(videoUrl, title = '视频播放', kind = '', startAt = 0, episodeId = 0) {
+function showVideoPlayer(videoUrl, title = '视频播放', kind = '', startAt = 0, episodeId = 0, opts = {}) {
+    /* v6.9.2：在线追番的 season 上下文只属于追番播放。
+       普通观影（在线站/网盘/临时解析）进来时清掉，避免播放器误显示上一部番的选集。 */
+    if (!opts.keepSeason) window.__svSeason = null;
+
     if (!window.currentOnlinePlayback && window.MediaSource && typeof window.MediaSource.clearPlayback === 'function') {
         window.MediaSource.clearPlayback();
         window.currentPlaylist = null;
@@ -16657,6 +17326,8 @@ function showVideoPlayer(videoUrl, title = '视频播放', kind = '', startAt = 
     
     document.getElementById('playerTitle').textContent = title;
     document.getElementById('playerModal').classList.add('show');
+    document.body.classList.add('player-open');
+    if (window.PlayerV2 && window.PlayerV2.onOpen) window.PlayerV2.onOpen();
     if (window.AndroidBridge && typeof window.AndroidBridge.setReaderMode === 'function') {
         window.AndroidBridge.setReaderMode(true);
     }
@@ -18515,11 +19186,8 @@ function bindEvents() {
         if (e.key === 'Escape' && document.getElementById('detailModal').classList.contains('show')) closeModal();
     });
     
-    // 关闭播放器
+    // 关闭播放器（只认 X 和 Esc；点外部不再关闭 —— v6.9.2 用户明确要求）
     document.getElementById('closePlayer').addEventListener('click', closePlayer);
-    document.getElementById('playerModal').addEventListener('click', (e) => {
-        if (e.target.id === 'playerModal') closePlayer();
-    });
     bindPlayerShortcuts();
     
     // PotPlayer 按钮（播放器弹窗内：明确传当前播放影片的 id）

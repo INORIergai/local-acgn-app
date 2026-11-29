@@ -12,6 +12,8 @@
     type: 'all',
     minScore: 0,
     watchStatus: 'all', // all | unwatched | watched | favorite
+    /** 2026-11-29：排序切片（默认 / 入库新→旧 / 入库旧→新 / 发行新→旧 / 名称 / 体积 / 评分 / 时长） */
+    sort: 'default',
     cardLayout: localStorage.getItem('cvBookLayoutMode') || 'auto', // auto | portrait | placard | stage
     currentView: 'movies',
     activeCount: 0
@@ -56,6 +58,7 @@
     state.type = 'all';
     state.minScore = 0;
     state.watchStatus = 'all';
+    state.sort = 'default';
     var host = document.getElementById('facetFilterBar');
     if (host) render(host);
   }
@@ -68,7 +71,7 @@
     var isAdultView = isAdultViewName(state.currentView);
     var isAdultHidden = typeof window.isAdultNavHidden === 'function' ? window.isAdultNavHidden() : false;
 
-    var isFiltered = state.type !== 'all' || state.minScore > 0 || state.watchStatus !== 'all';
+    var isFiltered = state.type !== 'all' || state.minScore > 0 || state.watchStatus !== 'all' || state.sort !== 'default';
 
     // 根据公开/隐私环境渲染合法的库类型胶囊
     var typePillsHtml = '';
@@ -113,6 +116,19 @@
           <button class="f-pill ${state.watchStatus === 'favorite' ? 'active' : ''}" data-val="favorite">收藏</button>
         </div>
 
+        <div class="facet-group" data-dim="sort" title="排序方式（立即生效，不需要重新加载）">
+          <span class="facet-label">排序</span>
+          <button class="f-pill ${state.sort === 'default' ? 'active' : ''}" data-val="default">默认</button>
+          <button class="f-pill ${state.sort === 'added-desc' ? 'active' : ''}" data-val="added-desc" title="最近入库的排前面">入库↓</button>
+          <button class="f-pill ${state.sort === 'added-asc' ? 'active' : ''}" data-val="added-asc" title="最早入库的排前面">入库↑</button>
+          <button class="f-pill ${state.sort === 'release-desc' ? 'active' : ''}" data-val="release-desc" title="按发行日期从新到旧">发行↓</button>
+          <button class="f-pill ${state.sort === 'title-asc' ? 'active' : ''}" data-val="title-asc" title="按名称升序">A→Z</button>
+          <button class="f-pill ${state.sort === 'title-desc' ? 'active' : ''}" data-val="title-desc" title="按名称降序">Z→A</button>
+          <button class="f-pill ${state.sort === 'size-desc' ? 'active' : ''}" data-val="size-desc" title="文件体积从大到小">体积↓</button>
+          <button class="f-pill ${state.sort === 'score-desc' ? 'active' : ''}" data-val="score-desc" title="评分从高到低">评分↓</button>
+          <button class="f-pill ${state.sort === 'duration-desc' ? 'active' : ''}" data-val="duration-desc" title="时长从长到短">时长↓</button>
+        </div>
+
         ${!isAdultView ? `
         <div class="facet-group" data-dim="layout" title="切换书籍与综合卡片的美化展示版式">
           <span class="facet-label">版式</span>
@@ -142,7 +158,7 @@
 
   function bindEvents(host) {
     function updateResetBtnVisibility() {
-      var isFiltered = state.type !== 'all' || state.minScore > 0 || state.watchStatus !== 'all';
+      var isFiltered = state.type !== 'all' || state.minScore > 0 || state.watchStatus !== 'all' || state.sort !== 'default';
       var existing = host.querySelector('#facetResetBtn');
       if (isFiltered && !existing) {
         var wrap = host.querySelector('.facet-wrap');
@@ -164,8 +180,11 @@
       state.type = 'all';
       state.minScore = 0;
       state.watchStatus = 'all';
+      state.sort = 'default';
       host.querySelectorAll('.facet-group').forEach(function (grp) {
-        var first = grp.querySelector('.f-pill[data-val="all"], .f-pill[data-val="0"]');
+        /* 排序组的「默认」用的是 data-val="default"，原来只找 all/0 找不到，
+           于是清除切片后排序按钮仍高亮、也没回到默认序。 */
+        var first = grp.querySelector('.f-pill[data-val="all"], .f-pill[data-val="0"], .f-pill[data-val="default"]');
         if (first) {
           if (window.mvSlidePillTo) window.mvSlidePillTo(first);
           grp.querySelectorAll('.f-pill').forEach(function (p) {
@@ -191,6 +210,7 @@
           if (dim === 'type') state.type = val;
           if (dim === 'score') state.minScore = parseFloat(val);
           if (dim === 'watch') state.watchStatus = val;
+          if (dim === 'sort') state.sort = val;
           if (dim === 'layout') {
             state.cardLayout = val;
             try { localStorage.setItem('cvBookLayoutMode', val); } catch (e) {}
@@ -235,7 +255,7 @@
       state.type = 'all';
     }
 
-    var isFiltered = state.type !== 'all' || state.minScore > 0 || state.watchStatus !== 'all';
+    var isFiltered = state.type !== 'all' || state.minScore > 0 || state.watchStatus !== 'all' || state.sort !== 'default';
 
     /* 成人视图即使「无筛选」也要做类型兜底，防止快照里混着非成人条目 */
     if (adultView) {
@@ -244,19 +264,9 @@
       window._rawViewMoviesView = state.currentView;
     }
 
-    if (!isFiltered) {
-      // 还原全量列表
-      if (typeof window.renderMovies === 'function') {
-        window.renderMovies(rawList, true);
-      }
-      var countEl = document.getElementById('movieCount');
-      if (countEl) {
-        countEl.textContent = '共 ' + rawList.length + ' 部';
-      }
-      return;
-    }
-
-    var filtered = rawList.filter(function (m) {
+    /* 2026-11-29：排序切片与筛选解耦 —— 即使一条筛选都没开，选了排序也要重排。
+       始终操作副本（slice），绝不原地改 _rawViewMovies 快照，否则还原时会串序。 */
+    var list = isFiltered ? rawList.filter(function (m) {
       // 1. 类型切片
       if (state.type !== 'all') {
         var t = String(m.type || 'jav').toLowerCase();
@@ -271,20 +281,50 @@
       if (state.watchStatus === 'unwatched' && m.watched === 1) return false;
       if (state.watchStatus === 'watched' && m.watched !== 1) return false;
       if (state.watchStatus === 'favorite' && m.favorite !== 1) return false;
-
       return true;
-    });
+    }) : rawList.slice();
 
-    state.activeCount = filtered.length;
+    list = sortList(list, state.sort);
+    state.activeCount = list.length;
 
-    // 触发网格更新（传入 fromFilter=true 防止破坏 _rawViewMovies 快照）
-    if (typeof window.renderMovies === 'function') {
-      window.renderMovies(filtered, true);
+    /* 未观看这类「自带条带/日历」的视图注册了专用钩子：只重渲它自己的网格段，
+       不能走 renderMovies（那会把日历和时间线一起冲掉）。 */
+    if (typeof window.__facetRenderHook === 'function') {
+      window.__facetRenderHook(list);
+    } else if (typeof window.renderMovies === 'function') {
+      // 触发网格更新（传入 fromFilter=true 防止破坏 _rawViewMovies 快照）
+      window.renderMovies(list, true);
     }
     var countEl = document.getElementById('movieCount');
     if (countEl) {
-      countEl.textContent = '切片匹配 ' + filtered.length + ' 部';
+      countEl.textContent = (isFiltered ? '切片匹配 ' : '共 ') + list.length + ' 部';
     }
+  }
+
+  /* 排序实现：字段缺失一律沉底（不因为 undefined 把条目顶到最前），
+     名称比较走 localeCompare('zh')，中文按拼音序而不是码点序。 */
+  function sortList(list, mode) {
+    if (!mode || mode === 'default') return list;
+    var arr = list.slice();
+    var num = function (v) { var n = Number(v); return isFinite(n) ? n : -1; };
+    var nameOf = function (m) { return String((m && (m.title || m.fileName)) || ''); };
+    var cmp = {
+      'added-desc': function (a, b) { return num(b.addedTime) - num(a.addedTime); },
+      'added-asc': function (a, b) { return num(a.addedTime) - num(b.addedTime); },
+      'release-desc': function (a, b) {
+        var ra = String(a.releaseDate || ''), rb = String(b.releaseDate || '');
+        if (ra && rb && ra !== rb) return rb.localeCompare(ra);
+        return num(b.addedTime) - num(a.addedTime);
+      },
+      'title-asc': function (a, b) { return nameOf(a).localeCompare(nameOf(b), 'zh'); },
+      'title-desc': function (a, b) { return nameOf(b).localeCompare(nameOf(a), 'zh'); },
+      'size-desc': function (a, b) { return num(b.fileSize) - num(a.fileSize); },
+      'score-desc': function (a, b) { return num(b.score || b.rating) - num(a.score || a.rating); },
+      'duration-desc': function (a, b) { return num(b.duration) - num(a.duration); },
+    }[mode];
+    if (!cmp) return arr;
+    arr.sort(cmp);
+    return arr;
   }
 
   global.FacetFilter = {

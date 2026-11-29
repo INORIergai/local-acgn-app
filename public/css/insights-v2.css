@@ -1346,3 +1346,20 @@ html body .sidebar .nav-item .count {
     .ins2-rbar-name { flex-basis: 110px; }
     .ins2-donut { width: 150px; height: 150px; }
 }
+
+/* ============================================================
+   2026-11-29 · 观看历史（#movieGrid 内的 .rw-grid）网格修复
+   ------------------------------------------------------------
+   原来 read-workspace.css 写的是 minmax(var(--rw-card), 1fr)，
+   而 --rw-card 只定义在 .rw-page 作用域里；观看历史页不在 .rw-page 内，
+   var() 解析失败 → 整条 grid-template-columns 被丢弃 → 退化成 1 列，
+   一张海报占满整页（实测 989×607）。这里按库页同一基准重写列宽。
+   ============================================================ */
+#movieGrid .rw-grid {
+    grid-template-columns: repeat(auto-fill, minmax(calc(253px * var(--card-w-scale, 1)), 1fr)) !important;
+}
+@media (max-width: 860px) {
+    #movieGrid .rw-grid {
+        grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)) !important;
+    }
+}

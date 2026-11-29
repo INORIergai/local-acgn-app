@@ -634,10 +634,134 @@
             });
         }
 
+        /* ---------- 2026-11-29：服务端录音识别（在线 ASR） ----------
+         * 桌面端 Web SpeechRecognition 基本用不了（依赖谷歌在线服务），
+         * 所以设置里选了在线引擎时，这里改用 MediaRecorder 录音 → 上传后端识别。 */
+        const SERVER_ASR = ['openai', 'siliconflow', 'dashscope', 'custom'];
+        let mediaRecorder = null;
+        let mediaStream = null;
+        let mediaChunks = [];
+        let serverStartVal = '';
+
+        function isServerAsr() {
+            const e = (window._aiAsrConfig && window._aiAsrConfig.engine) || 'browser';
+            return SERVER_ASR.includes(e);
+        }
+
+        async function startServerListening(targetInput, onFinalCallback) {
+            activeInput = targetInput || getActiveChatInput();
+            if (!activeInput) return false;
+            try {
+                mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } catch (e) {
+                if (typeof showNotification === 'function') {
+                    showNotification('语音识别', '麦克风无法访问：' + e.message, 3500, 'error');
+                }
+                return false;
+            }
+            const mime = (window.MediaRecorder && MediaRecorder.isTypeSupported('audio/webm;codecs=opus'))
+                ? 'audio/webm;codecs=opus' : '';
+            try {
+                mediaRecorder = mime ? new MediaRecorder(mediaStream, { mimeType: mime })
+                    : new MediaRecorder(mediaStream);
+            } catch (e) {
+                mediaRecorder = new MediaRecorder(mediaStream);
+            }
+            mediaChunks = [];
+            serverStartVal = activeInput.value || '';
+            if (serverStartVal && !serverStartVal.endsWith(' ')) serverStartVal += ' ';
+
+            const ind = ensureIndicator();
+            ind.classList.add('show');
+            const tip = ind.querySelector('span:last-child');
+            if (tip) tip.textContent = '🎙️ 正在录音…松开后识别';
+            isRecording = true;
+            updateMicBtnState(true);
+
+            mediaRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) mediaChunks.push(ev.data); };
+            mediaRecorder.onstop = async () => {
+                const mimeType = (mediaRecorder && mediaRecorder.mimeType) || 'audio/webm';
+                const blob = new Blob(mediaChunks, { type: mimeType });
+                stopServerRecording();          // 只清理状态，不再触发 stop（避免递归）
+                if (!blob.size) return;
+                if (tip) tip.textContent = '🧠 正在识别…';
+                try {
+                    const b64 = await blobToBase64(blob);
+                    const d = await (await fetch('/api/asr/transcribe', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            audio: b64, mime: mimeType.split(';')[0],
+                            engine: (window._aiAsrConfig && window._aiAsrConfig.engine) || '',
+                            language: (window._aiAsrConfig && window._aiAsrConfig.lang) || 'zh-CN',
+                        })
+                    })).json();
+                    if (d.code !== 0) throw new Error(d.msg || '识别失败');
+                    const text = String((d.data && d.data.text) || '').trim();
+                    if (activeInput) {
+                        activeInput.value = serverStartVal + text;
+                        activeInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                    const autoSend = (window._aiAsrConfig && window._aiAsrConfig.autoSend) !== false;
+                    if (autoSend && text) triggerSendOf(activeInput);
+                } catch (e) {
+                    if (typeof showNotification === 'function') {
+                        showNotification('语音识别失败', e.message, 4000, 'error');
+                    }
+                }
+            };
+
+            mediaRecorder.start();
+            return true;
+        }
+
+        function blobToBase64(blob) {
+            return new Promise((resolve, reject) => {
+                const fr = new FileReader();
+                fr.onload = () => resolve(String(fr.result || ''));
+                fr.onerror = () => reject(new Error('读取录音数据失败'));
+                fr.readAsDataURL(blob);
+            });
+        }
+
+        function triggerSendOf(input) {
+            if (!input) return;
+            if (input.id === 'homeChatInput') {
+                const send = document.getElementById('homeChatSend');
+                if (send) setTimeout(() => send.click(), 120);
+            } else if (input.id === 'aiInput') {
+                if (typeof sendAIMessage === 'function') setTimeout(() => sendAIMessage(), 120);
+            }
+        }
+
+        function stopServerRecording() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                try { mediaRecorder.stop(); } catch (e) { }
+            }
+            if (mediaStream) {
+                try { mediaStream.getTracks().forEach(t => t.stop()); } catch (e) { }
+                mediaStream = null;
+            }
+            isRecording = false;
+            updateMicBtnState(false);
+            if (recordingIndicator) recordingIndicator.classList.remove('show');
+        }
+
         function startListening(targetInput, onFinalCallback) {
+            /* 在线引擎优先走服务端识别 */
+            if (isServerAsr()) {
+                if (isRecording) return true;
+                if (!navigator.mediaDevices || !window.MediaRecorder) {
+                    if (typeof showNotification === 'function') {
+                        showNotification('语音识别', '当前环境不支持录音（MediaRecorder）', 3000, 'error');
+                    }
+                    return false;
+                }
+                startServerListening(targetInput, onFinalCallback);
+                return true;
+            }
             if (!SpeechRec) {
                 if (typeof showNotification === 'function') {
-                    showNotification('语音识别', '当前浏览器缺少 SpeechRecognition 麦克风支持', 3000, 'error');
+                    showNotification('语音识别', '当前浏览器缺少 SpeechRecognition 麦克风支持；可在 设置 → AI 设置 → 语音输入 里换成在线识别引擎', 4000, 'error');
                 }
                 return false;
             }
@@ -697,6 +821,14 @@
 
         function stopListening(triggerSend = false) {
             if (!isRecording) return;
+            /* 在线模式：松手即停录音，识别与回填在 onstop 里继续做 */
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                isRecording = false;
+                updateMicBtnState(false);
+                if (recordingIndicator) recordingIndicator.classList.remove('show');
+                try { mediaRecorder.stop(); } catch (e) { }
+                return;
+            }
             isRecording = false;
             updateMicBtnState(false);
             if (recordingIndicator) recordingIndicator.classList.remove('show');

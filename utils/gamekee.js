@@ -14,6 +14,11 @@ const cheerio = require('cheerio');
 const { request } = require('./updater');
 
 const KEE = 'https://www.gamekee.com';
+/* ★ 2026-11-29 修复「点任何游戏都显示崩坏：星穹铁道」：
+ *   GameKee 的 /v1/** 是**按请求头 Game-Id 决定游戏上下文**的 —— query 里的
+ *   id / game_id 只做二次确认，头不对就一律返回 50128（崩坏星穹铁道）。
+ *   原来这里写死 50128，于是 game()/articles()/tree() 全站只出同一个游戏。
+ *   现在每条请求都按目标游戏覆盖 Game-Id；这个常量只当列表接口的兜底。 */
 const GAME_ID = '50128';
 const UA = 'CinemaVault/1.4 (local personal media library)';
 const GAMES_TTL = 24 * 3600 * 1000;
@@ -42,7 +47,8 @@ async function getJson(pathname, opts = {}) {
         headers: {
             'User-Agent': UA,
             'Accept': 'application/json',
-            'Game-Id': GAME_ID,
+            /* 目标游戏上下文：调用方给了 gameId 就用它，否则用列表兜底值 */
+            'Game-Id': String(opts.gameId != null && opts.gameId !== '' ? opts.gameId : GAME_ID),
             'Lang': 'zh-cn',
             'Referer': KEE + '/',
             ...(opts.headers || {}),
@@ -91,7 +97,7 @@ async function searchGames(q, force) {
 async function game(id) {
     const gid = Number(id);
     if (!gid) throw new Error('缺少 game id');
-    const j = await getJson('/v1/gameInfo/detail?id=' + encodeURIComponent(String(gid)));
+    const j = await getJson('/v1/gameInfo/detail?id=' + encodeURIComponent(String(gid)), { gameId: gid });
     const d = j.data || {};
     const g = d.game || {};
     const ext = d.ext || {};
@@ -124,7 +130,7 @@ async function tree(gameId, pid) {
     const gid = Number(gameId);
     if (!gid) throw new Error('缺少 game id');
     const p = Number(pid) || 0;
-    const j = await getJson('/v1/entry/treesByPid?game_id=' + encodeURIComponent(String(gid)) + '&pid=' + encodeURIComponent(String(p)));
+    const j = await getJson('/v1/entry/treesByPid?game_id=' + encodeURIComponent(String(gid)) + '&pid=' + encodeURIComponent(String(p)), { gameId: gid });
     return (j.data || []).map((n) => ({
         id: Number(n.id) || 0,
         name: String(n.name || ''),
@@ -143,7 +149,7 @@ async function articles(gameId, page, limit) {
     const p = Math.max(1, Number(page) || 1);
     const n = Math.max(1, Math.min(40, Number(limit) || 20));
     const j = await getJson('/v1/content/pageList?game_id=' + encodeURIComponent(String(gid))
-        + '&page=' + encodeURIComponent(String(p)) + '&limit=' + encodeURIComponent(String(n)));
+        + '&page=' + encodeURIComponent(String(p)) + '&limit=' + encodeURIComponent(String(n)), { gameId: gid });
     const meta = (j.meta && j.meta.pagination) || {};
     return {
         page: p,
@@ -237,16 +243,19 @@ function renderBlocks(raw) {
     }).join('');
 }
 
-async function article(id) {
+async function article(id, gameId) {
     const cid = Number(id);
     if (!cid) throw new Error('缺少文章 id');
-    const key = String(cid);
+    /* 文章详情同样按 Game-Id 定上下文：不同游戏的文章 id 空间可能重叠，
+       缓存键必须带 gameId，否则 A 游戏的文章会被 B 游戏的请求命中。 */
+    const gid = Number(gameId) || 0;
+    const key = gid ? (gid + ':' + cid) : String(cid);
     const hit = articleCache.get(key);
     if (hit && Date.now() - hit.at < ARTICLE_TTL) return hit.data;
     if (inflight.has(key)) return inflight.get(key);
 
     const job = (async () => {
-        const j = await getJson('/v1/content/detail/' + encodeURIComponent(String(cid)));
+        const j = await getJson('/v1/content/detail/' + encodeURIComponent(String(cid)), gid ? { gameId: gid } : {});
         const d = j.data || {};
         const html = String(d.content || '').trim()
             ? sanitizeHtml(d.content)

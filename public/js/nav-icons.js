@@ -53,8 +53,9 @@
     'poster-health-adult': 'image',
     'privacy-history': 'clock'
   };
-  /* 无 data-view 的导航项按文本匹配（AI助手 = 弹窗触发器，不能加 data-view） */
-  var TEXT_MAP = [{ re: /AI助手/, id: 'spark' }];
+  /* 无 data-view 的导航项按文本匹配（AI 策划人 = 弹窗触发器，不能加 data-view）
+     2026-11-29：改名后同时兼容旧文案，避免缓存里的旧 HTML 丢图标 */
+  var TEXT_MAP = [{ re: /AI\s*策划人|AI助手/, id: 'spark' }];
   var DIR = window.NAV_ICONS_DIR || 'img/nav-icons/';
   /* 行首 emoji（含 ZWJ / 变体选择符）+ 其后空白 */
   var EMOJI_RE = /^(?:[\u{1F000}-\u{1FAFF}]|[\u{2600}-\u{27BF}]|[\u{2190}-\u{2BFF}]|[\u{1F1E6}-\u{1F1FF}]|[\u{FE0F}\u{200D}\u{20E3}])+(?:\s+)/u;
