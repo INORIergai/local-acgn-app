@@ -993,6 +993,53 @@ window.MediaSource = (function () {
     }
 
     /**
+     * 用「应用内阅读器」打开在线书（v6.9.7）。
+     *
+     * 为什么不自己再画一套：本地书用的是 novel-reader.html（翻页 / 排版 / 目录 /
+     * 书签 / 划词 / TTS / AI 伴读）。在线书以前是一套只会上/下章简化壳，
+     * 两套阅读器并存导致「在线看书像回到十年前」。现在统一：
+     * media-source 只负责拿到源站目录与正文接口，展示与交互全交给同一个阅读器。
+     *
+     * @param {number} index 从哪一章开始
+     * @returns {boolean} 是否成功接管（false 时调用方可退回旧壳）
+     */
+    function openOnlineReaderInApp(index) {
+        if (!readItem || !readAdapter) return false;
+        const view = document.getElementById('readerView');
+        const frame = document.getElementById('readerFrame');
+        const titleEl = document.getElementById('readerTitle');
+        if (!view || !frame) return false;
+        const isManga = readKind === 'manga';
+        /* 小说与漫画共用同一个 #readerFrame 容器，只是指向不同阅读器页面。
+           小说：novel-reader.html（排版/翻页/目录/书签/TTS）
+           漫画：comic-reader.html（缩放/卷曲/长条/双页） */
+        const q = new URLSearchParams();
+        if (isManga) {
+            q.set('oc', readAdapter);
+            q.set('ob', readItem.url);
+            q.set('on', readItem.name || '');
+            q.set('os', readAdapterName || readAdapter);
+            q.set('ch', String(Math.max(0, Number(index) || 0)));
+        } else {
+            q.set('oa', readAdapter);
+            q.set('ob', readItem.url);
+            q.set('on', readItem.name || '');
+            q.set('os', readAdapterName || readAdapter);
+            q.set('ch', String(Math.max(0, Number(index) || 0)));
+        }
+        frame.src = (isManga ? '/comic-reader.html?' : '/novel-reader.html?') + q.toString();
+        if (titleEl) titleEl.textContent = readItem.name || '在线阅读';
+        view.classList.add('show');
+        document.body.style.overflow = 'hidden';
+        /* 在线书没有「同库上一本/下一本」，把这两个按钮禁用掉，别让用户点了没反应 */
+        const prevBtn = document.getElementById('readerPrevBtn');
+        const nextBtn = document.getElementById('readerNextBtn');
+        if (prevBtn) prevBtn.disabled = true;
+        if (nextBtn) nextBtn.disabled = true;
+        return true;
+    }
+
+    /**
      * 打开「登录 / 过验证」窗口。
      *
      * 这是个长请求（最多 3 分钟）：服务端会启动一个可见浏览器，用户在里面
@@ -1302,6 +1349,9 @@ window.MediaSource = (function () {
         const ch = readChapters[index];
         const box = document.getElementById('rdrReader');
         if (!ch || !box) return;
+        /* v6.9.7：小说与漫画都交给应用内阅读器（与本地书同一个页面、同一套交互）。
+           旧的简化壳保留在下面作为兜底：只有拿不到 #readerView 容器时才用它。 */
+        if (openOnlineReaderInApp(index)) return;
         const seq = ++readOpenSeq;
         if (stopReadRestore) stopReadRestore();
         if (box.classList.contains('on')) {
@@ -2043,6 +2093,18 @@ window.MediaSource = (function () {
             });
         }
     }
+
+    /* 阅读器 iframe 里点「换个源试试」会 postMessage 过来：
+       关掉阅读器，回到书墙并自动打开跨源面板（带上当前章名，换源后能接到同章）。 */
+    window.addEventListener('message', (event) => {
+        if (event.origin !== location.origin) return;
+        const d = event.data || {};
+        if (d.type !== 'cv-online-reader-switch') return;
+        if (typeof window.closeReader === 'function') window.closeReader();
+        window.__readResume = { name: d.chapterName || '', ratio: 0 };
+        /* 等一帧，让 readerView 的关闭动画不挡住跨源面板 */
+        setTimeout(() => openCrossPanel(d.name || '', true), 60);
+    });
 
     return { show, openWithQuery, switchTab, saveProgress: savePlaybackProgress, clearPlayback, playQueue, next, prev, tabs: TABS.map((t) => t.key) };
 })();

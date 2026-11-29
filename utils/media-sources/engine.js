@@ -467,7 +467,31 @@ async function grab(url, opts = {}) {
             }
         } catch (e) { lastErr = e; /* DoH 兜底失败不影响返回原错误 */ }
     }
-    return { ok: false, status: 0, buf: null, ctype: '', text: '', error: (lastErr && lastErr.message) || 'network error' };
+    return { ok: false, status: 0, buf: null, ctype: '', text: '', error: describeNetError(lastErr) };
+}
+
+/**
+ * 把 undici/node 的底层网络异常翻译成「用户能据此行动」的一句话。
+ *
+ * 之前统一返回 `fetch failed`——用户看到这四个字既不知道是 DNS 被污染、
+ * 还是站点挂了、还是自己没挂代理，只能来问。这里把 cause 里的真实原因
+ * （ENOTFOUND / ECONNRESET / 证书错误…）挑出来，并给出对应建议。
+ */
+function describeNetError(e) {
+    if (!e) return 'network error';
+    const code = String((e.cause && (e.cause.code || e.cause.errno)) || e.code || '');
+    const detail = String((e.cause && e.cause.message) || e.message || '');
+    const all = (code + ' ' + detail).toUpperCase();
+    if (/ENOTFOUND|EAI_AGAIN|ERR_NAME_NOT_RESOLVED/.test(all)) {
+        return '域名解析失败（DNS 可能被污染或被运营商拦截，建议配置代理后重试）';
+    }
+    if (/ECONNREFUSED/.test(all)) return '连接被拒绝（源站不可达或本机代理未启动）';
+    if (/ECONNRESET|EPIPE/.test(all)) return '连接被对端重置（源站可能屏蔽了本机网络，建议用代理）';
+    if (/ETIMEDOUT|TIMEOUT|UND_ERR_CONNECT_TIMEOUT|ABORT_ERR/.test(all)) return '连接源站超时（网络不通或源站响应过慢）';
+    if (/CERT|SSL|TLS|UNABLE_TO_VERIFY|SELF_SIGNED/.test(all)) return 'HTTPS 证书校验失败（可能被中间人代理拦截）';
+    if (/EHOSTUNREACH|ENETUNREACH/.test(all)) return '网络不可达（请检查本机网络或代理设置）';
+    /* 兜底：把 cause 的原始描述附上，至少比 "fetch failed" 有信息量 */
+    return detail && detail !== 'fetch failed' ? detail : '网络请求失败（请检查网络或代理设置）';
 }
 
 /** 按 Content-Type / meta charset 解码（国内站相当一部分还是 GBK，硬按 utf-8 解会全是豆腐块） */

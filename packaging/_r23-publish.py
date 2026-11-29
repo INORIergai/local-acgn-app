@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.6'
+TAG = 'v6.9.7'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,16 +35,15 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.6：源站登录一次长期保持（ESJ 搜索 / 文库人机验证解除）
+COMMIT_MSG = """v6.9.7：在线阅读器与本地书统一 + 失败可操作化
 
-- 源按钮新增「登录」标签：点开可见窗口登录一次，Cookie 按站点保存并自动复用
-- ESJ Zone 搜索登录后可用；轻小说文库过一次 CF 验证后站内搜索可用
-- 已登录显示绿色「已登录」：左键重新登录，右键退出
-- 登录失效给出明确提示，不再静默返回空结果
-- 登录地址只允许 http/https 且拒绝内网；关键词只进 query，主机路径白名单常量
-- 继承 6.9.5 网文板块 / 独立播放器 / 进度上服务端 / 章节缓存 / 设置字号
+- 在线阅读改用小说库/漫画库同一套阅读器（翻页/排版/目录/书签/卷曲/长条）
+- 在线与本地只剩数据源不同：目录正文进度走同源接口，交互完全一致
+- 网络错误翻译成人话（DNS/重置/超时/证书/需登录），给重试与换源两个出口
+- 换源自动带当前章名，落到新源同一章
+- 继承 6.9.6 登录、6.9.5 网文板块 / 独立播放器 / 章节缓存
 
-版本：6.9.6"""
+版本：6.9.7"""
 
 
 def get_token():

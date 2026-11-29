@@ -415,6 +415,68 @@
         body.night-mode .loading {
             color: rgba(255, 255, 255, 0.5);
         }
+
+        /* ============================================================
+         * 在线书错误面板（v6.9.7）
+         * 原来只把 "fetch failed" 原文丢在屏幕中间，用户既不知道发生了什么，
+         * 也没有任何出口。这里给一句人话 + 两个可点的动作（重试 / 换源）。
+         * ============================================================ */
+        .loading .ms-loading {
+            font-size: 13.5px;
+            opacity: .72;
+            letter-spacing: .01em;
+        }
+        .ol-error {
+            max-width: 480px;
+            margin: 0 auto;
+            padding: 26px 30px;
+            text-align: center;
+            border: 1px solid rgba(0, 0, 0, .10);
+            border-radius: 14px;
+            background: rgba(255, 255, 255, .55);
+        }
+        body.night-mode .ol-error {
+            border-color: rgba(255, 255, 255, .12);
+            background: rgba(255, 255, 255, .05);
+        }
+        .ol-error-title {
+            font-size: 15px;
+            font-weight: 650;
+            margin-bottom: 8px;
+        }
+        .ol-error-body {
+            font-size: 13px;
+            line-height: 1.85;
+            opacity: .74;
+            text-align: left;
+        }
+        .ol-error-actions {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-top: 18px;
+        }
+        .ol-error-btn {
+            font: inherit;
+            font-size: 13px;
+            padding: 7px 18px;
+            border-radius: 9px;
+            border: 1px solid rgba(0, 0, 0, .16);
+            background: transparent;
+            color: inherit;
+            cursor: pointer;
+            transition: background .15s ease, border-color .15s ease;
+        }
+        .ol-error-btn:hover { background: rgba(0, 0, 0, .05); }
+        .ol-error-btn.primary {
+            border-color: #8A5A12;
+            background: #8A5A12;
+            color: #FFFDF9;
+        }
+        .ol-error-btn.primary:hover { background: #77500F; }
+        body.night-mode .ol-error-btn { border-color: rgba(255, 255, 255, .22); }
+        body.night-mode .ol-error-btn:hover { background: rgba(255, 255, 255, .08); }
+        body.night-mode .ol-error-btn.primary { border-color: #D99A43; background: #D99A43; color: #1A1613; }
         
         .spinner {
             width: 40px;
@@ -1010,6 +1072,13 @@
     <script>
         // 全局状态
         let novelId = null;
+        /* v6.9.7：在线书模式。
+           本地书用 novelId 走 /api/novel/:id/*；在线书没有本地记录，
+           用 (adapter, bookUrl) 走 /api/media-source/reading/*。
+           阅读器本体（排版 / 翻页 / 目录 / 书签 / TTS）两种模式完全共用，
+           只有「取目录 / 取正文 / 存进度」这三处按 onlineMode 分支。 */
+        let onlineMode = null;          // { adapter, bookUrl, bookName, sourceName }
+        let onlineChapters = [];        // [{ name, url }]
         let novelInfo = null;
         let currentChapter = 0;
         let totalChapters = 0;
@@ -1062,22 +1131,38 @@
         // 初始化
         document.addEventListener('DOMContentLoaded', () => {
             const urlParams = new URLSearchParams(window.location.search);
+
+            /* v6.9.7：在线书模式 —— oa=源 id、ob=源站书籍地址、on=书名、os=源名 */
+            const _oa = urlParams.get('oa') || '';
+            const _ob = urlParams.get('ob') || '';
+            if (_oa && _ob) {
+                onlineMode = {
+                    adapter: _oa,
+                    bookUrl: _ob,
+                    bookName: urlParams.get('on') || '',
+                    sourceName: urlParams.get('os') || _oa
+                };
+            }
+
             novelId = urlParams.get('id');
-            
-            if (!novelId) {
+
+            if (!novelId && !onlineMode) {
                 alert('缺少小说ID');
                 return;
             }
             
             // round48：大目录的 siblings 改由父页写 sessionStorage（URL 方案会 431）
-            let _sibParam = urlParams.get('siblings');
-            if (!_sibParam) {
-                try {
-                    const _st = JSON.parse(sessionStorage.getItem('readerSiblings') || 'null');
-                    if (_st && _st.list && _st.list.length) _sibParam = JSON.stringify(_st.list);
-                } catch (e) { /* noop */ }
+            // 在线书没有「同库上一本/下一本」的概念，跳过
+            if (!onlineMode) {
+                let _sibParam = urlParams.get('siblings');
+                if (!_sibParam) {
+                    try {
+                        const _st = JSON.parse(sessionStorage.getItem('readerSiblings') || 'null');
+                        if (_st && _st.list && _st.list.length) _sibParam = JSON.stringify(_st.list);
+                    } catch (e) { /* noop */ }
+                }
+                parseSiblings(_sibParam);
             }
-            parseSiblings(_sibParam);
             
             // 加载保存的设置
             loadSettings();
@@ -1180,6 +1265,7 @@
         
         // 加载小说信息
         async function loadNovelInfo() {
+            if (onlineMode) return loadOnlineInfo();
             try {
                 const res = await fetch(`/api/novel/${novelId}/info`);
                 const data = await res.json();
@@ -1233,6 +1319,123 @@
             }
         }
         
+        /* ============================================================
+         * 在线书模式（v6.9.7）
+         * ------------------------------------------------------------
+         * 数据来源：
+         *   目录  GET /api/media-source/reading/chapters?adapter=&url=
+         *   正文  GET /api/media-source/reading/chapter?adapter=&url=
+         *   进度  POST /api/media-source/reading/position
+         * 三者都是同源接口，阅读器其余部分（排版/翻页/目录/书签）完全复用。
+         * ============================================================ */
+        async function loadOnlineInfo() {
+            const loading = document.getElementById('loading');
+            loading.style.display = 'flex';
+            loading.innerHTML = '<div class="ms-loading">正在读取目录…</div>';
+            let d;
+            try {
+                const res = await fetch('/api/media-source/reading/chapters?adapter='
+                    + encodeURIComponent(onlineMode.adapter)
+                    + '&url=' + encodeURIComponent(onlineMode.bookUrl));
+                const j = await res.json();
+                if (j.code !== 0) throw new Error(j.msg || '目录读取失败');
+                d = j.data || {};
+            } catch (e) {
+                renderOnlineError(loading, '目录读取失败：' + (e.message || '未知错误'), loadOnlineInfo);
+                return;
+            }
+            onlineChapters = (d.chapters || []).filter((c) => c && c.url);
+            totalChapters = onlineChapters.length;
+            if (!totalChapters) {
+                renderOnlineError(loading, '这个源没有返回任何章节。可以换个源，或稍后重试。', loadOnlineInfo);
+                return;
+            }
+            const title = d.title || onlineMode.bookName || '在线书';
+            onlineMode.bookName = title;
+            novelInfo = {
+                title,
+                totalChapters,
+                chapters: onlineChapters.map((c) => ({ title: c.name || '正文' }))
+            };
+
+            // 恢复上次进度（服务端），失败就当从头读
+            let startChapter = 0;
+            const _chParam = new URLSearchParams(location.search).get('ch');
+            if (_chParam !== null && _chParam !== '' && Number.isInteger(Number(_chParam))) {
+                /* 从书墙点了具体某一章：以它为准，忽略服务端进度 */
+                startChapter = Math.max(0, Math.min(totalChapters - 1, Number(_chParam)));
+            } else {
+                try {
+                    const res = await fetch('/api/media-source/reading/position?adapter='
+                        + encodeURIComponent(onlineMode.adapter)
+                        + '&bookUrl=' + encodeURIComponent(onlineMode.bookUrl));
+                    const j = await res.json();
+                    if (j.code === 0 && j.data && Number.isInteger(j.data.chapterIndex)) {
+                        startChapter = Math.max(0, Math.min(totalChapters - 1, j.data.chapterIndex));
+                    }
+                } catch (e) { /* 没进度就从第一章开始 */ }
+            }
+            currentChapter = startChapter;
+
+            document.getElementById('novelTitle').textContent = title;
+            /* 标题条上标出来源，用户一眼知道这本是从哪个站读的 */
+            const sub = document.getElementById('chapterInfo');
+            if (sub) sub.textContent = onlineMode.sourceName + ' · ' + (currentChapter + 1) + ' / ' + totalChapters;
+            renderCatalog();
+            loadChapter(startChapter);   // 在线模式不计阅读时长（没有本地书可记）
+        }
+
+        /** 在线模式下的错误面板：给「重试 / 换源」两个出口，别只留一句 fetch failed */
+        function renderOnlineError(box, message, retryFn) {
+            const friendly = onlineFriendlyError(message);
+            box.style.display = 'flex';
+            box.innerHTML = '<div class="ol-error">'
+                + '<div class="ol-error-title">' + escapeHtmlText(friendly.title) + '</div>'
+                + '<div class="ol-error-body">' + escapeHtmlText(friendly.detail) + '</div>'
+                + '<div class="ol-error-actions">'
+                + '<button type="button" class="ol-error-btn primary" data-ol-retry="1">重试</button>'
+                + '<button type="button" class="ol-error-btn" data-ol-switch="1">换个源试试</button>'
+                + '</div></div>';
+            const retry = box.querySelector('[data-ol-retry]');
+            if (retry) retry.addEventListener('click', retryFn);
+            const sw = box.querySelector('[data-ol-switch]');
+            if (sw) sw.addEventListener('click', () => {
+                /* 换源要回到主界面的跨源面板：让父页接管（在线阅读器是 iframe） */
+                try {
+                    if (window.parent && window.parent !== window) {
+                        window.parent.postMessage({
+                            type: 'cv-online-reader-switch',
+                            adapter: onlineMode.adapter,
+                            name: onlineMode.bookName,
+                            chapterName: (onlineChapters[currentChapter] || {}).name || ''
+                        }, location.origin);
+                    }
+                } catch (e) { /* 父页不可达时静默 */ }
+            });
+        }
+
+        /** 把底层网络错误翻译成用户能行动的话 */
+        function onlineFriendlyError(raw) {
+            const msg = String(raw || '');
+            if (/fetch failed|Failed to fetch|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|network/i.test(msg)) {
+                return {
+                    title: '连不上这个源',
+                    detail: '本机到源站不通。常见原因：源站需要代理才能访问、被运营商拦截，或源站临时故障。'
+                        + '可以在设置里配置代理后重试，或换一个源继续读。'
+                };
+            }
+            if (/超时|timeout/i.test(msg)) {
+                return { title: '源站响应太慢', detail: '请求超时了。稍等几秒再重试，或换个源。' };
+            }
+            if (/需要登录|登录已失效|人机验证/.test(msg)) {
+                return { title: '这个源需要先登录', detail: msg + '（回到阅读源列表，点源名字右边的「登录」）' };
+            }
+            if (/404|403|410/.test(msg)) {
+                return { title: '这个源上没有这一章', detail: '可能章节已被删除或换成新地址。可以换个源继续读。' };
+            }
+            return { title: '读取失败', detail: msg || '未知错误，可以重试或换个源。' };
+        }
+
         // 加载章节
         async function loadChapter(chapterIndex) {
             if (chapterIndex < 0 || chapterIndex >= totalChapters) return;
@@ -1243,7 +1446,53 @@
             
             loading.style.display = 'flex';
             chapterContent.style.display = 'none';
-            
+
+            /* v6.9.7：在线书走 reading 接口，错误面板给「重试 / 换源」 */
+            if (onlineMode) {
+                const ch = onlineChapters[chapterIndex];
+                if (!ch) return;
+                loading.innerHTML = '<div class="ms-loading">正在读取章节…</div>';
+                let od;
+                try {
+                    const res = await fetch('/api/media-source/reading/chapter?adapter='
+                        + encodeURIComponent(onlineMode.adapter)
+                        + '&url=' + encodeURIComponent(ch.url));
+                    const j = await res.json();
+                    if (j.code !== 0) throw new Error(j.msg || '章节读取失败');
+                    od = j.data || {};
+                } catch (e) {
+                    renderOnlineError(loading, e.message || '章节读取失败',
+                        () => loadChapter(chapterIndex));
+                    return;
+                }
+                const otitle = od.title || ch.name || '';
+                chapterIsHtml = od.isHtml !== false;
+                document.getElementById('chapterTitle').textContent = otitle;
+                document.getElementById('pagedTitle').textContent = otitle;
+                renderChapterBody(od.content || '');
+                loading.style.display = 'none';
+                applyReadMode();
+                chapterContent.classList.remove('chapter-in');
+                void chapterContent.offsetWidth;
+                chapterContent.classList.add('chapter-in');
+                document.getElementById('readerArea').scrollTop = 0;
+                if (readMode === 'page') {
+                    await paginate();
+                    let to = 0;
+                    if (pendingSeek === 'last') to = pageStarts.length - 1;
+                    else if (typeof pendingSeek === 'number') to = pendingSeek;
+                    showPage(to);
+                    pendingSeek = null;
+                }
+                document.getElementById('chapterInfo').textContent =
+                    onlineMode.sourceName + ' · ' + (currentChapter + 1) + ' / ' + totalChapters;
+                document.getElementById('progressFill').style.width =
+                    ((currentChapter + 1) / totalChapters) * 100 + '%';
+                updateCatalogHighlight();
+                saveProgress();
+                return;
+            }
+
             try {
                 const res = await fetch(`/api/novel/${novelId}/chapter/${chapterIndex}`);
                 const data = await res.json();
@@ -1716,6 +1965,28 @@
         
         // 保存阅读进度
         async function saveProgress() {
+            /* v6.9.7：在线书存到 reading_positions（服务端），换设备也能续读 */
+            if (onlineMode) {
+                const ch = onlineChapters[currentChapter] || {};
+                try {
+                    await fetch('/api/media-source/reading/position', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            adapter: onlineMode.adapter,
+                            bookUrl: onlineMode.bookUrl,
+                            bookName: onlineMode.bookName || '',
+                            kind: 'novel',
+                            chapterIndex: currentChapter,
+                            chapterName: ch.name || '',
+                            chapterUrl: ch.url || '',
+                            fraction: 0,
+                            totalChapters
+                        })
+                    });
+                } catch (e) { /* 离线时静默：下次翻章还会再存 */ }
+                return;
+            }
             try {
                 await fetch(`/api/novel/${novelId}/progress`, {
                     method: 'POST',
@@ -1733,6 +2004,7 @@
         
         // 开始阅读计时
         function startReadingTimer() {
+            if (onlineMode) return;   // 在线书没有本地统计可记
             readingStartTime = Date.now();
             readingTimer = setInterval(() => {
                 const elapsed = Date.now() - readingStartTime + totalReadingTime;

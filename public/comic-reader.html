@@ -372,6 +372,43 @@
             font-size: 13px;
         }
 
+        /* ============================================================
+         * 在线漫画错误面板（v6.9.7）
+         * 在线源的失败原因（没网 / 需要代理 / 需要登录）要能看懂、能操作，
+         * 不能只留一行「加载失败: fetch failed」。
+         * ============================================================ */
+        .loading .ms-loading { font-size: 13px; opacity: .72; }
+        .ol-error {
+            max-width: 460px;
+            margin: 0 auto;
+            padding: 24px 28px;
+            text-align: center;
+            border: 1px solid rgba(255, 240, 214, .14);
+            border-radius: 14px;
+            background: rgba(255, 240, 214, .05);
+        }
+        .ol-error-title { font-size: 15px; font-weight: 650; margin-bottom: 8px; color: var(--rd-text); }
+        .ol-error-body { font-size: 13px; line-height: 1.85; opacity: .74; text-align: left; }
+        .ol-error-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+        .ol-error-btn {
+            font: inherit;
+            font-size: 13px;
+            padding: 7px 18px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 240, 214, .22);
+            background: transparent;
+            color: var(--rd-text);
+            cursor: pointer;
+            transition: background .15s ease;
+        }
+        .ol-error-btn:hover { background: rgba(255, 240, 214, .10); }
+        .ol-error-btn.primary {
+            border-color: var(--rd-amber);
+            background: var(--rd-amber);
+            color: #1A1613;
+        }
+        .ol-error-btn.primary:hover { filter: brightness(.92); }
+
         .spinner {
             width: 38px;
             height: 38px;
@@ -825,6 +862,11 @@
         let comicInfo = null;
         let currentPage = 0;
         let totalPages = 0;
+        /* v6.9.7 在线漫画：当前章当成一个页组，翻到边界自动切章 */
+        let onlineMode = null;          // { adapter, bookUrl, bookName, sourceName, startChapter }
+        let onlineChapters = [];        // [{ name, url }]
+        let onlineChapterIndex = 0;
+        let onlinePages = [];           // 当前章的图片地址数组
         let zoomLevel = 1;
         let isNightMode = false;
         let readingStartTime = null;
@@ -1187,22 +1229,41 @@
         // 初始化
         document.addEventListener('DOMContentLoaded', () => {
             const urlParams = new URLSearchParams(window.location.search);
+
+            /* v6.9.7：在线漫画模式 —— oc=源 id、ob=源站书籍地址、ch=起始章、on/os=书名/源名。
+               在线漫画是「一章多图」两级结构，而本阅读器是「整本连续页」一级。
+               适配方式：把「当前章」当成一个页组（totalPages = 本章图数），
+               翻到章末/章首时自动切到相邻章，其余（缩放/卷曲/长条/双页）全部复用。 */
+            const _oc = urlParams.get('oc') || '';
+            const _ob = urlParams.get('ob') || '';
+            if (_oc && _ob) {
+                onlineMode = {
+                    adapter: _oc,
+                    bookUrl: _ob,
+                    bookName: urlParams.get('on') || '',
+                    sourceName: urlParams.get('os') || _oc,
+                    startChapter: Math.max(0, Number(urlParams.get('ch')) || 0),
+                };
+            }
+
             comicId = urlParams.get('id');
-            
-            if (!comicId) {
+
+            if (!comicId && !onlineMode) {
                 alert('缺少漫画ID');
                 return;
             }
-            
-            // round48：大目录的 siblings 改由父页写 sessionStorage（URL 方案会 431）
-            let _sibParam = urlParams.get('siblings');
-            if (!_sibParam) {
-                try {
-                    const _st = JSON.parse(sessionStorage.getItem('readerSiblings') || 'null');
-                    if (_st && _st.list && _st.list.length) _sibParam = JSON.stringify(_st.list);
-                } catch (e) { /* noop */ }
+
+            if (!onlineMode) {
+                // round48：大目录的 siblings 改由父页写 sessionStorage（URL 方案会 431）
+                let _sibParam = urlParams.get('siblings');
+                if (!_sibParam) {
+                    try {
+                        const _st = JSON.parse(sessionStorage.getItem('readerSiblings') || 'null');
+                        if (_st && _st.list && _st.list.length) _sibParam = JSON.stringify(_st.list);
+                    } catch (e) { /* noop */ }
+                }
+                parseSiblings(_sibParam);
             }
-            parseSiblings(_sibParam);
             
             // round81：必须在 updateModeButtons() 之前 —— 双页/右翻的初值从这里来
             loadComicSettings();
@@ -1298,6 +1359,7 @@
         
         // 加载漫画信息
         async function loadComicInfo() {
+            if (onlineMode) return loadOnlineComic();
             try {
                 const res = await fetch(`/api/comic/${comicId}/info`);
                 const data = await res.json();
@@ -1396,7 +1458,145 @@
             return canvas.toDataURL('image/jpeg', 0.9);
         }
         
+        /* ============================================================
+         * 在线漫画（v6.9.7）
+         * ------------------------------------------------------------
+         * 目录  GET /api/media-source/reading/chapters?adapter=&url=
+         * 图组  GET /api/media-source/reading/chapter?adapter=&url=   → { pages: [] }
+         * 进度  POST /api/media-source/reading/position
+         * 「当前章 = 一个页组」：totalPages 表示本章图数，翻到边界自动切章。
+         * ============================================================ */
+        async function loadOnlineComic() {
+            const loading = document.getElementById('loading');
+            loading.style.display = 'flex';
+            loading.innerHTML = '<div class="ms-loading">正在读取章节…</div>';
+            let d;
+            try {
+                const res = await fetch('/api/media-source/reading/chapters?adapter='
+                    + encodeURIComponent(onlineMode.adapter)
+                    + '&url=' + encodeURIComponent(onlineMode.bookUrl));
+                const j = await res.json();
+                if (j.code !== 0) throw new Error(j.msg || '章节读取失败');
+                d = j.data || {};
+            } catch (e) {
+                renderOnlineComicError(loading, '章节读取失败：' + (e.message || ''), loadOnlineComic);
+                return;
+            }
+            onlineChapters = (d.chapters || []).filter((c) => c && c.url);
+            if (!onlineChapters.length) {
+                renderOnlineComicError(loading, '这个源没有返回任何章节。可以换个源，或稍后重试。', loadOnlineComic);
+                return;
+            }
+            onlineMode.bookName = d.title || onlineMode.bookName || '在线漫画';
+            document.getElementById('comicTitle').textContent =
+                onlineMode.bookName + ' · ' + onlineMode.sourceName;
+
+            // 起始章：URL 指定 > 服务端进度 > 第 0 章
+            let startCh = onlineMode.startChapter;
+            try {
+                const res = await fetch('/api/media-source/reading/position?adapter='
+                    + encodeURIComponent(onlineMode.adapter)
+                    + '&bookUrl=' + encodeURIComponent(onlineMode.bookUrl));
+                const j = await res.json();
+                if (j.code === 0 && j.data && Number.isInteger(j.data.chapterIndex)
+                    && !(new URLSearchParams(location.search).get('ch'))) {
+                    startCh = j.data.chapterIndex;
+                }
+            } catch (e) { /* 没进度 */ }
+            await loadOnlineChapter(Math.max(0, Math.min(onlineChapters.length - 1, startCh)), 0);
+        }
+
+        /** 载入某一章的所有图，并把阅读器切到该章第一页（或指定页） */
+        async function loadOnlineChapter(chapterIdx, pageIdx) {
+            const loading = document.getElementById('loading');
+            loading.style.display = 'flex';
+            loading.innerHTML = '<div class="ms-loading">正在读取图片…</div>';
+            const ch = onlineChapters[chapterIdx];
+            if (!ch) return;
+            let d;
+            try {
+                const res = await fetch('/api/media-source/reading/chapter?adapter='
+                    + encodeURIComponent(onlineMode.adapter)
+                    + '&url=' + encodeURIComponent(ch.url));
+                const j = await res.json();
+                if (j.code !== 0) throw new Error(j.msg || '图片列表读取失败');
+                d = j.data || {};
+            } catch (e) {
+                renderOnlineComicError(loading, '图片读取失败：' + (e.message || ''),
+                    () => loadOnlineChapter(chapterIdx, pageIdx));
+                return;
+            }
+            onlineChapterIndex = chapterIdx;
+            onlinePages = (d.pages || []).filter(Boolean);
+            totalPages = onlinePages.length;
+            currentPage = Math.max(0, Math.min(totalPages - 1, Number(pageIdx) || 0));
+            stripBuilt = false;   // 长条模式要按新章重建
+            loading.style.display = 'none';
+            if (!totalPages) {
+                renderOnlineComicError(loading, '这一章没取到图片。', () => loadOnlineChapter(chapterIdx, 0));
+                return;
+            }
+            document.getElementById('comicTitle').textContent =
+                onlineMode.bookName + ' · ' + (ch.name || ('第 ' + (chapterIdx + 1) + ' 章'));
+            document.getElementById('pageInfo').textContent =
+                onlineMode.sourceName + ' · ' + (currentPage + 1) + ' / ' + totalPages;
+            loadPage(currentPage);
+            saveProgress();
+        }
+
+        /** 在线漫画错误面板：一句人话 + 重试 / 换源 */
+        function escapeHtmlText(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function renderOnlineComicError(box, message, retryFn) {
+            const friendly = onlineComicFriendlyError(message);
+            box.style.display = 'flex';
+            box.innerHTML = '<div class="ol-error">'
+                + '<div class="ol-error-title">' + escapeHtmlText(friendly.title) + '</div>'
+                + '<div class="ol-error-body">' + escapeHtmlText(friendly.detail) + '</div>'
+                + '<div class="ol-error-actions">'
+                + '<button type="button" class="ol-error-btn primary" data-ol-retry="1">重试</button>'
+                + '<button type="button" class="ol-error-btn" data-ol-switch="1">换个源试试</button>'
+                + '</div></div>';
+            const retry = box.querySelector('[data-ol-retry]');
+            if (retry) retry.addEventListener('click', retryFn);
+            const sw = box.querySelector('[data-ol-switch]');
+            if (sw) sw.addEventListener('click', () => {
+                try {
+                    if (window.parent && window.parent !== window) {
+                        window.parent.postMessage({
+                            type: 'cv-online-reader-switch',
+                            adapter: onlineMode.adapter,
+                            name: onlineMode.bookName,
+                            chapterName: (onlineChapters[onlineChapterIndex] || {}).name || ''
+                        }, location.origin);
+                    }
+                } catch (e) { /* 静默 */ }
+            });
+        }
+
+        function onlineComicFriendlyError(raw) {
+            const msg = String(raw || '');
+            if (/fetch failed|Failed to fetch|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|network|域名解析|连接/.test(msg)) {
+                return {
+                    title: '连不上这个源',
+                    detail: '本机到源站不通。常见原因：源站需要代理才能访问、被运营商拦截，或源站临时故障。'
+                        + '可以在设置里配置代理后重试，或换一个源继续看。'
+                };
+            }
+            if (/需要登录|登录已失效|人机验证/.test(msg)) {
+                return { title: '这个源需要先登录', detail: msg + '（回到阅读源列表，点源名字右边的「登录」）' };
+            }
+            return { title: '读取失败', detail: msg || '未知错误，可以重试或换个源。' };
+        }
+
         function getPageUrl(pageIndex) {
+            if (onlineMode) return Promise.resolve(onlinePages[pageIndex] || '');
             if (isPdfMode) return renderPdfPageUrlCached(pageIndex);
             return Promise.resolve(`/api/comic/${comicId}/page/${pageIndex}`);
         }
@@ -1613,7 +1813,9 @@
             // 更新进度
             const displayCur = isDual ? `${currentPage + 1}-${currentPage + 2}` : `${currentPage + 1}`;
             const pct = Math.min(100, ((currentPage + (isDual ? 2 : 1)) / totalPages) * 100);
-            document.getElementById('pageInfo').textContent = `${displayCur} / ${totalPages}`;
+            document.getElementById('pageInfo').textContent = onlineMode
+                ? `${onlineMode.sourceName} · ${displayCur} / ${totalPages}`
+                : `${displayCur} / ${totalPages}`;
             document.getElementById('progressFill').style.width = `${pct}%`;
             document.getElementById('progressSlider').style.setProperty('--knob', `${pct}%`);
 
@@ -1656,6 +1858,9 @@
             const step = dualPageMode ? 2 : 1;
             if (currentPage > 0) {
                 loadPage(Math.max(0, currentPage - step), -1);
+            } else if (onlineMode && onlineChapterIndex > 0) {
+                /* 在线漫画：章首继续往前 → 切上一章并落到末页 */
+                loadOnlineChapter(onlineChapterIndex - 1, 9999);
             }
         }
 
@@ -1671,6 +1876,9 @@
                 loadPage(currentPage + step, 1);
             } else if (currentPage < totalPages - 1) {
                 loadPage(totalPages - 1, 1);
+            } else if (onlineMode && onlineChapterIndex < onlineChapters.length - 1) {
+                /* 在线漫画：章末继续往后 → 切下一章第一页，而不是弹「看完了」 */
+                loadOnlineChapter(onlineChapterIndex + 1, 0);
             } else {
                 showFinishCard();
             }
@@ -1707,6 +1915,27 @@
         
         // 保存阅读进度
         async function saveProgress() {
+            if (onlineMode) {
+                const ch = onlineChapters[onlineChapterIndex] || {};
+                try {
+                    await fetch('/api/media-source/reading/position', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            adapter: onlineMode.adapter,
+                            bookUrl: onlineMode.bookUrl,
+                            bookName: onlineMode.bookName || '',
+                            kind: 'manga',
+                            chapterIndex: onlineChapterIndex,
+                            chapterName: ch.name || '',
+                            chapterUrl: ch.url || '',
+                            fraction: totalPages > 1 ? Number((currentPage / (totalPages - 1)).toFixed(3)) : 0,
+                            totalChapters: onlineChapters.length
+                        })
+                    });
+                } catch (e) { /* 离线静默 */ }
+                return;
+            }
             try {
                 await fetch(`/api/comic/${comicId}/progress`, {
                     method: 'POST',
@@ -1728,6 +1957,7 @@
                 document.getElementById('readingTime').textContent = 
                     `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
             }, 1000);
+            if (onlineMode) return;   // 在线漫画没有本地统计可记
             // 通知服务器开始阅读（服务端开始计时）
             fetch(`/api/comic/${comicId}/start-reading`, { method: 'POST' }).catch(() => {});
         }
@@ -1738,6 +1968,7 @@
                 clearInterval(readingTimer);
                 totalReadingTime += Date.now() - readingStartTime;
                 readingTimer = null;
+                if (onlineMode) return;
                 // 通知服务器结束阅读并记录本次时长
                 fetch(`/api/comic/${comicId}/stop-reading`, { method: 'POST' }).catch(() => {});
             }
