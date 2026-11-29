@@ -83,24 +83,27 @@ async function cached(key, fn) {
 
 /**
  * 新剧表：最近首播的中文剧 + 正在播出的剧。
- * 分成「最近首播」与「正在播出」两组，前端按日期分组展示。
+ * kind='animation' 时只取动画类（追漫剧用），否则取全类型（追剧用）。
  */
-async function calendar() {
-    return cached('calendar', async () => {
+async function calendar(kind) {
+    const isAnim = kind === 'animation';
+    return cached(isAnim ? 'calendar-anim' : 'calendar', async () => {
         const out = { recent: [], onAir: [], error: '' };
         try {
-            /* 华语剧优先：with_original_language 支持单值，这里分两批合并（zh + ko + ja 常见需求） */
-            const langs = ['zh', 'ko', 'ja'];
+            const langs = isAnim ? ['ja', 'zh'] : ['zh', 'ko', 'ja'];
             const groups = await Promise.all(langs.map(async (lang) => {
                 try {
-                    const j = await tmdbGet('/discover/tv', {
+                    const params = {
                         with_original_language: lang,
                         sort_by: 'first_air_date.desc',
                         'first_air_date.gte': isoDaysAgo(45),
                         'first_air_date.lte': isoToday(),
                         include_adult: 'false',
                         page: 1,
-                    });
+                    };
+                    /* 追漫剧只保留动画类型（TMDB genre 16 = Animation） */
+                    if (isAnim) params.with_genres = '16';
+                    const j = await tmdbGet('/discover/tv', params);
                     return (j.results || []).map(toItem).filter(Boolean);
                 } catch (e) { return []; }
             }));
@@ -108,18 +111,28 @@ async function calendar() {
         } catch (e) { out.error = e.message; }
         try {
             const j = await tmdbGet('/tv/on_the_air', { page: 1 });
-            out.onAir = (j.results || []).map(toItem).filter(Boolean).slice(0, 40);
+            let list = (j.results || []).map(toItem).filter(Boolean);
+            if (isAnim) {
+                /* on_the_air 不带类型筛选，这里按 genre_ids 过滤动画 */
+                const ids = (j.results || []).filter((tv) => Array.isArray(tv.genre_ids) && tv.genre_ids.includes(16)).map((tv) => tv.id);
+                const set = new Set(ids.map(String));
+                list = list.filter((it) => set.has(String(it.providerId)));
+            }
+            out.onAir = list.slice(0, 40);
         } catch (e) { if (!out.error) out.error = e.message; }
         return out;
     });
 }
 
-/** 热门剧集榜（本周趋势，限定 tv） */
-async function rank() {
-    return cached('rank', async () => {
+/** 热门剧集榜（本周趋势，限定 tv）。kind='animation' 时只留动画。 */
+async function rank(kind) {
+    const isAnim = kind === 'animation';
+    return cached(isAnim ? 'rank-anim' : 'rank', async () => {
         try {
             const j = await tmdbGet('/trending/tv/week', { page: 1 });
-            return { items: (j.results || []).map(toItem).filter(Boolean).slice(0, 30), error: '' };
+            let rows = (j.results || []);
+            if (isAnim) rows = rows.filter((tv) => Array.isArray(tv.genre_ids) && tv.genre_ids.includes(16));
+            return { items: rows.map(toItem).filter(Boolean).slice(0, 30), error: '' };
         } catch (e) {
             return { items: [], error: e.message };
         }

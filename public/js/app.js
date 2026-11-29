@@ -2148,7 +2148,7 @@ async function hardRefreshCurrent() {
         const special = ['settings', 'annual', 'new-releases', 'scrape-failures',
             'annual-adult', 'new-releases-adult', 'scrape-failures-adult', 'poster-health-adult', 'privacy-history',
             'watch', 'watch-anime', 'watch-comic', 'watch-novel', 'watch-webnovel', 'watch-hanime', 'watch-hub',
-            'series', 'drama',
+            'series', 'drama', 'comicdrama',
             'guess', 'guess-magic', 'playlists', 'favorites', 'favhub'];
         const view = currentView || 'movies';
         if (special.includes(view)) {
@@ -2306,7 +2306,7 @@ async function refreshCurrentList() {    const scrollY = window.scrollY;
     const specialViews = ['settings', 'annual', 'new-releases', 'scrape-failures', 'poster-health',
         'annual-adult', 'new-releases-adult', 'scrape-failures-adult', 'poster-health-adult', 'privacy-history', 'unwatched-all',
         'watch', 'watch-anime', 'watch-comic', 'watch-novel', 'watch-webnovel', 'watch-hanime', 'watch-hub',
-            'series', 'drama',
+            'series', 'drama', 'comicdrama',
         'guess', 'guess-magic', 'playlists', 'favorites', 'favhub'];
     if (specialViews.includes(currentView)) {
         try {
@@ -14640,7 +14640,7 @@ function switchView(view) {
     { const rv = document.getElementById('recordsView'); if (rv) rv.style.display = 'none'; }
     // round173b：离开追番页时收起独立视图 + 卸载事件监听（避免点别的视图还触发追番的委托）
     /* v6.9.9：追番与追剧共用同一个视图实例，离开任一个都要收起 */
-    if (view !== 'series' && view !== 'drama' && window.SeriesView && typeof window.SeriesView.hide === 'function') window.SeriesView.hide();
+    if (view !== 'series' && view !== 'drama' && view !== 'comicdrama' && window.SeriesView && typeof window.SeriesView.hide === 'function') window.SeriesView.hide();
     // v4：次元资料两个独立视图同理
     if (view !== 'wiki' && window.WikiView && typeof window.WikiView.hide === 'function') window.WikiView.hide();
     if (view !== 'gamekee' && window.GameKeeView && typeof window.GameKeeView.hide === 'function') window.GameKeeView.hide();
@@ -14818,6 +14818,15 @@ function switchView(view) {
             updateToolbarTitle('🎬 追剧');
             if (window.SeriesView && window.SeriesView.show) {
                 window.SeriesView.show({ type: 'drama', rootId: 'dramaView' });
+            }
+            break;
+        // v6.9.10：追漫剧（动画剧集 / 漫剧）
+        case 'comicdrama':
+            document.getElementById('sortSelect').parentElement.style.display = 'none';
+            hideGallery();
+            updateToolbarTitle('🎭 追漫剧');
+            if (window.SeriesView && window.SeriesView.show) {
+                window.SeriesView.show({ type: 'comicdrama', rootId: 'comicdramaView' });
             }
             break;
         // v4：次元资料（萌娘百科 / GameKee）—— 独立视图，原生排版远程正文

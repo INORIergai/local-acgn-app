@@ -33,6 +33,16 @@
             searchPlaceholder: '搜索番剧：我的追番 / 在线番剧库（按 / 聚焦）',
             emptyHint: '还没有追番。点上面的「本周放送」或搜索一部开始。',
         },
+        comicdrama: {
+            title: '追漫剧',
+            followLabel: '追漫中',
+            addFollow: '+ 加入追漫',
+            addFollowShort: '+ 追漫',
+            followed: '✓ 已追漫',
+            mine: '我的追漫',
+            searchPlaceholder: '搜索漫剧：我的追漫 / 在线漫剧源（按 / 聚焦）',
+            emptyHint: '还没有追漫剧。从下面的动画剧集里挑一部，或搜索后加入。',
+        },
         drama: {
             title: '追剧',
             followLabel: '追剧中',
@@ -195,7 +205,7 @@
         if (cal && !S.calDays.length) cal.innerHTML = '<div class="sv-empty-line">加载中…</div>';
         /* v6.9.9：追剧用 TMDB 新剧表，追番用 ACG 日历。两者结构不同，
            这里统一成 {items:[{title,cover,airDate,score,overview,provider,providerId}], days}。 */
-        if (VIEW_TYPE === 'drama') return loadDramaCalendar(force);
+        if (VIEW_TYPE === 'drama' || VIEW_TYPE === 'comicdrama') return loadDramaCalendar(force);
         try {
             const r = await api('/api/series/from-calendar' + (force ? '?force=1' : ''), { timeout: 40000 });
             const d = (r && r.code === 0 && r.data) || {};
@@ -231,7 +241,9 @@
      */
     async function loadDramaCalendar(force) {
         try {
-            const r = await api('/api/series/drama/calendar' + (force ? '?force=1' : ''), { timeout: 40000 });
+            const kind = VIEW_TYPE === 'comicdrama' ? 'animation' : '';
+            const qs = (force ? 'force=1' : '') + (kind ? (force ? '&' : '?') + 'kind=' + kind : '');
+            const r = await api('/api/series/drama/calendar' + (qs ? '?' + qs.replace(/^\?/, '') : ''), { timeout: 40000 });
             const d = (r && r.code === 0 && r.data) || {};
             const recent = Array.isArray(d.recent) ? d.recent : [];
             const onAir = Array.isArray(d.onAir) ? d.onAir : [];
@@ -286,9 +298,11 @@
         const box = q('#svRank');
         if (box && !S.rank.length) box.innerHTML = '<div class="sv-empty-line">加载中…</div>';
         /* v6.9.9：追剧用 TMDB 趋势榜，追番用 ACG 榜 */
-        if (VIEW_TYPE === 'drama') {
+        if (VIEW_TYPE === 'drama' || VIEW_TYPE === 'comicdrama') {
             try {
-                const r = await api('/api/series/drama/rank' + (force ? '?force=1' : ''), { timeout: 30000 });
+                const kind = VIEW_TYPE === 'comicdrama' ? 'animation' : '';
+                const rk = (force ? 'force=1' : '') + (kind ? (force ? '&' : '') + 'kind=' + kind : '');
+                const r = await api('/api/series/drama/rank' + (rk ? '?' + rk : ''), { timeout: 30000 });
                 const items = (r && r.code === 0 && r.data && r.data.items) ? r.data.items : [];
                 S.rank = items.slice(0, 10).map((it, i) => ({
                     rank: i + 1,
@@ -613,7 +627,7 @@
         try {
             const r = await api('/api/series/sources', {
                 method: 'POST',
-                body: JSON.stringify({ seriesId: d.series.id, keyword: d.series.title, force: force === true, media: VIEW_TYPE === 'drama' ? 'drama' : 'anime' }),
+                body: JSON.stringify({ seriesId: d.series.id, keyword: d.series.title, force: force === true, media: (VIEW_TYPE === 'drama' || VIEW_TYPE === 'comicdrama') ? 'drama' : 'anime' }),
                 timeout: 75000,
             });
             if (seq !== S.srcSeq) return;
@@ -1732,13 +1746,17 @@
 
     function show(opts) {
         /* v6.9.9：opts = { type:'cartoon'|'drama', rootId:'seriesView'|'dramaView' } */
-        if (opts && opts.type) VIEW_TYPE = opts.type === 'drama' ? 'drama' : 'cartoon';
+        if (opts && opts.type) VIEW_TYPE = (opts.type === 'drama' || opts.type === 'comicdrama') ? opts.type : 'cartoon';
         if (opts && opts.rootId) ROOT_ID = String(opts.rootId);
-        else ROOT_ID = VIEW_TYPE === 'drama' ? 'dramaView' : 'seriesView';
+        else ROOT_ID = VIEW_TYPE === 'seriesView' ? 'seriesView'
+            : (VIEW_TYPE === 'cartoon' ? 'seriesView' : (VIEW_TYPE === 'drama' ? 'dramaView' : 'comicdramaView'));
         /* 追番/追剧是两个独立容器、同一个视图实例：进哪个就先把另一个收起来，
            否则从追番切到追剧会看到两块内容上下叠着。 */
-        const other = document.getElementById(ROOT_ID === 'seriesView' ? 'dramaView' : 'seriesView');
-        if (other) other.style.display = 'none';
+        ['seriesView', 'dramaView', 'comicdramaView'].forEach((id) => {
+            if (id === ROOT_ID) return;
+            const el = document.getElementById(id);
+            if (el) el.style.display = 'none';
+        });
         const r = root();
         if (!r) return;
         r.style.display = 'block';
@@ -1764,7 +1782,7 @@
 
     function hide() {
         /* 两个容器都收（追番/追剧共用实例，只按 ROOT_ID 收会留下另一块） */
-        ['seriesView', 'dramaView'].forEach((id) => {
+        ['seriesView', 'dramaView', 'comicdramaView'].forEach((id) => {
             const el = document.getElementById(id);
             if (el) el.style.display = 'none';
         });

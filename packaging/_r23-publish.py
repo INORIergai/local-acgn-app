@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.9'
+TAG = 'v6.9.10'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,15 +35,14 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.9：新增追剧 + 阅读界面重排 + 播放器拖动修复
+COMMIT_MSG = """v6.9.10：新增追漫剧
 
-- 新增追剧页（TMDB 新剧表/热门榜 + MacCMS 多源搜索/分集）
-- 阅读界面：三板块胶囊 + 单搜索框（输入过滤/回车跨源）+ 错误卡
-- 播放器剧场模式可拖，拖出窗口自动转独立窗口
-- 修 DoH 兜底 IPv4 配 IPv6 family 的 Invalid IP address
-- 追番/追剧按 type 隔离，共用同一套视图
+- 追漫剧页（TMDB 动画剧集 + MacCMS 源，与追番/追剧同一套视图）
+- 追剧/追漫剧新剧表按日期分组、热门排行用 TMDB 趋势
+- 三个追更页按 type 完全隔离，共用播放链路
+- 继承 6.9.9 追剧/阅读界面/播放器拖动/DoH 修复
 
-版本：6.9.9"""
+版本：6.9.10"""
 
 
 def get_token():

@@ -118,7 +118,7 @@ router.get('/history', (req, res) => {
 router.get('/drama/calendar', async (req, res) => {
   try {
     const dc = require('../utils/drama-calendar');
-    const d = await dc.calendar();
+    const d = await dc.calendar(String(req.query.kind || ''));
     res.json({ code: 0, data: d });
   } catch (e) { res.json({ code: -1, msg: e.message, data: { recent: [], onAir: [] } }); }
 });
@@ -126,7 +126,7 @@ router.get('/drama/calendar', async (req, res) => {
 router.get('/drama/rank', async (req, res) => {
   try {
     const dc = require('../utils/drama-calendar');
-    const d = await dc.rank();
+    const d = await dc.rank(String(req.query.kind || ''));
     res.json({ code: 0, data: d });
   } catch (e) { res.json({ code: -1, msg: e.message, data: { items: [] } }); }
 });
