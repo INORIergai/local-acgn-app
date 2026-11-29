@@ -14587,8 +14587,11 @@ function switchView(view) {
     // 更新导航高亮（guess-grid / guess-magic 是「猜你喜欢」的其他模式，高亮仍归到 guess）
     document.querySelectorAll('.nav-item').forEach(item => {
         item.classList.remove('active');
+        /* v6.9.8：侧栏只留一个「在线阅读」入口，三个阅读板块都高亮到它 */
+        const readViews = ['watch-novel', 'watch-comic', 'watch-webnovel'];
         if (item.dataset.view === view ||
             ((view === 'guess-grid' || view === 'guess-magic') && item.dataset.view === 'guess') ||
+            (readViews.includes(view) && item.dataset.view === 'watch-novel') ||
             (view === 'watch-origin' && item.dataset.view === 'watch') ||
             (view === 'watch-origin-hanime' && item.dataset.view === 'watch-hanime')) {
             item.classList.add('active');

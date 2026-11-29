@@ -146,7 +146,7 @@
             if (typeof window.showNotification === 'function') {
                 window.showNotification('无法独立播放', '当前播放源没有可传递的地址');
             }
-            return;
+            return false;
         }
         const video = els.video;
         const titleEl = document.getElementById('playerTitle');
@@ -167,10 +167,11 @@
             if (typeof window.showNotification === 'function') {
                 window.showNotification('弹窗被拦截', '请允许本站弹窗后重试');
             }
-            return;
+            return false;
         }
         try { w.focus(); } catch (e) { /* 忽略 */ }
         if (typeof window.closePlayer === 'function') window.closePlayer();
+        return true;
     }
 
     // ----------------------------------------------------------------
@@ -232,8 +233,23 @@
     }
 
     function startDrag(e) {
-        if (!floatMode || e.button !== 0) return;
+        if (e.button !== 0) return;
         if (e.target.closest('button, select, input, .close-btn, .ph-btn')) return;
+        /* v6.9.8：剧场模式下也能拖 —— 一拖就自动转浮窗。
+           以前只有 is-float 才允许拖，用户在全屏剧场里按住标题栏毫无反应，
+           体感就是「连拖都拖不动」。 */
+        if (!floatMode) {
+            setFloat(true, true);
+            /* setFloat 是同步写 CSS 变量的；getBoundingClientRect 会强制同步布局，
+               所以这里能立刻量到浮窗的真实矩形，不需要等下一帧
+               （等下一帧反而会错过 pointerdown 的指针捕获窗口）。 */
+            beginDragFromCurrent(e);
+            return;
+        }
+        beginDragFromCurrent(e);
+    }
+
+    function beginDragFromCurrent(e) {
         const r = els.win.getBoundingClientRect();
         drag = { kind: 'move', sx: e.clientX, sy: e.clientY, ox: r.left, oy: r.top, w: r.width, h: r.height };
         els.modal.classList.add('is-dragging');
@@ -252,8 +268,13 @@
     function onPointerMove(e) {
         if (!drag) return;
         if (drag.kind === 'move') {
-            const x = Math.min(Math.max(4, drag.ox + e.clientX - drag.sx), Math.max(4, window.innerWidth - drag.w - 4));
-            const y = Math.min(Math.max(4, drag.oy + e.clientY - drag.sy), Math.max(4, window.innerHeight - drag.h - 4));
+            /* v6.9.8：不再夹在应用窗口内。
+               旧实现把 x/y 硬夹在 [4, vw-w-4]，于是「拖出窗口」永远做不到 ——
+               用户拖到边缘就卡住。现在允许拖到负坐标/超出边界，
+               只保证标题栏仍有一块留在可视区（否则就抓不回来了）。 */
+            const grabW = Math.min(160, drag.w);
+            const x = Math.min(Math.max(-drag.w + grabW, drag.ox + e.clientX - drag.sx), window.innerWidth - grabW);
+            const y = Math.min(Math.max(0, drag.oy + e.clientY - drag.sy), window.innerHeight - 34);
             geom = { x, y, w: drag.w, h: drag.h };
         } else {
             const w = Math.min(Math.max(FLOAT_MIN_W, drag.w + e.clientX - drag.sx), Math.max(FLOAT_MIN_W, window.innerWidth - drag.ox - 4));
@@ -264,9 +285,31 @@
     }
     function endDrag() {
         if (!drag) return;
+        const wasMove = drag.kind === 'move';
         drag = null;
         els.modal.classList.remove('is-dragging', 'is-resizing');
         saveGeom();
+        /* v6.9.8：松手时如果浮窗已经有相当一部分在应用窗口外，
+           说明用户是想把它拖出去 → 转成真正的独立窗口（可以移到副屏/盖住别的应用）。
+           阈值取 40px：手抖拖到边缘一点点不算「拖出去」。 */
+        if (wasMove && geom && floatMode) {
+            const outLeft = -geom.x;
+            const outRight = geom.x + geom.w - window.innerWidth;
+            const outTop = -geom.y;
+            const outBottom = geom.y + geom.h - window.innerHeight;
+            const farOut = Math.max(outLeft, outRight, outTop, outBottom) > 40;
+            if (farOut) {
+                if (typeof window.showNotification === 'function') {
+                    window.showNotification('已拖出应用窗口', '转为独立窗口播放，可移动到任意位置或副屏');
+                }
+                if (!detachPlayer()) {
+                    /* 没有可传递的播放地址 → 退回窗口内，别让浮窗卡在屏幕外抓不回来 */
+                    geom = clampGeom(geom);
+                    applyGeom(geom);
+                    saveGeom();
+                }
+            }
+        }
     }
 
     // ----------------------------------------------------------------

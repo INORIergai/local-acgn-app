@@ -1,6 +1,6 @@
 {
     "name": "local-movie-library",
-    "version": "6.9.7",
+    "version": "6.9.8",
     "description": "本地影片媒体库管理系统",
     "main": "server.js",
     "dependencies": {

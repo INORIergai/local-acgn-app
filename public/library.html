@@ -476,16 +476,13 @@
                 <div class="nav-item" data-view="watch-anime">
                     <span>🌸 动漫在线观看</span>
                 </div>
-                <div class="nav-item" data-view="watch-comic">
-                    <span>📚 漫画在线观看</span>
-                </div>
-                <!-- round53：小说独立板块（轻小说文库 / ESJ Zone / 轻之国度 / ZooLib） -->
+                <!-- v6.9.8：漫画 / 小说 / 网文三个在线阅读板块合并成一个入口。
+                     界面里已经有「漫画 | 小说 | 网文」三胶囊切换，
+                     侧栏再摆三个入口就是同一件事的三份入口，用户反而找不到。
+                     旧的 watch-comic / watch-webnovel 视图仍可用（hash 直达 / 内部跳转），
+                     只是不再占侧栏。 -->
                 <div class="nav-item" data-view="watch-novel">
-                    <span>📖 小说在线阅读</span>
-                </div>
-                <!-- v6.9.5：网文板块（笔趣阁多源，POST 搜索 + 全量目录 + 服务端进度） -->
-                <div class="nav-item" data-view="watch-webnovel">
-                    <span>📜 网文在线阅读</span>
+                    <span>📖 在线阅读</span>
                 </div>
                 <div class="nav-item" data-view="watch-hanime" data-adult="1">
                     <span>🔞 里番在线观看</span>

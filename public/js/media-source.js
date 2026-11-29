@@ -360,6 +360,9 @@ window.MediaSource = (function () {
         /* 默认源要选「一定读得通」的那个：小说的 esjzone 搜索/目录要登录、
            wenku8 被人机验证挡，只有 lightnovel 与 biquge365 全链路直连。 */
         else if (opts && opts.kind) readAdapter = opts.kind === 'novel' ? 'lightnovel' : 'dm5';
+        /* v6.9.8：板块（漫画/小说/网文）由入口参数或所选源决定 */
+        if (opts && opts.board && BOARDS[opts.board]) readBoard = opts.board;
+        else if (opts && (opts.adapter || opts.kind)) readBoard = boardOf(readKind, readAdapter);
         if (opts && opts.adapter) curTab = 'read';
         if (opts && opts.kind) curTab = 'read';
         const view = shell();
@@ -792,104 +795,136 @@ window.MediaSource = (function () {
 
     const readKindLabel = () => readKind === 'novel' ? '小说' : '漫画';
 
+    /* 三个板块（漫画 / 小说 / 网文）共用同一个界面，只是源集合与默认源不同。
+       v6.9.8：把原来「顶部 6 个 tab + 右上角漫画/小说切换 + 两个搜索框」
+       收成「一个板块切换 + 一个搜索框」，避免同一件事有两个入口。 */
+    const BOARDS = {
+        manga:    { label: '漫画', title: '漫画在线阅读', sub: '点封面进目录，点章节直接在应用内看图。' },
+        novel:    { label: '小说', title: '小说在线阅读', sub: '轻小说与出版向作品，正文用应用内阅读器打开。' },
+        webnovel: { label: '网文', title: '网文在线阅读', sub: '长篇连载，章节目录一次拉全，进度自动记住。' },
+    };
+    let readBoard = 'novel';
+    let readSourceList = [];        // 当前板块的源清单（错误卡片里用来给「改用 XXX」）
+    function boardOf(kind, adapterId) {
+        if (kind === 'manga') return 'manga';
+        if (adapterId === 'biquge365') return 'webnovel';
+        return 'novel';
+    }
+
+    /** 把后端已经翻译过的网络错误再补一层「用户该做什么」 */
+    function readFriendlyError(raw) {
+        const msg = String(raw || '');
+        if (/代理|ECONNRESET|域名解析|连接被|网络不可达|证书/.test(msg)) {
+            return {
+                title: '连不上这个源',
+                detail: msg + '。如果这个源本来就需要代理才能访问，可以到「设置 → 网络」里配好代理再点重试；也可以先用其它源看。'
+            };
+        }
+        if (/需要登录|登录已失效|人机验证/.test(msg)) {
+            return { title: '这个源需要先登录', detail: msg + '。点源名字右边的「登录」完成一次即可长期保持。' };
+        }
+        return { title: '目录读取失败', detail: msg || '未知错误，可以重试或换个源。' };
+    }
+
     async function renderRead(body) {
-        const novel = readKind === 'novel';
+        const board = BOARDS[readBoard] || BOARDS.novel;
         body.innerHTML = `
             <div class="rh-shell">
                 <header class="rh-head">
                     <div class="rh-intro">
-                        <p class="rh-kicker">LIBRARY READER · 源站目录直连</p>
-                        <h2 class="rh-title">${novel ? '小说书墙' : '漫画书墙'}</h2>
-                        <p class="rh-sub">${novel ? '封面、目录、正文一次到位。翻章和进度都在应用内，不打开展示不全的网页。' : '封面、章节、整章图片一次到位。点封面进详情，再点章节直接进入图片墙。'}</p>
+                        <p class="rh-kicker">LIBRARY READER</p>
+                        <h2 class="rh-title">${esc(board.title)}</h2>
+                        <p class="rh-sub">${esc(board.sub)}</p>
                     </div>
-                    <div class="rh-kinds" role="tablist" aria-label="阅读类型">
-                        <button role="tab" class="${novel ? '' : 'on'}" data-rh-kind="manga">漫画</button>
-                        <button role="tab" class="${novel ? 'on' : ''}" data-rh-kind="novel">小说</button>
+                    <div class="rh-boards" role="tablist" aria-label="阅读板块">
+                        ${Object.keys(BOARDS).map((k) => `<button role="tab" class="${k === readBoard ? 'on' : ''}" data-rh-board="${k}">${BOARDS[k].label}</button>`).join('')}
                     </div>
                 </header>
-                <div class="rh-toolbar">
-                    <div class="rh-sources" id="rdrAdapters"><span class="rh-src-loading">正在读取阅读源…</span></div>
-                    <div class="rh-tools">
-                        <label class="rh-search">
-                            <span aria-hidden="true">⌕</span>
-                            <input id="rhFilter" type="search" placeholder="搜索书名、作者或最新章节" autocomplete="off">
-                        </label>
-                        <select id="rhSort" aria-label="排序">
-                            <option value="default">推荐顺序</option>
-                            <option value="name">书名 A→Z</option>
-                            <option value="latest">按最新章节</option>
-                        </select>
-                        <button class="rh-cross-toggle" id="rhCrossToggle" title="跨源搜索">🌐 跨源</button>
-                    </div>
+
+                <div class="rh-bar">
+                    <label class="rh-search-big" title="输入后回车 = 跨所有源搜索">
+                        <span aria-hidden="true">⌕</span>
+                        <input id="rhQ" type="search" placeholder="搜索书名或作者，回车跨源搜索" autocomplete="off">
+                        <button type="button" class="rh-q-clear" id="rhQClear" hidden title="清除搜索">✕</button>
+                    </label>
+                    <select id="rhSort" aria-label="排序" title="只影响当前书墙的排列顺序">
+                        <option value="default">推荐顺序</option>
+                        <option value="name">书名 A→Z</option>
+                        <option value="latest">按最新章节</option>
+                    </select>
                 </div>
-                <div class="rh-cross" id="rhCross" hidden>
-                    <div class="rh-cross-bar">
-                        <input id="rhCrossQ" type="search" placeholder="跨源搜索${novel ? '书名' : '漫画名'}，如：${novel ? '无职转生' : '海贼王'}" autocomplete="off">
-                        <button class="rh-primary" id="rhCrossGo">搜索</button>
-                        <button class="rh-secondary" id="rhCrossClose">收起</button>
-                    </div>
-                    <div class="rh-cross-groups" id="rhCrossGroups"></div>
-                </div>
+
                 <div class="rh-continue" id="rhContinue" hidden></div>
+
+                <section class="rh-srcsec">
+                    <div class="rh-srcsec-head">
+                        <span>来源</span>
+                        <em id="rhSrcHint">点源名切换 · 带「登录」的先登录才能搜</em>
+                    </div>
+                    <div class="rh-sources" id="rdrAdapters"><span class="rh-src-loading">正在读取阅读源…</span></div>
+                </section>
+
                 <div class="rh-wall-wrap" id="rhWallWrap">
-                    <div class="rh-wall-head"><span id="rhSummary">正在读取目录…</span><button class="rh-refresh" id="rhRefresh" title="重新读取目录">↻ 刷新</button></div>
+                    <div class="rh-wall-head">
+                        <span id="rhSummary">正在读取目录…</span>
+                        <button class="rh-refresh" id="rhRefresh" title="重新拉取这个源的目录">↻ 换一批</button>
+                    </div>
                     <div class="rh-wall" id="rhGrid"></div>
                 </div>
                 <div class="rh-detail" id="rhDetail" hidden></div>
             </div>
             <div class="rdr-reader" id="rdrReader" aria-hidden="true"></div>`;
-        const kinds = body.querySelectorAll('[data-rh-kind]');
-        kinds.forEach((b) => b.addEventListener('click', () => {
-            if (readKind === b.dataset.rhKind) return;
-            readKind = b.dataset.rhKind;
-            /* 默认源要选「一定读得通」的那个：小说的 esjzone 目录页需要登录、
-               wenku8 搜索被人机验证挡，只有 lightnovel 全链路直连可用。 */
-            readAdapter = readKind === 'novel' ? 'lightnovel' : 'dm5';
+        /* 板块切换 */
+        body.querySelectorAll('[data-rh-board]').forEach((b) => b.addEventListener('click', () => {
+            if (readBoard === b.dataset.rhBoard) return;
+            readBoard = b.dataset.rhBoard;
+            readKind = readBoard === 'manga' ? 'manga' : 'novel';
+            readAdapter = readBoard === 'manga' ? 'dm5' : (readBoard === 'webnovel' ? 'biquge365' : 'lightnovel');
             readItem = null;
+            readQuery = '';
+            readCrossGroups = [];
             renderRead(body);
         }));
-        body.querySelector('#rhRefresh').addEventListener('click', () => loadReadCatalog(readAdapter, true));
-        const crossToggle = body.querySelector('#rhCrossToggle');
-        if (crossToggle) crossToggle.addEventListener('click', () => openCrossPanel('', false));
-        const crossClose = body.querySelector('#rhCrossClose');
-        if (crossClose) crossClose.addEventListener('click', () => { body.querySelector('#rhCross').hidden = true; });
-        const crossGo = body.querySelector('#rhCrossGo');
-        if (crossGo) crossGo.addEventListener('click', () => crossSearch(body.querySelector('#rhCrossQ').value));
-        const crossQ = body.querySelector('#rhCrossQ');
-        if (crossQ) crossQ.addEventListener('keydown', (e) => { if (e.key === 'Enter') crossSearch(crossQ.value); });
+        body.querySelector('#rhRefresh').addEventListener('click', () => {
+            if (readCrossGroups.length) { runCrossSearch(readQuery); return; }
+            loadReadCatalog(readAdapter, true);
+        });
         let list = [];
         try { list = await api('/api/media-source/reading/adapters'); } catch (e) {
             body.querySelector('#rdrAdapters').innerHTML = `<span class="rh-src-error">阅读源读取失败：${esc(e.message)}</span>`;
             return;
         }
-        list = list.filter((a) => a.kind === readKind);
+        list = list.filter((a) => (a.board || a.kind) === readBoard);
         if (!list.length) {
-            body.querySelector('#rdrAdapters').innerHTML = `<span class="rh-src-error">没有可用的${readKindLabel()}源</span>`;
+            body.querySelector('#rdrAdapters').innerHTML = `<span class="rh-src-error">「${esc(board.label)}」还没有可用的源</span>`;
             body.querySelector('#rhGrid').innerHTML = '';
+            body.querySelector('#rhSummary').textContent = '没有可用的源';
             return;
         }
         if (!list.some((a) => a.id === readAdapter)) readAdapter = list[0].id;
+        readSourceList = list;
         const box = body.querySelector('#rdrAdapters');
-        /* 支持登录的源在按钮上带一个钥匙：未登录 🔑、已登录 ✅。
-           点钥匙不切源，只打开登录窗口——源本身点哪里都能选。 */
         box.innerHTML = list.map((a) => `
-            <button class="rh-src${a.id === readAdapter ? ' on' : ''}" data-rdr-src="${esc(a.id)}" role="tab">
+            <button class="rh-src${a.id === readAdapter ? ' on' : ''}" data-rdr-src="${esc(a.id)}" role="tab"
+                    title="${esc(a.name + (a.loginUrl ? (a.loggedIn ? ' · 已登录' : ' · 需要登录后才能搜索') : ' · 无需登录'))}">
                 <b>${esc(a.name)}${a.loginUrl
                     ? `<span class="rh-src-login${a.loggedIn ? ' on' : ''}" data-login="${esc(a.id)}" title="${esc(a.loggedIn
                         ? '已登录 · 左键重新登录，右键退出登录'
                         : ('未登录 · 左键登录一次即可长期保持。' + (a.loginNote || '')))}">${a.loggedIn ? '已登录' : '登录'}</span>`
-                    : ''}</b><i>${a.kind === 'manga' ? '漫画 · 章节图' : '小说 · 正文'}</i>
+                    : ''}</b>
             </button>`).join('');
         box.querySelectorAll('[data-rdr-src]').forEach((el) => el.addEventListener('click', () => {
             box.querySelectorAll('[data-rdr-src]').forEach((x) => x.classList.remove('on'));
             el.classList.add('on');
             readAdapter = el.dataset.rdrSrc;
+            readAdapterName = (list.find((a) => a.id === readAdapter) || {}).name || readAdapter;
             readItem = null;
+            readCrossGroups = [];
             loadReadCatalog(readAdapter);
         }));
         box.querySelectorAll('[data-login]').forEach((el) => {
             el.addEventListener('click', (e) => {
-                e.stopPropagation();   // 别把「点钥匙」当成「切源」
+                e.stopPropagation();   // 别把「点登录」当成「切源」
                 const meta = list.find((a) => a.id === el.dataset.login);
                 if (meta) openReadLogin(meta, el);
             });
@@ -900,69 +935,117 @@ window.MediaSource = (function () {
                 if (meta) readLogout(meta, el);
             });
         });
-        const filter = body.querySelector('#rhFilter');
-        filter.value = readQuery;
-        filter.addEventListener('input', () => { readQuery = filter.value.trim(); paintReadGrid(); });
+        readAdapterName = (list.find((a) => a.id === readAdapter) || {}).name || readAdapter;
+
+        /* 一个搜索框两种行为：输入=过滤当前书墙，回车=跨源搜索 */
+        const q = body.querySelector('#rhQ');
+        const clearBtn = body.querySelector('#rhQClear');
+        q.value = readQuery;
+        clearBtn.hidden = !readQuery;
+        q.addEventListener('input', () => {
+            readQuery = q.value.trim();
+            clearBtn.hidden = !readQuery;
+            if (!readCrossGroups.length) paintReadGrid();
+        });
+        q.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const kw = q.value.trim();
+            if (!kw) { clearSearch(); return; }
+            readQuery = kw;
+            runCrossSearch(kw);
+        });
+        clearBtn.addEventListener('click', clearSearch);
+        function clearSearch() {
+            readQuery = '';
+            readCrossGroups = [];
+            q.value = '';
+            clearBtn.hidden = true;
+            loadReadCatalog(readAdapter);
+        }
+
         const sort = body.querySelector('#rhSort');
         sort.value = readSortMode;
         sort.addEventListener('change', () => { readSortMode = sort.value; paintReadGrid(); });
         loadReadCatalog(readAdapter);
     }
 
-    // 第四批：跨源搜索面板。switchMode=true 时选候选走「换源续读」，否则普通进详情。
+    /* 第四批：跨源搜索。v6.9.8 起不再用独立面板，直接把结果画进书墙，
+       这样界面上只有「一个搜索框」，不会出现两个输入框让用户分不清。 */
     function openCrossPanel(q, switchMode) {
-        const panel = document.getElementById('rhCross');
-        if (!panel) return;
         readSwitchMode = !!switchMode;
-        panel.hidden = false;
-        const input = panel.querySelector('#rhCrossQ');
+        const input = document.getElementById('rhQ');
         if (input) { input.value = q || ''; input.focus(); }
-        const groups = panel.querySelector('#rhCrossGroups');
-        if (groups) groups.innerHTML = '<div class="rh-cross-hint">' + (readSwitchMode
-            ? '搜索其它源里的同一部作品，选后接着读'
-            : (readKind === 'novel' ? '输入书名，跨多个小说源搜索' : '输入书名，跨多个漫画源搜索')) + '</div>';
-        if (q) crossSearch(q);
+        if (q) runCrossSearch(q);
     }
 
-    async function crossSearch(q) {
-        const query = String(q || '').trim();
+    async function runCrossSearch(raw) {
+        const query = String(raw || '').trim();
         if (!query) return;
         const seq = ++readCrossSeq;
-        const groupsBox = document.getElementById('rhCrossGroups');
-        if (!groupsBox) return;
-        groupsBox.innerHTML = '<div class="rh-cross-hint">正在跨源搜索…</div>';
+        const grid = document.getElementById('rhGrid');
+        const summary = document.getElementById('rhSummary');
+        if (!grid) return;
+        if (summary) summary.textContent = '正在跨源搜索「' + query + '」…';
+        grid.innerHTML = '<div class="rh-cross-hint">正在并发查询所有可用源…</div>';
         let d;
         try {
             d = await api('/api/media-source/reading/search?q=' + encodeURIComponent(query) + '&kind=' + readKind);
         } catch (e) {
-            groupsBox.innerHTML = '<div class="rh-empty">跨源搜索失败：' + esc(e.message) + '</div>';
+            grid.innerHTML = '<div class="rh-empty">跨源搜索失败：' + esc(e.message)
+                + '<button class="rh-retry" data-x-retry="1">重试</button></div>';
+            const rt = grid.querySelector('[data-x-retry]');
+            if (rt) rt.addEventListener('click', () => runCrossSearch(query));
+            if (summary) summary.textContent = '跨源搜索失败';
             return;
         }
-        if (seq !== readCrossSeq) return; // 序列号不匹配：已有更新的搜索，丢弃本次结果
+        if (seq !== readCrossSeq) return;   // 已有更新的搜索，丢弃本次
         const groups = (d.groups || []).map((g) => {
             const items = (g.items || []).map((it) => {
                 const m = (window.TitleMatch && window.TitleMatch.score) ? window.TitleMatch.score(query, it.name) : null;
-                return { ...it, _score: m ? m.score : 0, _reason: m ? m.reason : '' };
+                return Object.assign({}, it, { _score: m ? m.score : 0, _reason: m ? m.reason : '' });
             }).sort((a, b) => b._score - a._score);
             const best = items.length ? items[0]._score : 0;
-            return { ...g, items, _best: best };
+            return Object.assign({}, g, { items, _best: best });
         }).sort((a, b) => b._best - a._best);
         readCrossGroups = groups;
-        const TM = window.TitleMatch || {};
-        groupsBox.innerHTML = groups.length ? groups.map((g, gi) => {
-            const head = '<div class="rh-cross-group-head"><b>' + esc(g.name) + '</b>'
-                + (g.ok ? '<span>' + g.items.length + ' 条</span>' : '<span class="rh-cross-fail">搜索失败：' + esc(g.error || '') + '</span>') + '</div>';
-            if (!g.ok || !g.items.length) return '<div class="rh-cross-group">' + head + '</div>';
-            return '<div class="rh-cross-group">' + head + '<div class="rh-cross-cards">' + g.items.map((it, ii) => {
+        const okCount = groups.filter((g) => g.ok && g.items.length).length;
+        const total = groups.reduce((n, g) => n + g.items.length, 0);
+        if (summary) {
+            summary.textContent = total
+                ? `「${query}」· ${okCount} 个源共 ${total} 条 · 点卡片直接进目录`
+                : `「${query}」· 没有结果`;
+        }
+        if (!total) {
+            const fails = groups.filter((g) => !g.ok);
+            grid.innerHTML = '<div class="rh-empty">没有搜到「' + esc(query) + '」。'
+                + (fails.length ? '<br><span class="rh-cross-fail">' + fails.map((g) => esc(g.name + '：' + g.error)).join('<br>') + '</span>' : '')
+                + '<br><button class="rh-retry" data-x-clear="1">回到书墙</button></div>';
+            const cb = grid.querySelector('[data-x-clear]');
+            if (cb) cb.addEventListener('click', () => { readCrossGroups = []; readQuery = ''; loadReadCatalog(readAdapter); });
+            return;
+        }
+        /* 按源分组渲染：每组一个来源标签 + 该源的卡片 */
+        grid.innerHTML = groups.map((g, gi) => {
+            const head = '<div class="rh-xgroup-head"><b>' + esc(g.name) + '</b>'
+                + (g.ok
+                    ? '<span>' + g.items.length + ' 条</span>'
+                    : '<span class="rh-cross-fail">' + esc(g.error || '搜索失败') + '</span>')
+                + '</div>';
+            if (!g.ok || !g.items.length) return '<div class="rh-xgroup">' + head + '</div>';
+            return '<div class="rh-xgroup">' + head + '<div class="rh-wall rh-xwall">' + g.items.map((it, ii) => {
                 const badge = it._score >= 80 ? '精确' : it._score >= 55 ? '相近' : '';
-                return '<button class="rh-cross-card" data-g="' + gi + '" data-i="' + ii + '" title="' + esc(it._reason || '') + '">'
-                    + '<span class="rh-cross-cover">' + (it.cover ? '<img src="' + esc(it.cover) + '" alt="" loading="lazy">' : '') + '</span>'
-                    + '<span class="rh-cross-name">' + esc(it.name) + '</span>'
-                    + (badge ? '<i class="ms-item-badge">' + badge + ' ' + it._score + '%</i>' : '')
-                    + (it.latest ? '<small>' + esc(it.latest) + '</small>' : '') + '</button>';
+                return '<button class="rh-card" data-g="' + gi + '" data-i="' + ii + '" title="' + esc(it._reason || '') + '">'
+                    + '<span class="rh-poster">'
+                    + '<span class="rh-ph"><em>' + esc(g.name) + '</em><b>' + esc(it.name) + '</b><i>' + (badge ? badge + ' ' + it._score + '%' : '跨源结果') + '</i></span>'
+                    + (it.cover ? '<img src="' + esc(it.cover) + '" alt="" loading="lazy" onload="this.parentNode.classList.add(\'ok\')" onerror="this.parentNode.classList.add(\'bad\')">' : '')
+                    + '</span>'
+                    + '<span class="rh-card-name">' + esc(it.name) + '</span>'
+                    + (it.author ? '<span class="rh-card-meta">' + esc(it.author) + '</span>' : '')
+                    + '</button>';
             }).join('') + '</div></div>';
-        }).join('') : '<div class="rh-empty">没有可用的' + (readKind === 'novel' ? '小说' : '漫画') + '搜索源</div>';
-        groupsBox.querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', () => {
+        }).join('');
+        grid.querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', () => {
             const g = readCrossGroups[Number(b.dataset.g)];
             const it = g && g.items[Number(b.dataset.i)];
             if (g && it) switchReadSource(g, it);
@@ -1105,10 +1188,29 @@ window.MediaSource = (function () {
             d = await api('/api/media-source/reading/catalog?adapter=' + encodeURIComponent(id) + (force ? '&force=1' : ''));
         } catch (e) {
             stopTimer();
-            grid.innerHTML = `<div class="rh-empty">目录读取失败：${esc(e.message)}<button class="rh-retry" data-retry="1">重试</button></div>`;
+            /* v6.9.8：书墙读取失败要给「重试 + 换源」，而不是一句干巴巴的报错。
+               源站连不上（尤其需要代理的源）是这个板块最常见的失败，用户必须知道下一步做什么。 */
+            const friendly = readFriendlyError(e.message);
+            const alts = (readSourceList || []).filter((a) => a.id !== id);
+            grid.innerHTML = '<div class="rh-error">'
+                + '<div class="rh-error-title">' + esc(friendly.title) + '</div>'
+                + '<div class="rh-error-body">' + esc(friendly.detail) + '</div>'
+                + '<div class="rh-error-actions">'
+                + '<button class="rh-retry primary" data-retry="1">重试</button>'
+                + (alts.length
+                    ? '<button class="rh-retry" data-alt="' + esc(alts[0].id) + '">改用「' + esc(alts[0].name) + '」</button>'
+                    : '')
+                + '</div></div>';
             const retry = grid.querySelector('[data-retry]');
-            if (retry) retry.addEventListener('click', () => loadReadCatalog(id));
-            if (summary) summary.textContent = '';
+            if (retry) retry.addEventListener('click', () => loadReadCatalog(id, true));
+            const alt = grid.querySelector('[data-alt]');
+            if (alt) alt.addEventListener('click', () => {
+                readAdapter = alt.dataset.alt;
+                readAdapterName = (readSourceList.find((a) => a.id === readAdapter) || {}).name || readAdapter;
+                document.querySelectorAll('[data-rdr-src]').forEach((x) => x.classList.toggle('on', x.dataset.rdrSrc === readAdapter));
+                loadReadCatalog(readAdapter, true);
+            });
+            if (summary) summary.textContent = esc(friendly.title);
             return;
         }
         stopTimer();

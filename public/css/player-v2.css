@@ -282,6 +282,13 @@
     border-radius: 14px !important;
     box-shadow: 0 18px 60px rgba(0, 0, 0, .55), 0 0 0 1px var(--pl-border) !important;
 }
+/* v6.9.8：标题栏任何时候都能拖（剧场模式下拖一下就转浮窗）。
+   之前只有 is-float 时才是 move 光标，用户在剧场里根本不知道能拖。 */
+#playerModal .player-head {
+    cursor: move;
+    user-select: none;
+    touch-action: none;
+}
 #playerModal.is-float .player-head {
     margin: 8px 10px 0 !important;
     cursor: move;

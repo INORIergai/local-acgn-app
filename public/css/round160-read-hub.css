@@ -817,3 +817,209 @@ html[data-v4skin="whale"] .rh-cross-name { color: #E7DFD0; }
     .rh-rbtn { padding: 5px 8px; font-size: 11px; }
     .rdr-text { padding: 18px 15px 54px; font-size: 15.5px; line-height: 1.9; }
 }
+
+/* ================================================================
+ * v6.9.8 · 在线阅读界面重排
+ * 原来的问题是「同一件事有两个入口」：两个搜索框（本地过滤 / 跨源）、
+ * 右上角漫画/小说切换与顶部 tab 重复。这里收成：
+ *   一行板块切换（漫画 / 小说 / 网文）
+ *   一行搜索（输入=过滤，回车=跨源）
+ *   一行来源（点源名切换，带登录标记）
+ *   然后就是书墙
+ * ================================================================ */
+
+.rh-boards {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: rgba(120, 92, 48, .09);
+    border: 1px solid rgba(120, 92, 48, .16);
+    flex: 0 0 auto;
+}
+.rh-boards button {
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 7px 20px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: #7A6A52;
+    cursor: pointer;
+    transition: background .16s ease, color .16s ease;
+}
+.rh-boards button:hover { color: #3A3025; background: rgba(120, 92, 48, .10); }
+.rh-boards button.on { background: #8A5A12; color: #FFFDF9; }
+
+.rh-bar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 2px 0 4px;
+}
+.rh-search-big {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 46px;
+    padding: 0 6px 0 16px;
+    border: 1px solid rgba(120, 92, 48, .26);
+    border-radius: 12px;
+    background: rgba(255, 253, 249, .92);
+    transition: border-color .16s ease, box-shadow .16s ease;
+}
+.rh-search-big:focus-within {
+    border-color: #8A5A12;
+    box-shadow: 0 0 0 3px rgba(138, 90, 18, .12);
+}
+.rh-search-big > span { font-size: 16px; color: #8A5A12; line-height: 1; }
+.rh-search-big input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #3A3025;
+    font: inherit;
+    font-size: 14px;
+}
+.rh-search-big input::placeholder { color: #9C8B72; }
+.rh-q-clear {
+    flex: 0 0 auto;
+    width: 30px; height: 30px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(120, 92, 48, .10);
+    color: #7A6A52;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+}
+.rh-q-clear:hover { background: rgba(120, 92, 48, .20); color: #3A3025; }
+.rh-q-clear[hidden] { display: none !important; }
+.rh-bar select {
+    flex: 0 0 auto;
+    height: 46px;
+    padding: 0 12px;
+    border: 1px solid rgba(120, 92, 48, .26);
+    border-radius: 12px;
+    background: rgba(255, 253, 249, .92);
+    color: #3A3025;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+/* 来源区：一行小胶囊 + 右侧说明 */
+.rh-srcsec { margin: 6px 0 2px; }
+.rh-srcsec-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 7px;
+}
+.rh-srcsec-head > span {
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: #9C8B72;
+}
+.rh-srcsec-head > em {
+    font-style: normal;
+    font-size: 11.5px;
+    color: #A89880;
+}
+.rh-srcsec .rh-sources { flex-wrap: wrap; }
+/* 源按钮只留名字，去掉原来那行「小说 · 正文」小字（信息冗余） */
+.rh-srcsec .rh-src { padding: 7px 13px; }
+.rh-srcsec .rh-src i { display: none; }
+
+/* 跨源搜索结果：按源分组，每组一个标题 + 一组卡片 */
+.rh-xgroup { margin-bottom: 18px; }
+.rh-xgroup-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 2px 8px;
+    border-bottom: 1px dashed rgba(120, 92, 48, .22);
+    margin-bottom: 12px;
+}
+.rh-xgroup-head b { font-size: 13px; color: #3A3025; }
+.rh-xgroup-head > span {
+    font-size: 11px;
+    color: #8A7A63;
+    background: rgba(120, 92, 48, .10);
+    border-radius: 999px;
+    padding: 2px 8px;
+}
+.rh-xgroup-head .rh-cross-fail {
+    color: #A33A2A;
+    background: rgba(163, 58, 42, .10);
+}
+.rh-xwall { margin-top: 0 !important; }
+.rh-card-meta {
+    font-size: 10.5px;
+    color: #9C8B72;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 夜间皮肤下别用浅色底 */
+[data-v4skin="matinee"] .rh-search-big,
+[data-v4skin="matinee"] .rh-bar select,
+[data-theme="dark"] .rh-search-big,
+[data-theme="dark"] .rh-bar select {
+    background: rgba(28, 24, 20, .86);
+    border-color: rgba(255, 240, 214, .18);
+    color: #ECE7DD;
+}
+[data-v4skin="matinee"] .rh-search-big input,
+[data-theme="dark"] .rh-search-big input { color: #ECE7DD; }
+[data-v4skin="matinee"] .rh-boards,
+[data-theme="dark"] .rh-boards { background: rgba(255, 240, 214, .08); border-color: rgba(255, 240, 214, .16); }
+[data-v4skin="matinee"] .rh-boards button,
+[data-theme="dark"] .rh-boards button { color: #B8AC98; }
+[data-v4skin="matinee"] .rh-boards button.on,
+[data-theme="dark"] .rh-boards button.on { background: #D99A43; color: #1A1613; }
+[data-v4skin="matinee"] .rh-xgroup-head b,
+[data-theme="dark"] .rh-xgroup-head b { color: #ECE7DD; }
+
+/* 书墙错误卡（v6.9.8）：标题 + 可行动说明 + 重试/换源 */
+.rh-error {
+    grid-column: 1 / -1;
+    max-width: 520px;
+    margin: 12px auto;
+    padding: 22px 26px;
+    text-align: center;
+    border: 1px solid rgba(163, 58, 42, .22);
+    border-radius: 14px;
+    background: rgba(163, 58, 42, .05);
+}
+.rh-error-title { font-size: 14.5px; font-weight: 650; color: #8C3325; margin-bottom: 8px; }
+.rh-error-body { font-size: 12.5px; line-height: 1.85; color: #6B5A48; text-align: left; }
+.rh-error-actions { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+.rh-error .rh-retry {
+    font: inherit;
+    font-size: 12.5px;
+    padding: 7px 18px;
+    border-radius: 9px;
+    border: 1px solid rgba(120, 92, 48, .28);
+    background: transparent;
+    color: #3A3025;
+    cursor: pointer;
+}
+.rh-error .rh-retry:hover { background: rgba(120, 92, 48, .10); }
+.rh-error .rh-retry.primary { border-color: #8A5A12; background: #8A5A12; color: #FFFDF9; }
+.rh-error .rh-retry.primary:hover { background: #77500F; }
+[data-v4skin="matinee"] .rh-error,
+[data-theme="dark"] .rh-error { background: rgba(220, 120, 100, .08); border-color: rgba(220, 120, 100, .22); }
+[data-v4skin="matinee"] .rh-error-title,
+[data-theme="dark"] .rh-error-title { color: #E8A090; }
+[data-v4skin="matinee"] .rh-error-body,
+[data-theme="dark"] .rh-error-body { color: #C4B8A4; }

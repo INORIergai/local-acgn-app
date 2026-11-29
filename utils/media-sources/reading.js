@@ -685,7 +685,18 @@ function getAdapter(id) {
 }
 
 function listAdapters() {
-    return Object.values(ADAPTERS).map((a) => ({ id: a.id, name: a.name, kind: a.kind, catalogUrl: a.catalogUrl }));
+    /* board 决定前端把它放在哪个板块：
+         manga    = 漫画
+         novel    = 轻小说 / 出版向小说
+         webnovel = 网文（长篇连载，章节极多）
+       kind 仍是 manga/novel 二值，供 searchAll 与阅读器判断渲染方式。 */
+    return Object.values(ADAPTERS).map((a) => ({
+        id: a.id,
+        name: a.name,
+        kind: a.kind,
+        board: a.board || a.kind,
+        catalogUrl: a.catalogUrl,
+    }));
 }
 
 /** 跨源搜索：并发查所有带 search() 的适配器，单源失败不影响其它源 */

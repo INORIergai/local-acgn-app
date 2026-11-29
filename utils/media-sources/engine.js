@@ -444,11 +444,20 @@ async function grab(url, opts = {}) {
                 if (ips.length) {
                     const { Agent } = require('undici');
                     let idx = 0;
-                    // lookup 回调：返回 DoH 解析出的 IP（轮转），TLS servername 由 undici 保留原 host
+                    /* lookup 回调：返回 DoH 解析出的 IP（轮转），TLS servername 由 undici 保留原 host。
+                       ⚠️ 两个坑（v6.9.8 修）：
+                       1) 我们只解析 A 记录（IPv4），所以 family 必须固定报 4。
+                          以前跟着 undici 传进来的 options.family 走，对方要 6 时就把
+                          IPv4 字符串当 IPv6 解析 → undici 抛 `Invalid IP address: undefined`，
+                          整个请求失败，界面上只看到一句莫名其妙的报错。
+                       2) undici 有时会用 `{ all: true }` 调 lookup，此时回调必须是
+                          `cb(null, [{address, family}])`，否则拿不到地址。 */
                     const lookup = (hostname, options, cb) => {
                         if (typeof options === 'function') { cb = options; options = {}; }
                         const ip = ips[idx++ % ips.length];
-                        if (cb) cb(null, ip, options && options.family === 6 ? 6 : 4);
+                        if (!ip) return cb(new Error('DoH 没有可用的解析结果'));
+                        if (options && options.all) return cb(null, [{ address: ip, family: 4 }]);
+                        cb(null, ip, 4);
                         return ip;
                     };
                     const dispatcher = new Agent({ connect: { lookup } });

@@ -56,6 +56,7 @@ module.exports = function registerBiquge(deps) {
         id: 'biquge365',
         name: '笔趣阁',
         kind: 'novel',
+        board: 'webnovel',
         catalogUrl: ORIGIN + '/',
 
         /* 首页推荐位当书墙：/ 上全是 /book/<id>/ 的卡片 */
