@@ -59,7 +59,7 @@ async function apiJson(url, opts = {}) {
 
 /* 搜索类请求只访问本文件白名单内的固定域名；用户提交的关键词只进 query 参数，
  * 绝不作为 URL/主机使用。任何非 http(s) 或内网/保留地址一律拒绝（SSRF 防线）。 */
-const SEARCH_HOST_ALLOW = new Set(['www.dm5.com', 'manhua.zaimanhua.com', 'komiic.com']);
+const SEARCH_HOST_ALLOW = new Set(['www.dm5.com', 'manhua.zaimanhua.com', 'komiic.com', 'www.lightnovel.fun']);
 function assertSafeSearchHost(u) {
     let url;
     try { url = new URL(u); } catch (e) { throw new Error('搜索地址无效'); }
@@ -227,6 +227,11 @@ const esj = {
             });
         });
         return items.slice(0, 36);
+    },
+    /* ESJ 的站内搜索（/search）需要登录态，未登录会跳回论坛首页，
+       直连拿不到结果；明确抛出原因，让前端显示「该源不支持搜索」而不是空组。 */
+    async search() {
+        throw new Error('ESJ Zone 的搜索需要登录，暂不支持直连搜索；可从书墙目录进入');
     },
     async chapters(detailUrl) {
         const { $, base } = await page(detailUrl, { timeout: 25000 });
@@ -428,8 +433,7 @@ const lightnovel = {
     name: '轻之国度',
     kind: 'novel',
     catalogUrl: 'https://www.lightnovel.fun/',
-    async catalog() {
-        const { $, base } = await page(this.catalogUrl, { timeout: 25000 });
+    async catalog() {        const { $, base } = await page(this.catalogUrl, { timeout: 25000 });
         const byId = new Map();
         $('a[href^="/book/"]').each((i, el) => {
             const href = abs(base, $(el).attr('href') || '');
@@ -449,6 +453,52 @@ const lightnovel = {
             ...it,
             cover: it.cover ? imgProxy(it.cover, base) : ''
         }));
+    },
+    /* 站内搜索：/search?keyword=…&page=1 由服务端渲染，结果卡片是
+       article.search-book-row > a.search-book-link[href="/book/<id>"]，
+       标题在 h2（关键词被拆成多个 <span>，其中 .search-hit 是命中片段）。 */
+    async search(q) {
+        const target = new URL('/search', 'https://www.lightnovel.fun');
+        target.searchParams.set('keyword', String(q));
+        target.searchParams.set('page', '1');
+        assertSafeSearchHost(target.href);
+        const { $, base } = await page(target.href, { timeout: 25000 });
+        const items = [];
+        const seen = new Set();
+        $('article.search-book-row, .search-book-row').each((i, el) => {
+            const link = $(el).find('a[href*="/book/"]').first();
+            const href = abs(base, link.attr('href') || '');
+            const id = (/\/book\/(\d+)/.exec(href) || [])[1];
+            if (!id || seen.has(id)) return;
+            seen.add(id);
+            const name = clean($(el).find('h2').first().text()) || clean(link.attr('title') || '');
+            if (!name) return;
+            const img = $(el).find('img.pc-book-cover-img, img').first();
+            const rawCover = img.attr('src') || img.attr('data-src') || '';
+            /* 元信息是并排的多个 <span>（作者 / 分类 / 更新 / 字数），
+               直接取 .search-book-meta 的整段文本会把相邻字段粘在一起，
+               所以逐 span 判断，只把「作者」那一行当作者。 */
+            let author = '';
+            const metas = [];
+            $(el).find('.search-book-meta span').each((j, sp) => {
+                const txt = clean($(sp).text());
+                if (!txt) return;
+                /* 只认「作者」开头的那一段；作者名里本身可能带冒号
+                   （如「翻譯:殘星塵」），所以不能拿最后一个冒号切。 */
+                const head = txt.replace(/\s+/g, '').slice(0, 3);
+                if (!author && head === '作者：') { author = txt.slice(txt.indexOf('：') + 1).trim(); return; }
+                if (!author && head === '作者:') { author = txt.slice(txt.indexOf(':') + 1).trim(); return; }
+                metas.push(txt);
+            });
+            items.push({
+                name,
+                url: abs(base, '/book/' + id),
+                cover: rawCover ? imgProxy(abs(base, rawCover), base) : '',
+                author,
+                latest: metas.join(' · ').slice(0, 40)
+            });
+        });
+        return items.slice(0, 24);
     },
     async chapters(detailUrl) {
         const { $, base } = await page(detailUrl, { timeout: 25000 });
@@ -494,6 +544,8 @@ const ADAPTERS = {};
 [dm5, zaimanhua, komiic, esj, lightnovel].forEach((a) => { ADAPTERS[a.id] = a; });
 // 轻小说文库适配器独立成文件（.cc 镜像 + GBK + 单章阅读）
 require('./wenku8-reading')({ ADAPTERS, page, clean, abs, imgProxy });
+// 网文适配器独立成文件（笔趣阁：POST 搜索 + 全量目录 + <br> 正文转段落）
+require('./biquge-reading')({ ADAPTERS, page, clean, abs, imgProxy });
 // 次元狗资源索引适配器（最新列表 + 详情元数据 + 原站跳转，无在线阅读）
 require('./ciyuanhou-reading')({ ADAPTERS, page, clean, abs, imgProxy });
 

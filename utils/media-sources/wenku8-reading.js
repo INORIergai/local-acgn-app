@@ -40,6 +40,12 @@ module.exports = function registerWenku8(deps) {
             }
             return items;
         },
+        /* 站内搜索（modules/article/search.php）被 Cloudflare 质询，服务端直连只能拿到
+           「Just a moment...」；不假装成功，也不让前端看到空组 —— 抛明确原因，
+           searchAll 会把这条作为该源的失败说明展示。 */
+        async search() {
+            throw new Error('轻小说文库的站内搜索需要人机验证，暂不支持搜索；可从书墙目录进入');
+        },
         async chapters(detailUrl) {
             assertWenkuHost(detailUrl);
             const { $, base } = await page(detailUrl, { timeout: 25000 });

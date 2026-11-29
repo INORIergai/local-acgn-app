@@ -74,6 +74,7 @@
             vol: $('playerVolume'),
             fsBtn: $('playerFullscreenBtn'),
             floatBtn: $('playerFloatBtn'),
+            detachBtn: $('playerDetachBtn'),
             epBtn: $('playerEpisodesBtn'),
             epBadge: $('playerEpBadge'),
             time: $('playerTime'),
@@ -133,6 +134,43 @@
         if (!target) return;
         if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         else target.requestFullscreen().catch(() => {});
+    }
+
+    /* v6.9.5：真正脱离应用窗口的播放器。
+     * Electron 端在 main.js 里给 /player-window.html 开了独立 BrowserWindow；
+     * 普通浏览器里 window.open 也会得到一个可拖到应用外的系统窗口。
+     * 主播放器随即关闭，进度由独立窗口自己写回。 */
+    function detachPlayer() {
+        const s = window.__cvStream;
+        if (!s || !s.url) {
+            if (typeof window.showNotification === 'function') {
+                window.showNotification('无法独立播放', '当前播放源没有可传递的地址');
+            }
+            return;
+        }
+        const video = els.video;
+        const titleEl = document.getElementById('playerTitle');
+        const data = {
+            url: s.url,
+            kind: s.kind || 'file',
+            title: titleEl ? titleEl.textContent : '播放',
+            episodeId: Number(window.__cvPlayingEpisode) || 0,
+            movieId: Number(s.movieId) || 0,
+            startAt: video ? video.currentTime : 0,
+        };
+        const key = 'cv:detached:' + Date.now() + ':' + Math.random().toString(36).slice(2, 8);
+        try { localStorage.setItem(key, JSON.stringify(data)); } catch (e) { /* 忽略 */ }
+        const w = window.open('/player-window.html?k=' + encodeURIComponent(key), 'cvDetachedPlayer',
+            'popup=yes,width=760,height=470,resizable=yes');
+        if (!w) {
+            try { localStorage.removeItem(key); } catch (e) { /* 忽略 */ }
+            if (typeof window.showNotification === 'function') {
+                window.showNotification('弹窗被拦截', '请允许本站弹窗后重试');
+            }
+            return;
+        }
+        try { w.focus(); } catch (e) { /* 忽略 */ }
+        if (typeof window.closePlayer === 'function') window.closePlayer();
     }
 
     // ----------------------------------------------------------------
@@ -361,13 +399,24 @@
         if (!els || !els.modal) return;
         bound = true;
 
-        const { video, modal, stage, head, resize, playBtn, bigPlay, muteBtn, vol, fsBtn, floatBtn, epBtn } = els;
+        const { video, modal, stage, head, resize, playBtn, bigPlay, muteBtn, vol, fsBtn, floatBtn, detachBtn, epBtn } = els;
 
         playBtn && playBtn.addEventListener('click', togglePlay);
         bigPlay && bigPlay.addEventListener('click', togglePlay);
         fsBtn && fsBtn.addEventListener('click', toggleFullscreen);
         floatBtn && floatBtn.addEventListener('click', (e) => { e.stopPropagation(); setFloat(!floatMode, true); });
+        detachBtn && detachBtn.addEventListener('click', (e) => { e.stopPropagation(); detachPlayer(); });
         epBtn && epBtn.addEventListener('click', (e) => { e.stopPropagation(); openEpisodes(); });
+
+        // 独立播放器关闭后：刷新追番历史（进度由独立窗口自己写回）
+        window.addEventListener('message', (e) => {
+            if (e.origin !== location.origin) return;
+            if (!e.data || e.data.type !== 'cv-detached-closed') return;
+            document.dispatchEvent(new CustomEvent('cv:player-closed'));
+            if (typeof window.showNotification === 'function' && e.data.saved) {
+                window.showNotification('独立播放已结束', '进度已保存，可回到追番页继续');
+            }
+        });
 
         muteBtn && muteBtn.addEventListener('click', () => {
             if (!video) return;

@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.4'
+TAG = 'v6.9.5'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,14 +35,16 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.4：播放器画质 HUD + 按住看原画 + 性能不足自动降档
+COMMIT_MSG = """v6.9.5：网文在线阅读 + 独立播放器窗口 + 在线书进度上服务端
 
-- HUD（I/菜单）：源与输出分辨率、档位、帧耗时、fps、丢帧、缓冲、GPU
-- 按住看原画：内置超分时对比增强前后
-- 质量档持续 >75ms/帧 4 秒自动切效率档（可关）
-- ✨ 生效点亮；快捷键指南补 I；继承 6.9.3 全部画质增强能力
+- 新增网文板块（笔趣阁源：POST 搜索 / 全量目录 / 正文去广告）
+- 独立播放器窗口：可拖出应用外、缩放、置顶，应用照常可用
+- 修复点击播放器外即关闭、键盘泄漏到主界面两个老问题
+- 在线阅读进度上服务端（换设备/清缓存可续读）+ 章节持久缓存（4.06s→0.045s）
+- 小说跨源搜索补 search()，默认源改轻之国度
+- 设置页字号放大（导航 15px / 分类 15px / 搜索框 46px）
 
-版本：6.9.4"""
+版本：6.9.5"""
 
 
 def get_token():

@@ -10,11 +10,12 @@ const router = express.Router();
 const reading = require('../utils/media-sources/reading');
 
 // 只允许访问这几个固定域名；任何其它 host、内网/保留地址一律拒绝
-const ALLOW_HOSTS = new Set(['www.dm5.com', 'manhua.zaimanhua.com', 'komiic.com']);
+const ALLOW_HOSTS = new Set(['www.dm5.com', 'manhua.zaimanhua.com', 'komiic.com', 'www.lightnovel.fun']);
 const SEARCH_ENDPOINTS = [
     'https://www.dm5.com/search',
     'https://manhua.zaimanhua.com/app/v1/search/index',
     'https://komiic.com/api/query',
+    'https://www.lightnovel.fun/search',
 ];
 function assertSafeTargets() {
     for (const u of SEARCH_ENDPOINTS) {

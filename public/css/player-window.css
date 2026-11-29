@@ -1,0 +1,121 @@
+/* ================================================================
+   player-window.css —— 独立播放器窗口（v6.9.5）
+   无边框窗口 + 自绘标题栏；深色固定，不跟随主题（跨窗口读不到皮肤变量）。
+   ================================================================ */
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body {
+    margin: 0;
+    height: 100%;
+    background: #08080a;
+    color: #ece7dd;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    overflow: hidden;
+    user-select: none;
+}
+.dw-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    border: 1px solid rgba(255, 255, 255, .10);
+    border-radius: 10px;
+    overflow: hidden;
+    background: #08080a;
+}
+.dw-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    flex: 0 0 38px;
+    padding: 0 8px 0 12px;
+    background: #14120f;
+    border-bottom: 1px solid rgba(255, 255, 255, .07);
+    -webkit-app-region: drag;      /* Electron 无边框窗口拖拽区 */
+    cursor: move;
+}
+.dw-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #f0a838; box-shadow: 0 0 8px #f0a838;
+    flex: 0 0 auto;
+}
+.dw-title {
+    font-size: 12.5px; font-weight: 600;
+    max-width: 46%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dw-ep {
+    font-size: 10.5px;
+    color: rgba(236, 231, 221, .55);
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 999px;
+    padding: 1px 7px;
+    white-space: nowrap;
+}
+.dw-spacer { flex: 1 1 auto; }
+.dw-btn, .dw-close {
+    -webkit-app-region: no-drag;
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, .12);
+    background: rgba(255, 255, 255, .07);
+    color: #ece7dd;
+    font-size: 13px; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    transition: background .15s ease, transform .15s ease;
+}
+.dw-btn:hover, .dw-close:hover { background: rgba(240, 168, 56, .24); }
+.dw-btn:active, .dw-close:active { transform: scale(.92); }
+.dw-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    background: #000;
+}
+.dw-stage video {
+    width: 100%;
+    height: 100%;
+    display: block;
+    background: #000;
+    object-fit: contain;
+}
+.dw-msg {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    text-align: center;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: rgba(236, 231, 221, .8);
+    background: rgba(0, 0, 0, .72);
+}
+.dw-msg[hidden] { display: none !important; }
+.dw-foot {
+    flex: 0 0 26px;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    font-size: 10.5px;
+    color: rgba(236, 231, 221, .45);
+    background: #14120f;
+    border-top: 1px solid rgba(255, 255, 255, .06);
+}
+.dw-grip {
+    position: absolute;
+    right: 2px; bottom: 2px;
+    width: 18px; height: 18px;
+    cursor: nwse-resize;
+    -webkit-app-region: no-drag;
+}
+.dw-grip::after {
+    content: '';
+    position: absolute;
+    right: 4px; bottom: 4px;
+    width: 9px; height: 9px;
+    border-right: 2px solid rgba(236, 231, 221, .5);
+    border-bottom: 2px solid rgba(236, 231, 221, .5);
+}

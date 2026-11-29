@@ -25,6 +25,7 @@ const engine = require('../utils/media-sources/engine');
 const reading = require('../utils/media-sources/reading');
 const onlineHistory = require('../utils/online-history');
 const streamTokens = require('../utils/media-sources/stream-tokens');
+const readingStore = require('../utils/reading-store');
 const newToken = streamTokens.newToken;
 const ctxOf = streamTokens.ctxOf;
 
@@ -686,9 +687,95 @@ router.get('/reading/chapter', async (req, res) => {
     if (!ad) return res.json({ code: -1, msg: '未知阅读适配器' });
     const url = String(req.query.url || '');
     if (!/^https?:\/\//i.test(url) || hostBlocked(url)) return res.json({ code: -1, msg: '地址不合法' });
+    /* 章节正文先查持久缓存（7 天）：翻回上一章、关掉重开都不该再打一次源站。
+       refresh=1 强制回源（源站补图 / 修错字时用）。 */
+    if (req.query.refresh !== '1') {
+        const hit = readingStore.getChapter(ad.id, url);
+        if (hit) {
+            let content = hit.content;
+            // 漫画正文在库里是图片地址数组的 JSON，取出来要还原成数组
+            if (hit.kind === 'manga') {
+                try { content = JSON.parse(hit.content); } catch (e) { content = []; }
+            }
+            return res.json({
+                code: 0,
+                data: {
+                    kind: hit.kind, title: hit.title, content,
+                    chars: hit.chars, cached: true, fetchedAt: hit.fetchedAt,
+                },
+            });
+        }
+    }
     try {
         const d = await ad.read(url);
-        res.json({ code: 0, data: { kind: ad.kind, ...d } });
+        const kind = ad.kind;
+        // 只有拿到实际内容才写缓存，避免把一次失败/空页钉死 7 天
+        const hasBody = Array.isArray(d.content) ? d.content.length > 0 : !!(d.content && String(d.content).trim());
+        if (hasBody) {
+            readingStore.putChapter(ad.id, url, {
+                kind,
+                title: d.title || '',
+                content: Array.isArray(d.content) ? JSON.stringify(d.content) : String(d.content),
+                chars: d.chars || 0,
+            });
+        }
+        res.json({ code: 0, data: { kind, ...d, cached: false } });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+/* ---------------- 在线阅读进度（跨设备 / 清缓存不丢） ---------------- */
+
+router.post('/reading/position', (req, res) => {
+    const b = req.body || {};
+    if (!b.adapter || !b.bookUrl) return res.json({ code: -1, msg: '缺少 adapter / bookUrl' });
+    try {
+        const row = readingStore.savePosition(b);
+        res.json({ code: 0, data: row });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+router.get('/reading/position', (req, res) => {
+    const adapter = String(req.query.adapter || '');
+    const bookUrl = String(req.query.bookUrl || '');
+    if (!adapter || !bookUrl) return res.json({ code: -1, msg: '缺少 adapter / bookUrl' });
+    try {
+        res.json({ code: 0, data: readingStore.getPosition(adapter, bookUrl) });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+/* 最近在读（在线书），给阅读页顶部「继续阅读」用 */
+router.get('/reading/positions', (req, res) => {
+    try {
+        res.json({ code: 0, data: readingStore.listPositions(req.query.limit) });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+router.delete('/reading/position', (req, res) => {
+    try {
+        readingStore.deletePosition(req.query.adapter, req.query.bookUrl);
+        res.json({ code: 0 });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+router.get('/reading/cache-stats', (req, res) => {
+    try { res.json({ code: 0, data: readingStore.cacheStats() }); }
+    catch (e) { res.json({ code: -1, msg: e.message }); }
+});
+
+router.post('/reading/cache-clear', (req, res) => {
+    try {
+        readingStore.clearChapterCache((req.body && req.body.adapter) || '');
+        res.json({ code: 0, data: readingStore.cacheStats() });
     } catch (e) {
         res.json({ code: -1, msg: e.message });
     }

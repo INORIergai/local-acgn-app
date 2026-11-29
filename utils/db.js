@@ -675,6 +675,43 @@ function migrate() {
     CREATE INDEX IF NOT EXISTS idx_playlist_items_pl ON playlist_items(playlistId);
     CREATE INDEX IF NOT EXISTS idx_playlist_items_movie ON playlist_items(movieId);
   `);
+
+  /* v6.9.5 · 在线阅读（在线书 / 网文）服务端进度 + 章节持久缓存。
+     为什么不复用 media_progress：那张表主键是 (movieId, kind)，只有本地库里
+     有记录的书才有 movieId；在线书的身份是「源 + 源站书籍地址」，不存在 movies 行。
+     硬塞会造出 movieId=0 的孤儿行，还会被外键 CASCADE 语义污染。 */
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS reading_positions (
+      adapter       TEXT    NOT NULL,
+      bookUrl       TEXT    NOT NULL,
+      bookName      TEXT    DEFAULT '',
+      cover         TEXT    DEFAULT '',
+      kind          TEXT    DEFAULT 'novel',
+      chapterIndex  INTEGER DEFAULT 0,
+      chapterName   TEXT    DEFAULT '',
+      chapterUrl    TEXT    DEFAULT '',
+      fraction      REAL    DEFAULT 0,
+      paragraph     INTEGER DEFAULT 0,
+      textOffset    INTEGER DEFAULT 0,
+      totalChapters INTEGER DEFAULT 0,
+      updatedAt     INTEGER DEFAULT 0,
+      PRIMARY KEY (adapter, bookUrl)
+    );
+    CREATE INDEX IF NOT EXISTS idx_reading_positions_updated ON reading_positions(updatedAt DESC);
+
+    CREATE TABLE IF NOT EXISTS online_chapter_cache (
+      adapter     TEXT    NOT NULL,
+      chapterUrl  TEXT    NOT NULL,
+      kind        TEXT    DEFAULT 'novel',
+      title       TEXT    DEFAULT '',
+      content     TEXT    DEFAULT '',
+      chars       INTEGER DEFAULT 0,
+      contentHash TEXT    DEFAULT '',
+      fetchedAt   INTEGER DEFAULT 0,
+      PRIMARY KEY (adapter, chapterUrl)
+    );
+    CREATE INDEX IF NOT EXISTS idx_online_chapter_fetched ON online_chapter_cache(fetchedAt DESC);
+  `);
 }
 
 migrate();

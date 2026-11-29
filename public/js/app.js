@@ -2147,7 +2147,7 @@ async function hardRefreshCurrent() {
     try {
         const special = ['settings', 'annual', 'new-releases', 'scrape-failures',
             'annual-adult', 'new-releases-adult', 'scrape-failures-adult', 'poster-health-adult', 'privacy-history',
-            'watch', 'watch-anime', 'watch-comic', 'watch-novel', 'watch-hanime', 'watch-hub',
+            'watch', 'watch-anime', 'watch-comic', 'watch-novel', 'watch-webnovel', 'watch-hanime', 'watch-hub',
             'guess', 'guess-magic', 'playlists', 'favorites', 'favhub'];
         const view = currentView || 'movies';
         if (special.includes(view)) {
@@ -2304,7 +2304,7 @@ async function refreshCurrentList() {    const scrollY = window.scrollY;
      *   就重新进入该视图，而不是掉进主库。 */
     const specialViews = ['settings', 'annual', 'new-releases', 'scrape-failures', 'poster-health',
         'annual-adult', 'new-releases-adult', 'scrape-failures-adult', 'poster-health-adult', 'privacy-history', 'unwatched-all',
-        'watch', 'watch-anime', 'watch-comic', 'watch-novel', 'watch-hanime', 'watch-hub',
+        'watch', 'watch-anime', 'watch-comic', 'watch-novel', 'watch-webnovel', 'watch-hanime', 'watch-hub',
         'guess', 'guess-magic', 'playlists', 'favorites', 'favhub'];
     if (specialViews.includes(currentView)) {
         try {
@@ -14991,14 +14991,19 @@ function switchView(view) {
             break;
         }
         case 'watch-comic':
-        case 'watch-novel': {
+        case 'watch-novel':
+        case 'watch-webnovel': {
             document.getElementById('movieGrid').style.display = 'none';
             document.getElementById('sortSelect').parentElement.style.display = 'none';
             hideGallery();
-            const isNovel = currentView === 'watch-novel';
-            updateToolbarTitle(isNovel ? '📖 小说在线阅读' : '📚 漫画在线观看');
+            const isNovel = currentView !== 'watch-comic';
+            const isWeb = currentView === 'watch-webnovel';
+            updateToolbarTitle(isWeb ? '📜 网文在线阅读' : (isNovel ? '📖 小说在线阅读' : '📚 漫画在线观看'));
             if (window.MediaSource && window.MediaSource.show) {
-                window.MediaSource.show('read', { adapter: isNovel ? 'esjzone' : 'dm5', kind: isNovel ? 'novel' : 'manga' });
+                window.MediaSource.show('read', {
+                    adapter: isWeb ? 'biquge365' : (isNovel ? 'lightnovel' : 'dm5'),
+                    kind: isNovel ? 'novel' : 'manga'
+                });
             } else if (window.Features && window.Features.showWatch) {
                 window.Features.showWatch(currentView);
             }
@@ -16608,6 +16613,9 @@ async function playMovieInline(id, options = {}) {
     const video = document.getElementById('videoPlayer');
     const videoUrl = `/api/movie/stream?path=${encodeURIComponent(movie.filePath)}`;
     video.src = videoUrl;
+    /* v6.9.5：独立播放器窗口需要原始流地址（HLS 的 blob 地址不能跨窗口） */
+    window.__cvStream = { url: videoUrl, kind: 'file', movieId: movie.id };
+    window.__cvPlayingEpisode = Number(options.episodeId) || 0;
 
     document.getElementById('playerTitle').textContent = prefTitle(movie);
     const av = document.getElementById('playerAvid');
@@ -17228,6 +17236,8 @@ function closePlayer() {
         }).then(r => r.json()).catch(() => {});
     }
     currentPlayerEpisode = 0;
+    window.__cvStream = null;
+    window.__cvPlayingEpisode = 0;
     playerSeq++;   // v4.6.0：作废还在路上的 hls.js 挂载回调
     if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
     if (window.Danmaku) window.Danmaku.stop();
@@ -17284,6 +17294,9 @@ function showVideoPlayer(videoUrl, title = '视频播放', kind = '', startAt = 
     if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
 
     const isHls = kind === 'hls' || /\.m3u8(\?|$)/.test(videoUrl);
+    /* v6.9.5：独立播放器窗口要拿原始地址，不能拿 hls.js 生成的 blob */
+    window.__cvStream = { url: videoUrl, kind: isHls ? 'hls' : (kind || 'file') };
+    window.__cvPlayingEpisode = Number(episodeId) || 0;
     if (isHls) {
         // v4.6.0：hls.js 不再随首屏加载 —— 先按需注入，再决定挂 hls.js 还是交给内核原生播。
         // 注意不能沿用旧写法「window.Hls 不存在就走 video.src」：Android WebView 内核不解 m3u8，

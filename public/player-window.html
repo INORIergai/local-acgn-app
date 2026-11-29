@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CinemaVault · 独立播放</title>
+<link rel="stylesheet" href="css/player-window.css">
+</head>
+<body>
+<div class="dw-shell">
+    <header class="dw-head">
+        <span class="dw-dot"></span>
+        <span class="dw-title" id="dwTitle">加载中…</span>
+        <span class="dw-ep" id="dwEp">独立播放</span>
+        <span class="dw-spacer"></span>
+        <button type="button" class="dw-btn" id="dwBack" title="返回应用">↩</button>
+        <button type="button" class="dw-close" id="dwClose" title="关闭">×</button>
+    </header>
+    <div class="dw-stage">
+        <video id="dwVideo" playsinline controls></video>
+        <div class="dw-msg" id="dwMsg" hidden></div>
+    </div>
+    <footer class="dw-foot"><span id="dwHint">独立播放中 · 进度自动保存 · 可拖到应用窗口外</span></footer>
+    <div class="dw-grip" id="dwGrip" title="拖动缩放"></div>
+</div>
+<script src="js/player-window.js"></script>
+</body>
+</html>

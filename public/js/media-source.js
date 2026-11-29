@@ -300,8 +300,12 @@ window.MediaSource = (function () {
         return `<span class="ms-item-badge ${cls}" title="${esc(m.reason)} · ${m.score}%">${text}<i>${m.score}</i></span>`;
     }
 
-    async function api(path) {
-        const r = await fetch(path);
+    async function api(path, init) {
+        const r = await fetch(path, init ? {
+            method: init.method || 'GET',
+            headers: init.body ? { 'Content-Type': 'application/json' } : undefined,
+            body: init.body,
+        } : undefined);
         const j = await r.json();
         if (j.code !== 0 && j.code != null) throw new Error(j.msg || '接口返回错误');
         if (!j.data || typeof j.data !== 'object') throw new Error('接口返回内容不完整');
@@ -353,7 +357,9 @@ window.MediaSource = (function () {
         if (opts && opts.board) curTab = 'stream';
         if (opts && opts.kind) readKind = opts.kind;
         if (opts && opts.adapter) readAdapter = opts.adapter;
-        else if (opts && opts.kind) readAdapter = opts.kind === 'novel' ? 'esjzone' : 'dm5';
+        /* 默认源要选「一定读得通」的那个：小说的 esjzone 搜索/目录要登录、
+           wenku8 被人机验证挡，只有 lightnovel 与 biquge365 全链路直连。 */
+        else if (opts && opts.kind) readAdapter = opts.kind === 'novel' ? 'lightnovel' : 'dm5';
         if (opts && opts.adapter) curTab = 'read';
         if (opts && opts.kind) curTab = 'read';
         const view = shell();
@@ -636,7 +642,7 @@ window.MediaSource = (function () {
         return last && last.adapter === readAdapter && last.url === readItem.url && last.index === index
             ? Number(last.scroll) || 0 : 0;
     }
-    function saveReadLast(index = readIndex) {
+    function saveReadLast(index = readIndex, immediate) {
         if (!readItem) return;
         try {
             const b = document.getElementById('rdrBody');
@@ -658,6 +664,57 @@ window.MediaSource = (function () {
             }
             localStorage.setItem(LS_READ_SCROLL, JSON.stringify(map));
         } catch (e) { /* 隐私模式写不进就算了 */ }
+        saveReadPositionServer(index, immediate);
+    }
+
+    /* 进度写服务端：localStorage 只是本机兜底（隐私模式/离线），
+       换设备或清缓存后仍要能接着读。节流 5 秒，翻章时立即写。 */
+    let readPosTimer = 0;
+    let readPosLast = { key: '', at: 0 };
+    function saveReadPositionServer(index = readIndex, immediate) {
+        if (!readItem || !readAdapter) return;
+        const key = readAdapter + '|' + readItem.url;
+        const now = Date.now();
+        if (!immediate && key === readPosLast.key && now - readPosLast.at < 5000) return;
+        readPosLast = { key, at: now };
+        const push = () => {
+            const b = document.getElementById('rdrBody');
+            const fraction = b && b.scrollHeight > b.clientHeight
+                ? Math.min(1, Math.max(0, b.scrollTop / (b.scrollHeight - b.clientHeight))) : 0;
+            const ch = readChapters && readChapters[index];
+            try {
+                api('/api/media-source/reading/position', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        adapter: readAdapter,
+                        bookUrl: readItem.url,
+                        bookName: readItem.name || '',
+                        cover: readItem.cover || '',
+                        kind: readKind,
+                        chapterIndex: index,
+                        chapterName: ch ? ch.name : '',
+                        chapterUrl: ch ? ch.url : '',
+                        fraction: Number(fraction.toFixed(3)),
+                        totalChapters: readChapters ? readChapters.length : 0
+                    })
+                }).catch(() => { /* 离线时静默：localStorage 已存 */ });
+            } catch (e) { /* 同上 */ }
+        };
+        clearTimeout(readPosTimer);
+        if (immediate) push();
+        else readPosTimer = setTimeout(push, 1200);
+    }
+
+    /* 从服务端取进度；取不到就退回 localStorage。两者都拿不到返回 null。 */
+    async function loadReadPositionServer(item) {
+        try {
+            const d = await api('/api/media-source/reading/position?adapter=' + encodeURIComponent(readAdapter)
+                + '&bookUrl=' + encodeURIComponent(item.url));
+            if (d && typeof d.chapterIndex === 'number') {
+                return { index: d.chapterIndex, scroll: Number(d.fraction) || 0, fromServer: true };
+            }
+        } catch (e) { /* 落回本地 */ }
+        return null;
     }
 
     function getReadChapter(adapter, url) {
@@ -767,7 +824,7 @@ window.MediaSource = (function () {
                 </div>
                 <div class="rh-cross" id="rhCross" hidden>
                     <div class="rh-cross-bar">
-                        <input id="rhCrossQ" type="search" placeholder="跨源搜索漫画名，如：海贼王" autocomplete="off">
+                        <input id="rhCrossQ" type="search" placeholder="跨源搜索${novel ? '书名' : '漫画名'}，如：${novel ? '无职转生' : '海贼王'}" autocomplete="off">
                         <button class="rh-primary" id="rhCrossGo">搜索</button>
                         <button class="rh-secondary" id="rhCrossClose">收起</button>
                     </div>
@@ -785,7 +842,9 @@ window.MediaSource = (function () {
         kinds.forEach((b) => b.addEventListener('click', () => {
             if (readKind === b.dataset.rhKind) return;
             readKind = b.dataset.rhKind;
-            readAdapter = readKind === 'novel' ? 'esjzone' : 'dm5';
+            /* 默认源要选「一定读得通」的那个：小说的 esjzone 目录页需要登录、
+               wenku8 搜索被人机验证挡，只有 lightnovel 全链路直连可用。 */
+            readAdapter = readKind === 'novel' ? 'lightnovel' : 'dm5';
             readItem = null;
             renderRead(body);
         }));
@@ -840,7 +899,9 @@ window.MediaSource = (function () {
         const input = panel.querySelector('#rhCrossQ');
         if (input) { input.value = q || ''; input.focus(); }
         const groups = panel.querySelector('#rhCrossGroups');
-        if (groups) groups.innerHTML = '<div class="rh-cross-hint">' + (readSwitchMode ? '搜索其它源里的同一部作品，选后接着读' : '输入书名，跨多个漫画源搜索') + '</div>';
+        if (groups) groups.innerHTML = '<div class="rh-cross-hint">' + (readSwitchMode
+            ? '搜索其它源里的同一部作品，选后接着读'
+            : (readKind === 'novel' ? '输入书名，跨多个小说源搜索' : '输入书名，跨多个漫画源搜索')) + '</div>';
         if (q) crossSearch(q);
     }
 
@@ -881,7 +942,7 @@ window.MediaSource = (function () {
                     + (badge ? '<i class="ms-item-badge">' + badge + ' ' + it._score + '%</i>' : '')
                     + (it.latest ? '<small>' + esc(it.latest) + '</small>' : '') + '</button>';
             }).join('') + '</div></div>';
-        }).join('') : '<div class="rh-empty">没有可用的漫画搜索源</div>';
+        }).join('') : '<div class="rh-empty">没有可用的' + (readKind === 'novel' ? '小说' : '漫画') + '搜索源</div>';
         groupsBox.querySelectorAll('[data-g]').forEach((b) => b.addEventListener('click', () => {
             const g = readCrossGroups[Number(b.dataset.g)];
             const it = g && g.items[Number(b.dataset.i)];
@@ -1057,6 +1118,17 @@ window.MediaSource = (function () {
         const last = readLast();
         let resumeIdx = last && last.adapter === readAdapter && last.url === item.url && last.index < chs.length
             ? last.index : -1;
+        /* 服务端进度优先：换设备 / 清了浏览器缓存后，本地 last 是空的，
+           但服务端还记着读到第几章、章内比例。只有本地完全没有记录时才用服务端，
+           因为本地是「最近一次在本机读」的更强信号。 */
+        let serverScroll = null;
+        if (resumeIdx < 0) {
+            const sp = await loadReadPositionServer(item);
+            if (sp && sp.index >= 0 && sp.index < chs.length) {
+                resumeIdx = sp.index;
+                serverScroll = sp.scroll;
+            }
+        }
         if (opts && Number.isInteger(opts.resume) && opts.resume >= 0 && opts.resume < chs.length) resumeIdx = opts.resume;
         // 第四批：换源续读——按章节名在新源里找同一章
         if (opts && opts.resumeName) {
@@ -1065,11 +1137,13 @@ window.MediaSource = (function () {
             if (picked >= 0) resumeIdx = picked;
         }
         // seedScroll：把续读比例写进新源新章的滚动 key，readScrollFor 才能命中
-        if (opts && typeof opts.seedScroll === 'number' && resumeIdx >= 0) {
+        const seedRatio = (opts && typeof opts.seedScroll === 'number') ? opts.seedScroll
+            : (serverScroll != null ? serverScroll : null);
+        if (seedRatio != null && resumeIdx >= 0) {
             try {
                 const map = readScrollMap();
                 const key = readAdapter + '|' + item.url + '|' + resumeIdx;
-                map[key] = { r: Math.max(0, Math.min(1, opts.seedScroll)), at: Date.now() };
+                map[key] = { r: Math.max(0, Math.min(1, seedRatio)), at: Date.now() };
                 localStorage.setItem(LS_READ_SCROLL, JSON.stringify(map));
             } catch (e) { /* 存不进去不影响阅读 */ }
         }
@@ -1166,7 +1240,7 @@ window.MediaSource = (function () {
         if (stopReadRestore) stopReadRestore();
         if (box.classList.contains('on')) {
             if (stopReadRestore) stopReadRestore();
-            saveReadLast(readIndex);
+            saveReadLast(readIndex, true);   // 翻章：立即写服务端，别等节流
         }
         readIndex = index;
         box.classList.add('on');
@@ -1291,7 +1365,7 @@ window.MediaSource = (function () {
     function closeReader() {
         readOpenSeq++;
         if (stopReadRestore) stopReadRestore();
-        saveReadLast();
+        saveReadLast(readIndex, true);   // 关闭阅读器：立即落服务端
         const box = document.getElementById('rdrReader');
         if (box) { box.classList.remove('on'); box.setAttribute('aria-hidden', 'true'); box.innerHTML = ''; }
         document.removeEventListener('keydown', readerKeys);

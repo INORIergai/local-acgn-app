@@ -1480,6 +1480,29 @@ function createWindow() {
 
     // 应用内的 URL 一律在窗口里跑；外部链接丢给系统浏览器
     win.webContents.setWindowOpenHandler(({ url }) => {
+        /* v6.9.5：独立播放器窗口 —— 真 BrowserWindow，可拖到应用外/其他屏幕，置顶。
+           必须放在 BASE 通用放行之前，否则会拿到默认窗口参数。 */
+        if (url.startsWith(BASE + '/player-window.html')) {
+            return {
+                action: 'allow',
+                overrideBrowserWindowOptions: {
+                    width: 760,
+                    height: 470,
+                    minWidth: 360,
+                    minHeight: 220,
+                    frame: false,
+                    resizable: true,
+                    alwaysOnTop: true,
+                    autoHideMenuBar: true,
+                    backgroundColor: '#08080a',
+                    webPreferences: {
+                        contextIsolation: true,
+                        nodeIntegration: false,
+                        spellcheck: false,
+                    },
+                },
+            };
+        }
         if (url.startsWith(BASE)) return { action: 'allow' };
         if (/^https?:/i.test(url)) shell.openExternal(url).catch(() => {});
         return { action: 'deny' };
