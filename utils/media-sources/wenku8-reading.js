@@ -19,13 +19,17 @@ function assertWenkuHost(raw) {
 }
 
 module.exports = function registerWenku8(deps) {
-    const { page, clean, abs, imgProxy } = deps;
+    const { page, clean, abs, imgProxy, engine, searchPage } = deps;
 
     const adapter = {
         id: 'wenku8',
         name: '轻小说文库',
         kind: 'novel',
         catalogUrl: 'https://www.wenku8.cc/',
+        /* 这不是账号登录，是要过一次 Cloudflare 人机验证（cf_clearance）。
+           点 🔑 打开可见窗口，用户点一下「我不是机器人」，Cookie 就存下来了。 */
+        loginUrl: 'https://www.wenku8.cc/',
+        loginNote: '点开后在窗口里完成「人机验证」，之后搜索与在线读取都会自动带上验证 Cookie。',
         async catalog() {
             const { $, base } = await page('https://www.wenku8.cc/sitemap.xml', { timeout: 25000 });
             const locs = $('loc').map((i, el) => clean($(el).text())).get();
@@ -40,12 +44,9 @@ module.exports = function registerWenku8(deps) {
             }
             return items;
         },
-        /* 站内搜索（modules/article/search.php）被 Cloudflare 质询，服务端直连只能拿到
-           「Just a moment...」；不假装成功，也不让前端看到空组 —— 抛明确原因，
-           searchAll 会把这条作为该源的失败说明展示。 */
-        async search() {
-            throw new Error('轻小说文库的站内搜索需要人机验证，暂不支持搜索；可从书墙目录进入');
-        },
+        /* 搜索实现放在 reading.js（那里有统一的 host 白名单与 Cookie 注入），
+           这里只做委托，避免在适配器里再拼一次请求地址。 */
+        async search(q) { return deps.searchWenku8(q); },
         async chapters(detailUrl) {
             assertWenkuHost(detailUrl);
             const { $, base } = await page(detailUrl, { timeout: 25000 });

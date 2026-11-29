@@ -275,6 +275,86 @@ function clearSourceCookies(sourceId) {
         return true;
     } catch (e) { return false; }
 }
+
+/* ------------------------------------------------------------------
+ * v6.9.6 · 按「站点」保存的登录态（视频源与阅读源共用）
+ * ------------------------------------------------------------------
+ * 为什么再按 host 存一份：
+ *   上面那套是按 sourceId 存的，只有视频源（media_sources 配置里有的）才能用。
+ *   在线阅读适配器（ESJ / 轻小说文库 / 轻之国度）不在那张配置里，但它们
+ *   同样需要「用户登录一次、之后一直带 Cookie」。
+ *
+ * 按 host 存的好处是通用的：请求哪个域名就自动带该域名的 Cookie，
+ * 不需要每个适配器各自声明「我该用谁的登录态」。
+ *
+ * 文件名用 host-<域名>.json 与 sourceId 那套（<id>.json）区分开，互不覆盖。
+ * ------------------------------------------------------------------ */
+function sanitizeHost(host) {
+    return String(host || '').toLowerCase().replace(/[^a-z0-9.-]/g, '_').slice(0, 100);
+}
+
+function hostCookieFile(host) {
+    return path.join(COOKIE_DIR, 'host-' + sanitizeHost(host) + '.json');
+}
+
+/** 取某站点的 Cookie 请求头（没有/已过期就返回空串） */
+function hostCookieHeader(host) {
+    try {
+        const h = String(host || '').toLowerCase();
+        if (!h) return '';
+        const f = hostCookieFile(h);
+        if (!fs.existsSync(f)) return '';
+        const arr = JSON.parse(fs.readFileSync(f, 'utf8'));
+        if (!Array.isArray(arr)) return '';
+        const now = Date.now() / 1000;
+        return arr
+            .filter((c) => c && c.name && c.value && (!c.expires || c.expires < 0 || c.expires > now))
+            .map((c) => `${c.name}=${c.value}`)
+            .join('; ');
+    } catch (e) { return ''; }
+}
+
+function saveHostCookies(host, cookies) {
+    try {
+        const h = String(host || '').toLowerCase();
+        if (!h) return false;
+        fs.mkdirSync(COOKIE_DIR, { recursive: true });
+        fs.writeFileSync(hostCookieFile(h), JSON.stringify(cookies || [], null, 2), 'utf8');
+        return true;
+    } catch (e) { return false; }
+}
+
+function clearHostCookies(host) {
+    try {
+        const f = hostCookieFile(host);
+        if (fs.existsSync(f)) fs.unlinkSync(f);
+        return true;
+    } catch (e) { return false; }
+}
+
+/** 该站点有没有存过 Cookie（前端据此显示「已登录 / 去登录」） */
+function hasHostCookies(host) {
+    return !!hostCookieHeader(host);
+}
+
+/** Cookie 摘要：条数 + 最早过期时间，给前端展示「登录态还剩多久」 */
+function hostCookieInfo(host) {
+    try {
+        const f = hostCookieFile(host);
+        if (!fs.existsSync(f)) return { has: false, count: 0, expiresAt: 0 };
+        const arr = JSON.parse(fs.readFileSync(f, 'utf8'));
+        if (!Array.isArray(arr)) return { has: false, count: 0, expiresAt: 0 };
+        const now = Date.now() / 1000;
+        const alive = arr.filter((c) => c && c.name && c.value && (!c.expires || c.expires < 0 || c.expires > now));
+        const real = alive.filter((c) => Number(c.expires) > now).map((c) => Number(c.expires));
+        return {
+            has: alive.length > 0,
+            count: alive.length,
+            // 全是会话 Cookie 时给 0：表示「浏览器关掉前有效」，服务端仍会一直带
+            expiresAt: real.length ? Math.min.apply(null, real) * 1000 : 0,
+        };
+    } catch (e) { return { has: false, count: 0, expiresAt: 0 }; }
+}
 const FAIL_LIMIT = 3;
 const COOLDOWN_MS = 24 * 3600 * 1000;
 
@@ -1377,6 +1457,12 @@ module.exports = {
     sourceCookieHeader,
     saveSourceCookies,
     clearSourceCookies,
+    // v6.9.6：按站点（host）保存的登录态，视频源与阅读源共用
+    hostCookieHeader,
+    saveHostCookies,
+    clearHostCookies,
+    hasHostCookies,
+    hostCookieInfo,
     OVERRIDE_DIR,
     BUILTIN_DIR,
     BLACKLIST_FILE,

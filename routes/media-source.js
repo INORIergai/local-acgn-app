@@ -654,7 +654,63 @@ router.post('/clear-cookie', (req, res) => {
 // 在线阅读（r155 · 阶段3）：漫画章节图 / 小说正文 → 应用内原生阅读器
 // ==================================================================
 router.get('/reading/adapters', (req, res) => {
-    res.json({ code: 0, data: reading.listAdapters() });
+    /* 附带登录态信息：哪些源支持「登录一次长期保持」、当前是否已登录。
+       前端据此显示 🔑 / ✅，用户不用猜为什么某个源搜不到。 */
+    const data = reading.listAdapters().map((a) => {
+        const ad = reading.getAdapter(a.id);
+        const loginUrl = (ad && ad.loginUrl) || '';
+        let host = '';
+        try { host = loginUrl ? new URL(loginUrl).hostname : ''; } catch (e) { host = ''; }
+        return Object.assign({}, a, {
+            loginUrl,
+            loginNote: (ad && ad.loginNote) || '',
+            host,
+            loggedIn: host ? engine.hasHostCookies(host) : false,
+        });
+    });
+    res.json({ code: 0, data });
+});
+
+/* 打开可见窗口让用户登录 / 过验证（长请求，前端必须给 loading 态）。
+   完成后 Cookie 按 host 落盘，之后该站点的所有请求（含阅读适配器）自动带上。 */
+router.post('/reading/login', async (req, res) => {
+    const ad = reading.getAdapter(req.body && req.body.adapter);
+    if (!ad) return res.json({ code: -1, msg: '未知阅读适配器' });
+    if (!ad.loginUrl) return res.json({ code: -1, msg: '这个源不需要登录' });
+    try {
+        const r = await require('../utils/media-sources/verify').verifyHostLogin({
+            url: ad.loginUrl,
+            label: ad.name,
+            timeout: Number(req.body && req.body.timeout) || 180000,
+        });
+        if (r.ok && r.passed) {
+            return res.json({ code: 0, msg: `已保存 ${r.cookies} 条 Cookie，之后会自动保持登录`, data: r });
+        }
+        res.json({ code: 1, msg: r.reason || '没有检测到登录完成', data: r });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+/* 登录态查询：给前端刷新 🔑 / ✅ 用 */
+router.get('/reading/login-state', (req, res) => {
+    const ad = reading.getAdapter(req.query.adapter);
+    if (!ad) return res.json({ code: -1, msg: '未知阅读适配器' });
+    let host = '';
+    try { host = ad.loginUrl ? new URL(ad.loginUrl).hostname : ''; } catch (e) { host = ''; }
+    if (!host) return res.json({ code: 0, data: { host: '', has: false, count: 0, expiresAt: 0 } });
+    res.json({ code: 0, data: Object.assign({ host }, engine.hostCookieInfo(host)) });
+});
+
+/* 清除某站点的登录态（换号 / 想重新登录时用） */
+router.post('/reading/logout', (req, res) => {
+    const ad = reading.getAdapter(req.body && req.body.adapter);
+    if (!ad) return res.json({ code: -1, msg: '未知阅读适配器' });
+    let host = '';
+    try { host = ad.loginUrl ? new URL(ad.loginUrl).hostname : ''; } catch (e) { host = ''; }
+    if (!host) return res.json({ code: -1, msg: '这个源没有登录态' });
+    engine.clearHostCookies(host);
+    res.json({ code: 0, msg: '已清除登录态', data: { host } });
 });
 
 router.get('/reading/catalog', async (req, res) => {

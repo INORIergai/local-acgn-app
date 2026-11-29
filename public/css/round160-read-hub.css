@@ -95,8 +95,34 @@
     text-align: left;
     cursor: pointer;
 }
-.rh-src b { font-size: 12.5px; color: #3A3025; }
+.rh-src b { font-size: 12.5px; color: #3A3025; display: inline-flex; align-items: center; gap: 5px; }
 .rh-src i { font-style: normal; font-size: 10px; color: #8A7A63; letter-spacing: .02em; }
+/* v6.9.6：源按钮上的登录标签。未登录是描边「登录」，已登录是实心「已登录」。
+   左键登录/重新登录，右键退出登录（提示写在 title 里）。 */
+.rh-src-login {
+    font-size: 9.5px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: .02em;
+    padding: 2px 5px;
+    border-radius: 999px;
+    border: 1px solid rgba(138, 90, 18, .45);
+    color: #8A5A12;
+    background: transparent;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+.rh-src-login:hover { background: rgba(138, 90, 18, .16); }
+.rh-src-login.on {
+    border-color: #2F7A47;
+    color: #FFFDF9;
+    background: #2F7A47;
+}
+.rh-src-login.on:hover { background: #26653B; border-color: #26653B; }
+/* 源按钮被选中（深底）时，未登录标签要反过来用浅色描边，否则看不见 */
+.rh-src.on .rh-src-login { border-color: rgba(255, 253, 249, .6); color: #FFFDF9; }
+.rh-src.on .rh-src-login:hover { background: rgba(255, 253, 249, .2); }
+.rh-src.on .rh-src-login.on { border-color: #8FD3A6; background: #2F7A47; color: #FFFDF9; }
 .rh-src.on {
     border-color: #8A5A12;
     background: #8A5A12;

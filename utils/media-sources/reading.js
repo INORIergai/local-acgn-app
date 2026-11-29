@@ -16,12 +16,25 @@ const engine = require('./engine');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
+/**
+ * 该请求该带哪份 Cookie：按目标 host 从 engine 的站点级 Cookie 库里取。
+ * 用户在「🔑 登录」窗口里登录过一次，这里就自动带上，直到 Cookie 过期。
+ */
+function cookieFor(url) {
+    try {
+        return engine.hostCookieHeader(new URL(url).hostname);
+    } catch (e) {
+        return '';
+    }
+}
+
 /** 抓页面；相对地址统一按最终 URL 解析 */
 async function page(url, opts = {}) {
     const r = await engine.grab(url, {
         timeout: opts.timeout || 20000,
         headers: { 'User-Agent': UA, Accept: 'text/html,*/*' },
-        referer: opts.referer || url
+        referer: opts.referer || url,
+        cookie: opts.cookie || cookieFor(url)
     });
     if (!r.ok || !r.text) {
         throw new Error(r.error || ('HTTP ' + r.status));
@@ -49,7 +62,8 @@ async function apiJson(url, opts = {}) {
         body: opts.body,
         timeout: opts.timeout || 20000,
         headers: Object.assign({ 'User-Agent': UA, Accept: 'application/json,*/*' }, opts.headers || {}),
-        referer: opts.referer || url
+        referer: opts.referer || url,
+        cookie: opts.cookie || cookieFor(url)
     });
     if (!r.ok || !r.text) throw new Error(r.error || ('HTTP ' + r.status));
     const j = JSON.parse(r.text);
@@ -59,7 +73,7 @@ async function apiJson(url, opts = {}) {
 
 /* 搜索类请求只访问本文件白名单内的固定域名；用户提交的关键词只进 query 参数，
  * 绝不作为 URL/主机使用。任何非 http(s) 或内网/保留地址一律拒绝（SSRF 防线）。 */
-const SEARCH_HOST_ALLOW = new Set(['www.dm5.com', 'manhua.zaimanhua.com', 'komiic.com', 'www.lightnovel.fun']);
+const SEARCH_HOST_ALLOW = new Set(['www.dm5.com', 'manhua.zaimanhua.com', 'komiic.com', 'www.lightnovel.fun', 'www.esjzone.cc', 'www.wenku8.cc']);
 function assertSafeSearchHost(u) {
     let url;
     try { url = new URL(u); } catch (e) { throw new Error('搜索地址无效'); }
@@ -72,6 +86,59 @@ function assertSafeSearchHost(u) {
     }
     if (!SEARCH_HOST_ALLOW.has(h)) throw new Error('搜索目标不在白名单');
     return u;
+}
+
+/**
+ * 在「固定源站 + 固定路径」上带查询参数抓页面。
+ * 独立成函数是有意的：所有把用户关键词变成请求的地方都只走这一处，
+ * host 必须先过 assertSafeSearchHost，关键词只进 query，不进 path/host。
+ *
+ * @param {string} origin   源站根（常量，如 'https://www.wenku8.cc'）
+ * @param {string} pathname 站内路径（常量）
+ * @param {object} params   查询参数（值里可能含用户关键词）
+ */
+async function searchPage(origin, pathname, params, opts) {
+    const u = new URL(pathname, origin);
+    Object.keys(params || {}).forEach((k) => u.searchParams.set(k, String(params[k])));
+    assertSafeSearchHost(u.href);
+    return page(u.href, Object.assign({ timeout: 25000 }, opts || {}));
+}
+
+/**
+ * 轻小说文库搜索（wenku8.cc）。
+ * 该站搜索页被 Cloudflare 质询，必须带 cf_clearance Cookie 才有结果；
+ * 没有 Cookie 时拿到的是挑战页，这里识别出来并提示用户点 🔑 过一次验证。
+ * 关键词只进 query，主机与路径都是常量，且过 assertSafeSearchHost。
+ */
+async function searchWenku8(q) {
+    const kw = String(q || '').trim().slice(0, 60);
+    if (!kw) return [];
+    const r = await searchPage('https://www.wenku8.cc', '/modules/article/search.php',
+        { searchtype: 'articlename', searchkey: kw }, { referer: 'https://www.wenku8.cc/' });
+    const html = r.html || '';
+    if (/Just a moment|challenge-platform|cf-challenge/i.test(html)) {
+        throw new Error('轻小说文库需要人机验证：点源名字右边的「登录」打开窗口完成一次验证');
+    }
+    const $ = r.$;
+    const items = [];
+    const seen = new Set();
+    // 搜索结果在表格里：tr > td > a[href="/book/<id>.htm"]
+    $('a[href*="/book/"]').each((i, el) => {
+        const href = abs('https://www.wenku8.cc/', $(el).attr('href') || '');
+        const id = (/\/(?:book|novel)\/(\d+)/.exec(href) || [])[1];
+        if (!id || seen.has(id)) return;
+        const name = clean($(el).text());
+        if (!name) return;
+        seen.add(id);
+        items.push({
+            name,
+            url: abs('https://www.wenku8.cc/', '/book/' + id + '.htm'),
+            cover: '',
+            author: '',
+            latest: '',
+        });
+    });
+    return items.slice(0, 24);
 }
 
 // ==================================================================
@@ -198,6 +265,10 @@ const esj = {
     name: 'ESJ Zone',
     kind: 'novel',
     catalogUrl: 'https://www.esjzone.cc/list-1/',
+    /* 登录页：未登录时 /search 会被重定向到论坛首页，搜索、书架、部分章节都要登录。
+       登录表单有「记住我」且默认勾选，勾着登录会拿到长期 Cookie。 */
+    loginUrl: 'https://www.esjzone.cc/my/login',
+    loginNote: '登录后搜索与受限章节可用；勾选「記住我」可长期保持登录。',
     async catalog() {
         const { $, base } = await page(this.catalogUrl, { timeout: 25000 });
         // 同一本书有「封面链接 + 标题链接」两个 a，按 href 合并，别只看第一个空文本链接
@@ -228,10 +299,47 @@ const esj = {
         });
         return items.slice(0, 36);
     },
-    /* ESJ 的站内搜索（/search）需要登录态，未登录会跳回论坛首页，
-       直连拿不到结果；明确抛出原因，让前端显示「该源不支持搜索」而不是空组。 */
-    async search() {
-        throw new Error('ESJ Zone 的搜索需要登录，暂不支持直连搜索；可从书墙目录进入');
+    /* 搜索：登录后 /search 才会返回结果页；未登录会被重定向到论坛首页
+       （判定依据：结果页有 /detail/<id>.html 卡片，论坛页没有）。 */
+    async search(q) {
+        const kw = String(q || '').trim().slice(0, 60);
+        if (!kw) return [];
+        if (!engine.hasHostCookies('www.esjzone.cc')) {
+            throw new Error('ESJ Zone 搜索需要登录：点源名字右边的「登录」登录一次即可长期保持');
+        }
+        const target = new URL('/search', 'https://www.esjzone.cc');
+        target.searchParams.set('keyword', kw);
+        assertSafeSearchHost(target.href);
+        const html = await page(target.href, { timeout: 25000 });
+        const { $, base } = html;
+        const items = [];
+        const seen = new Set();
+        $('a[href*="/detail/"]').each((i, el) => {
+            const href = abs(base, $(el).attr('href') || '');
+            if (!/\/detail\/\d+\.html$/.test(href) || seen.has(href)) return;
+            const name = clean($(el).text()) || clean($(el).attr('title') || '');
+            if (!name) return;
+            seen.add(href);
+            const scope = $(el).closest('.card, article, li, .product-item') || $(el).closest('div');
+            const lazy = scope.find('.lazyload[data-src], img[data-src], img').first();
+            const rawCover = lazy.attr('data-src') || lazy.attr('src') || '';
+            items.push({
+                name,
+                url: href,
+                cover: rawCover ? imgProxy(abs(base, rawCover), base) : '',
+                author: '',
+                latest: clean(scope.find('.card-ep a').first().text()).slice(0, 40)
+            });
+        });
+        if (!items.length) {
+            /* 有 Cookie 但仍是空结果 —— 要么真的没搜到，要么登录态已失效被踢回论坛页。
+               论坛页特征：标题是「論壇」。这种情况要明确说是登录失效，别让用户以为是没结果。 */
+            const title = clean($('title').text());
+            if (/論壇|论坛/.test(title)) {
+                throw new Error('ESJ Zone 登录已失效：重新点 🔑 登录一次');
+            }
+        }
+        return items.slice(0, 24);
     },
     async chapters(detailUrl) {
         const { $, base } = await page(detailUrl, { timeout: 25000 });
@@ -543,9 +651,9 @@ const lightnovel = {
 const ADAPTERS = {};
 [dm5, zaimanhua, komiic, esj, lightnovel].forEach((a) => { ADAPTERS[a.id] = a; });
 // 轻小说文库适配器独立成文件（.cc 镜像 + GBK + 单章阅读）
-require('./wenku8-reading')({ ADAPTERS, page, clean, abs, imgProxy });
+require('./wenku8-reading')({ ADAPTERS, page, clean, abs, imgProxy, engine, searchWenku8 });
 // 网文适配器独立成文件（笔趣阁：POST 搜索 + 全量目录 + <br> 正文转段落）
-require('./biquge-reading')({ ADAPTERS, page, clean, abs, imgProxy });
+require('./biquge-reading')({ ADAPTERS, page, clean, abs, imgProxy, engine, searchPage });
 // 次元狗资源索引适配器（最新列表 + 详情元数据 + 原站跳转，无在线阅读）
 require('./ciyuanhou-reading')({ ADAPTERS, page, clean, abs, imgProxy });
 

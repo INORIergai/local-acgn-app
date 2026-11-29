@@ -870,9 +870,15 @@ window.MediaSource = (function () {
         }
         if (!list.some((a) => a.id === readAdapter)) readAdapter = list[0].id;
         const box = body.querySelector('#rdrAdapters');
+        /* 支持登录的源在按钮上带一个钥匙：未登录 🔑、已登录 ✅。
+           点钥匙不切源，只打开登录窗口——源本身点哪里都能选。 */
         box.innerHTML = list.map((a) => `
             <button class="rh-src${a.id === readAdapter ? ' on' : ''}" data-rdr-src="${esc(a.id)}" role="tab">
-                <b>${esc(a.name)}</b><i>${a.kind === 'manga' ? '漫画 · 章节图' : '小说 · 正文'}</i>
+                <b>${esc(a.name)}${a.loginUrl
+                    ? `<span class="rh-src-login${a.loggedIn ? ' on' : ''}" data-login="${esc(a.id)}" title="${esc(a.loggedIn
+                        ? '已登录 · 左键重新登录，右键退出登录'
+                        : ('未登录 · 左键登录一次即可长期保持。' + (a.loginNote || '')))}">${a.loggedIn ? '已登录' : '登录'}</span>`
+                    : ''}</b><i>${a.kind === 'manga' ? '漫画 · 章节图' : '小说 · 正文'}</i>
             </button>`).join('');
         box.querySelectorAll('[data-rdr-src]').forEach((el) => el.addEventListener('click', () => {
             box.querySelectorAll('[data-rdr-src]').forEach((x) => x.classList.remove('on'));
@@ -881,6 +887,19 @@ window.MediaSource = (function () {
             readItem = null;
             loadReadCatalog(readAdapter);
         }));
+        box.querySelectorAll('[data-login]').forEach((el) => {
+            el.addEventListener('click', (e) => {
+                e.stopPropagation();   // 别把「点钥匙」当成「切源」
+                const meta = list.find((a) => a.id === el.dataset.login);
+                if (meta) openReadLogin(meta, el);
+            });
+            el.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const meta = list.find((a) => a.id === el.dataset.login);
+                if (meta) readLogout(meta, el);
+            });
+        });
         const filter = body.querySelector('#rhFilter');
         filter.value = readQuery;
         filter.addEventListener('input', () => { readQuery = filter.value.trim(); paintReadGrid(); });
@@ -971,6 +990,53 @@ window.MediaSource = (function () {
         }
         readSwitchMode = false;
         openReadChapters(item, finalOpts);
+    }
+
+    /**
+     * 打开「登录 / 过验证」窗口。
+     *
+     * 这是个长请求（最多 3 分钟）：服务端会启动一个可见浏览器，用户在里面
+     * 自己登录或过 Cloudflare 验证，完成后把 Cookie 按站点存下来，
+     * 之后该站点的所有请求（目录 / 章节 / 搜索）都自动带上。
+     *
+     * 交互约定（避免弹窗打断阅读）：
+     *   左键 = 登录 / 重新登录（已登录时覆盖旧 Cookie）
+     *   右键 = 退出登录（清掉该站点的 Cookie）
+     */
+    async function openReadLogin(meta, badgeEl) {
+        if (!meta || !meta.loginUrl) return;
+        if (badgeEl) badgeEl.textContent = '…';
+        notify('请在弹出的窗口里完成登录', `${meta.name} · ${meta.loginNote || '完成一次即可长期保持'}`);
+        let d;
+        try {
+            d = await api('/api/media-source/reading/login', {
+                method: 'POST',
+                body: JSON.stringify({ adapter: meta.id }),
+            });
+        } catch (e) {
+            if (badgeEl) badgeEl.textContent = meta.loggedIn ? '已登录' : '登录';
+            notify('登录未完成', e.message || '窗口已关闭');
+            return;
+        }
+        meta.loggedIn = true;
+        if (badgeEl) { badgeEl.textContent = '已登录'; badgeEl.classList.add('on'); }
+        notify('登录成功', `${meta.name} 已保存 ${d && d.cookies ? d.cookies : ''} 条 Cookie，之后自动保持登录`);
+    }
+
+    /** 右键钥匙 = 退出登录（清 Cookie），让换号 / 失效重来有一个明确出口 */
+    async function readLogout(meta, badgeEl) {
+        if (!meta || !meta.loginUrl) return;
+        try {
+            await api('/api/media-source/reading/logout', {
+                method: 'POST',
+                body: JSON.stringify({ adapter: meta.id }),
+            });
+            meta.loggedIn = false;
+            if (badgeEl) { badgeEl.textContent = '登录'; badgeEl.classList.remove('on'); }
+            notify('已退出登录', `${meta.name} 的登录态已清除`);
+        } catch (e) {
+            notify('退出失败', e.message);
+        }
     }
 
     async function loadReadCatalog(id, force) {

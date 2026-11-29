@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.5'
+TAG = 'v6.9.6'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,16 +35,16 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.5：网文在线阅读 + 独立播放器窗口 + 在线书进度上服务端
+COMMIT_MSG = """v6.9.6：源站登录一次长期保持（ESJ 搜索 / 文库人机验证解除）
 
-- 新增网文板块（笔趣阁源：POST 搜索 / 全量目录 / 正文去广告）
-- 独立播放器窗口：可拖出应用外、缩放、置顶，应用照常可用
-- 修复点击播放器外即关闭、键盘泄漏到主界面两个老问题
-- 在线阅读进度上服务端（换设备/清缓存可续读）+ 章节持久缓存（4.06s→0.045s）
-- 小说跨源搜索补 search()，默认源改轻之国度
-- 设置页字号放大（导航 15px / 分类 15px / 搜索框 46px）
+- 源按钮新增「登录」标签：点开可见窗口登录一次，Cookie 按站点保存并自动复用
+- ESJ Zone 搜索登录后可用；轻小说文库过一次 CF 验证后站内搜索可用
+- 已登录显示绿色「已登录」：左键重新登录，右键退出
+- 登录失效给出明确提示，不再静默返回空结果
+- 登录地址只允许 http/https 且拒绝内网；关键词只进 query，主机路径白名单常量
+- 继承 6.9.5 网文板块 / 独立播放器 / 进度上服务端 / 章节缓存 / 设置字号
 
-版本：6.9.5"""
+版本：6.9.6"""
 
 
 def get_token():
