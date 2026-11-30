@@ -122,6 +122,52 @@ router.post('/open-folder', (req, res) => {
     }
 });
 
+/* ================================================================
+ * v6.9.11 · 手动更新通道
+ * ----------------------------------------------------------------
+ * 镜像和 GitHub 原站会同时不可达（实测 4 个通道全挂）。这种情况下
+ * 「自动下载」无解，必须给用户一条手动路径：
+ *   1) 告诉他该下哪个文件、链接是什么（前端按 repo/tag/name 拼）
+ *   2) 告诉他下完放哪个目录
+ *   3) 下好之后点一下就能装（扫描目录 → 走既有安装流程）
+ * ================================================================ */
+const updaterManual = require('../utils/updater-manual');
+
+router.get('/manual', (req, res) => {
+    try {
+        res.json({ code: 0, data: updaterManual.manualUpdateInfo(updater) });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+router.post('/scan-local', (req, res) => {
+    try {
+        res.json({ code: 0, data: updaterManual.scanLocalInstaller(updater) });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+router.post('/install-local', (req, res) => {
+    try {
+        const name = (req.body && req.body.name) || '';
+        const r = updaterManual.installLocalInstaller(updater, name);
+        /* 与 /install 一致：安装程序已拉起时通知主进程退出，避免占用 exe */
+        if (r.ok && r.mode === 'launch') {
+            try {
+                const fs = require('fs');
+                const path = require('path');
+                fs.writeFileSync(path.join(updater.updateDir(), 'quit-for-install.json'),
+                    JSON.stringify({ at: Date.now() }), 'utf8');
+            } catch (e) { /* 写失败不阻断安装 */ }
+        }
+        res.json(r.ok ? { code: 0, data: r } : { code: -1, msg: r.msg });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
 module.exports = router;
 
 

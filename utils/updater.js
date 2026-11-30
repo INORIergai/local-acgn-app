@@ -60,11 +60,20 @@ const CHECK_CACHE_MS = 5 * 60 * 1000;      // 同一进程内检查结果的缓�
 
 /* 内置 GitHub 下载加速前缀（国内直连 github.com 大文件常卡死）。
  * 这些是公开反向代理，只用于转发 Release 安装包下载；顺序即尝试顺序。
- * 用户可用 config.update.mirrorPrefixes 覆盖；设为空数组可只用原站。 */
+ * 用户可用 config.update.mirrorPrefixes 覆盖；设为空数组可只用原站。
+ *
+ * v6.9.11 实测换序（2026-11-30，逐个用真实资产试下载）：
+ *   ghproxy.net      ✅ 200，返回完整文件（149KB manifest 全量拿到）
+ *   gh-proxy.com     ❌ 转发大文件挂住
+ *   ghfast.top       ❌ 超时 / ECONNRESET
+ *   github.moeyy.xyz ❌ DNS 永久失效（ENOTFOUND）
+ * 以前 ghfast.top 排第一，它挂了以后每次更新都要先白等 30s 超时，
+ * 所以把实测可用的放最前，失效的降级为备选（不同地区/时段可能恢复）。 */
 const DEFAULT_MIRROR_PREFIXES = [
+    'https://ghproxy.net/',
     'https://ghfast.top/',
+    'https://gh-proxy.net/',
     'https://gh-proxy.com/',
-    'https://github.moeyy.xyz/',
 ];
 
 /* ================================================================== 配置 */
@@ -1237,4 +1246,6 @@ module.exports = {
     __setLastCheckForTest(result) { lastCheck = result ? { at: Date.now(), result } : null; },
     normalizeManifest,      // M2：snake_case → camelCase 字段转换
     manifestAssetName,      // M2：cv-manifest-<ver>.json 命名
+    /** v6.9.11：手动更新通道要读最近一次检查结果（repo/tag/assets） */
+    lastCheckResult() { return lastCheck ? lastCheck.result : null; },
 };

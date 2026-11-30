@@ -7907,6 +7907,8 @@ async function loadUpdateStatus() {
             document.getElementById('updNewBox').style.display = '';
             startUpdatePolling();
         }
+        /* v6.9.11：状态里已有 tag/资产 → 顺手把手动更新面板的链接补上 */
+        loadUpdateManual(true).catch(() => {});
     } catch (e) {
         console.warn('[更新] 状态读取失败', e);
     }
@@ -8031,8 +8033,18 @@ async function downloadIncrementalUpdate() {
         }
     } catch (e) {
         stopIncPolling();
-        if (text) text.innerHTML = '<span class="upd-warn">' + updEsc(e.message) + '</span>';
-        showNotification('增量更新失败', e.message);
+        /* v6.9.11：所有通道都失败时，光说"失败"没用 —— 直接把用户引到手动更新面板，
+           并把该下的文件名摆出来（面板就在同一个设置分组下面）。 */
+        if (text) {
+            text.innerHTML = '<span class="upd-warn">' + updEsc(e.message) + '</span>'
+                + '<br><span style="font-size:12px;opacity:.8;">下面是「手动更新」：拿链接自己下载，放进下载目录后点扫描即可安装。</span>';
+        }
+        showNotification('更新下载失败', '所有下载通道都不通，已切到「手动更新」，请看下方面板');
+        loadUpdateManual(true).catch(() => {});
+        const mb = document.getElementById('updManualBox');
+        if (mb && mb.scrollIntoView) {
+            try { mb.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (err) { /* 忽略 */ }
+        }
     }
 }
 function stopIncPolling() { if (updIncTimer) { clearInterval(updIncTimer); updIncTimer = null; } }
@@ -8181,6 +8193,129 @@ function openUpdateFolder() {
 function openUpdateReleasePage() {
     const url = updReleaseUrl || 'https://github.com/INORIergai/local-acgn-app/releases';
     window.open(url, '_blank');
+}
+
+/* ================================================================
+ * v6.9.11 · 手动更新（镜像全挂时的唯一出路）
+ * ----------------------------------------------------------------
+ * 后端只给数据（repo / tag / 资产名 / 下载目录），链接在这里拼。
+ * 用户拿浏览器或下载工具下好，放进同一个目录，点「扫描本地安装包」
+ * 就能走既有的安装流程（Setup 直接拉起，Portable 打开目录提示替换）。
+ * ================================================================ */
+let updManualCache = null;
+
+async function loadUpdateManual(force) {
+    if (updManualCache && !force) return updManualCache;
+    try {
+        const r = await request('/api/update/manual', { timeout: 12000 });
+        updManualCache = (r && r.data) || {};
+    } catch (e) {
+        updManualCache = {};
+    }
+    const dirEl = document.getElementById('updManualDir');
+    if (dirEl) dirEl.textContent = updManualCache.downloadDir || '（取不到下载目录）';
+
+    const box = document.getElementById('updManualAssets');
+    if (box) {
+        const assets = updManualCache.assets || [];
+        if (!assets.length) {
+            box.innerHTML = '<div style="font-size:12px;color:var(--text-muted);">先点上面的「🔄 检查更新」，这里才会列出这一版的文件名和链接。</div>';
+        } else {
+            box.innerHTML = assets.map((a, i) => {
+                /* GitHub API 给了真实直链就用，没有就按 repo/tag/name 拼 */
+                const url = a.url || (updManualCache.repo && updManualCache.tag
+                    ? 'https://github.com/' + updManualCache.repo + '/releases/download/'
+                      + updManualCache.tag + '/' + a.name
+                    : '');
+                const mb = a.size ? (a.size / 1048576).toFixed(1) + ' MB' : '';
+                return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);">'
+                    + '<span style="flex:1;min-width:0;font-size:12.5px;font-family:var(--font-mono);word-break:break-all;">' + escapeHtml(a.name) + '</span>'
+                    + (mb ? '<span style="font-size:11.5px;color:var(--text-muted);flex:0 0 auto;">' + mb + '</span>' : '')
+                    + '<button class="btn btn-sm btn-secondary" data-copy-url="' + i + '">复制链接</button>'
+                    + '</div>';
+            }).join('');
+            box.querySelectorAll('[data-copy-url]').forEach((b) => b.addEventListener('click', () => {
+                const a = assets[Number(b.dataset.copyUrl)];
+                const url = a && (a.url || (updManualCache.repo && updManualCache.tag
+                    ? 'https://github.com/' + updManualCache.repo + '/releases/download/'
+                      + updManualCache.tag + '/' + a.name
+                    : ''));
+                if (!url) return;
+                const done = () => showNotification('链接已复制', '用浏览器或下载工具打开这个链接下载');
+                const fail = () => showNotification('复制失败，请手动复制', url);
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(url).then(done).catch(fail);
+                } else {
+                    fail();
+                }
+            }));
+        }
+    }
+    return updManualCache;
+}
+
+function openUpdateManualRelease() {
+    const repo = (updManualCache && updManualCache.repo) || 'INORIergai/local-acgn-app';
+    window.open('https://github.com/' + repo + '/releases/latest', '_blank');
+}
+
+async function scanLocalUpdate() {
+    const msg = document.getElementById('updManualMsg');
+    const foundBox = document.getElementById('updManualFound');
+    if (msg) msg.textContent = '正在扫描…';
+    if (foundBox) foundBox.innerHTML = '';
+    let d = null;
+    try {
+        const r = await request('/api/update/scan-local', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({}),
+            timeout: 20000,
+        });
+        d = (r && r.data) || {};
+    } catch (e) {
+        if (msg) msg.textContent = '扫描失败：' + e.message;
+        return;
+    }
+    const found = d.found || [];
+    if (msg) {
+        msg.textContent = found.length
+            ? '找到 ' + found.length + ' 个可用的新版本安装包'
+            : '目录里没有比当前版本（v' + (d.currentVersion || '?') + '）更新的安装包。'
+              + '请确认文件名是 CinemaVault-Setup-x.y.z.exe 这种格式，且已下载完整（>50MB）。';
+    }
+    if (foundBox && found.length) {
+        foundBox.innerHTML = found.map((f, i) => {
+            const mb = (f.size / 1048576).toFixed(1);
+            return '<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;">'
+                + '<span style="flex:1;min-width:0;">'
+                + '<b style="font-size:12.5px;">v' + escapeHtml(f.version) + '</b>'
+                + '<span style="font-size:11.5px;color:var(--text-muted);margin-left:8px;">' + mb + ' MB</span>'
+                + '<div style="font-size:11px;color:var(--text-muted);font-family:var(--font-mono);word-break:break-all;">' + escapeHtml(f.name) + '</div>'
+                + '</span>'
+                + '<button class="btn btn-sm" style="background:var(--primary);flex:0 0 auto;" data-install-local="' + i + '">安装这个</button>'
+                + '</div>';
+        }).join('');
+        foundBox.querySelectorAll('[data-install-local]').forEach((b) => b.addEventListener('click', async () => {
+            const f = found[Number(b.dataset.installLocal)];
+            if (!f) return;
+            b.disabled = true;
+            b.textContent = '正在启动…';
+            try {
+                const r2 = await request('/api/update/install-local', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: f.name }),
+                    timeout: 30000,
+                });
+                showNotification('已开始安装', (r2 && r2.data && r2.data.msg) || '按提示完成升级');
+            } catch (e) {
+                b.disabled = false;
+                b.textContent = '安装这个';
+                showNotification('安装失败', e.message);
+            }
+        }));
+    }
 }
 
 /** 启动后延迟提示一次：后端 5 秒时已静默查过，这里只负责把结果说出来 */
@@ -9978,6 +10113,30 @@ function renderSettings(config) {
                         </p>
                         <div id="updInstallMsg" style="font-size:12px;color:var(--text-muted);margin-top:8px;"></div>
                     </div>
+
+                    <!-- v6.9.11：手动更新通道。镜像与 GitHub 同时不可达时，
+                         自动下载无解，这里给「拿链接 → 自己下 → 放目录 → 一键装」的闭环。 -->
+                    <div class="settings-group" id="updManualBox">
+                        <div class="settings-group-title">🛠 下载不动了？手动更新</div>
+                        <p class="upd-hint" style="font-size:12px;color:var(--text-muted);margin:0 0 10px;line-height:1.7;">
+                            当加速镜像和 GitHub 原站同时连不上时，用浏览器 / 迅雷 / IDM 手动下载安装包，
+                            放进下面的目录，再点「扫描本地安装包」就能装。
+                        </p>
+                        <div class="settings-item" style="align-items:flex-start;">
+                            <label>下载目录</label>
+                            <div style="flex:1;min-width:0;">
+                                <div id="updManualDir" style="font-size:12px;font-family:var(--font-mono);word-break:break-all;color:var(--text);">读取中…</div>
+                            </div>
+                        </div>
+                        <div id="updManualAssets" style="margin:10px 0;"></div>
+                        <div class="upd-action-row">
+                            <button class="btn btn-sm" onclick="openUpdateManualRelease()">🌐 打开 Release 页</button>
+                            <button class="btn btn-sm btn-secondary" onclick="openUpdateFolder()">📁 打开下载目录</button>
+                            <button class="btn btn-sm" style="background:var(--primary);" onclick="scanLocalUpdate()">🔍 扫描本地安装包</button>
+                        </div>
+                        <div id="updManualMsg" style="font-size:12px;color:var(--text-muted);margin-top:8px;"></div>
+                        <div id="updManualFound" style="margin-top:10px;"></div>
+                    </div>
                 </section>
 
                 <!-- ℹ️ 关于 -->
@@ -10025,6 +10184,8 @@ function renderSettings(config) {
     // round31：填充真实版本号。后端启动时已静默查过 GitHub 并缓存 5 分钟，
     // 所以这里通常瞬间就有结果，不必等一次网络往返。
     loadUpdateStatus();
+    /* v6.9.11：手动更新面板（下载目录 / 资产链接）跟着版本区块一起就绪 */
+    loadUpdateManual().catch(() => { /* 取不到就不显示链接，不影响其它设置 */ });
     // round36 P0-5：构建信息面板
     loadBuildInfo();
 }

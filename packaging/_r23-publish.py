@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.10'
+TAG = 'v6.9.11'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,14 +35,14 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.10：新增追漫剧
+COMMIT_MSG = """v6.9.11：手动更新通道 + 镜像换序
 
-- 追漫剧页（TMDB 动画剧集 + MacCMS 源，与追番/追剧同一套视图）
-- 追剧/追漫剧新剧表按日期分组、热门排行用 TMDB 趋势
-- 三个追更页按 type 完全隔离，共用播放链路
-- 继承 6.9.9 追剧/阅读界面/播放器拖动/DoH 修复
+- 新增手动更新：列出资产链接/大小、显示下载目录、扫描本地安装包一键装
+- 更新失败自动跳转手动面板，不再只给一句报错
+- 镜像换序：ghproxy.net 实测可用提到第一，移除 DNS 失效的 moeyy
+- 安全：只认下载目录内合法文件名，拒绝路径穿越，<50MB 视为不完整
 
-版本：6.9.10"""
+版本：6.9.11"""
 
 
 def get_token():
