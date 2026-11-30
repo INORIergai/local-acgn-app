@@ -8293,6 +8293,65 @@ function openUpdateManualRelease() {
     window.open('https://github.com/' + repo + '/releases/latest', '_blank');
 }
 
+/* ================================================================
+ * v6.9.15 · 缓存管理（设置 → 版本与更新）
+ * 用户实测 C 盘被海报缓存吃掉 3GB，这里给出「在哪 / 多大 / 一键清」。
+ * ================================================================ */
+function fmtBytes(n) {
+    const v = Number(n) || 0;
+    if (v >= 1073741824) return (v / 1073741824).toFixed(2) + ' GB';
+    if (v >= 1048576) return (v / 1048576).toFixed(1) + ' MB';
+    if (v >= 1024) return (v / 1024).toFixed(0) + ' KB';
+    return v + ' B';
+}
+
+async function refreshUpdateCacheInfo() {
+    const pathEl = document.getElementById('updCachePath');
+    const totalEl = document.getElementById('updCacheTotal');
+    const partsEl = document.getElementById('updCacheParts');
+    const msgEl = document.getElementById('updCacheMsg');
+    if (msgEl) msgEl.textContent = '正在统计…';
+    let d = null;
+    try {
+        const r = await request('/api/update/cache-info', { timeout: 20000 });
+        d = (r && r.data) || {};
+    } catch (e) {
+        if (msgEl) msgEl.textContent = '统计失败：' + e.message;
+        return;
+    }
+    if (pathEl) pathEl.textContent = d.cacheRoot || '（未知）';
+    if (totalEl) totalEl.textContent = '共 ' + fmtBytes(d.total);
+    if (partsEl) {
+        const parts = d.parts || [];
+        partsEl.innerHTML = parts.length
+            ? parts.map((p) => '<div style="display:flex;gap:10px;padding:4px 0;font-size:12px;border-bottom:1px solid var(--border);">'
+                + '<span style="flex:1;font-family:var(--font-mono);">' + escapeHtml(p.name) + '</span>'
+                + '<span style="color:var(--text-muted);">' + fmtBytes(p.size) + '</span></div>').join('')
+            : '<div style="font-size:12px;color:var(--text-muted);">缓存目录是空的</div>';
+    }
+    if (msgEl) msgEl.textContent = '';
+}
+
+async function cleanUpdateCache(only) {
+    const msgEl = document.getElementById('updCacheMsg');
+    if (msgEl) msgEl.textContent = '正在清理…';
+    try {
+        const r = await request('/api/update/cache-clear', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ only: only || '' }),
+            timeout: 60000,
+        });
+        const d = (r && r.data) || {};
+        showNotification('缓存已清理', '释放了 ' + (d.removed || 0) + ' 项，封面会在浏览时自动重新生成');
+    } catch (e) {
+        if (msgEl) msgEl.textContent = '清理失败：' + e.message;
+        showNotification('清理失败', e.message);
+        return;
+    }
+    refreshUpdateCacheInfo();
+}
+
 async function scanLocalUpdate() {
     const msg = document.getElementById('updManualMsg');
     const foundBox = document.getElementById('updManualFound');
@@ -10171,6 +10230,30 @@ function renderSettings(config) {
                         <div id="updManualMsg" style="font-size:12px;color:var(--text-muted);margin-top:8px;"></div>
                         <div id="updManualFound" style="margin-top:10px;"></div>
                     </div>
+
+                    <!-- v6.9.15：缓存管理。海报缓存实测能到 3GB，必须让用户看得见、清得掉。 -->
+                    <div class="settings-group" id="updCacheBox">
+                        <div class="settings-group-title">🗂 缓存位置与清理</div>
+                        <p class="upd-hint" style="font-size:12px;color:var(--text-muted);margin:0 0 10px;line-height:1.7;">
+                            海报、封面、浏览器配置都算缓存，删掉会自动重新生成（不影响片库与进度）。
+                            6.9.15 起缓存默认放在安装盘（跟 exe 同目录的 <code>CinemaVault-Cache</code>），
+                            老版本留在 C 盘 <code>AppData</code> 里的缓存会在升级后自动搬过去。
+                        </p>
+                        <div class="settings-item" style="align-items:flex-start;">
+                            <label>缓存目录</label>
+                            <div style="flex:1;min-width:0;">
+                                <div id="updCachePath" style="font-size:12px;font-family:var(--font-mono);word-break:break-all;color:var(--text);">读取中…</div>
+                                <div id="updCacheTotal" style="font-size:12px;color:var(--text-muted);margin-top:2px;"></div>
+                            </div>
+                        </div>
+                        <div id="updCacheParts" style="margin:10px 0;"></div>
+                        <div class="upd-action-row">
+                            <button class="btn btn-sm" onclick="cleanUpdateCache('')">🧹 清理全部缓存</button>
+                            <button class="btn btn-sm btn-secondary" onclick="cleanUpdateCache('posters')">只清海报</button>
+                            <button class="btn btn-sm btn-secondary" onclick="refreshUpdateCacheInfo()">↻ 重新统计</button>
+                        </div>
+                        <div id="updCacheMsg" style="font-size:12px;color:var(--text-muted);margin-top:8px;"></div>
+                    </div>
                 </section>
 
                 <!-- ℹ️ 关于 -->
@@ -10220,6 +10303,8 @@ function renderSettings(config) {
     loadUpdateStatus();
     /* v6.9.11：手动更新面板（下载目录 / 资产链接）跟着版本区块一起就绪 */
     loadUpdateManual().catch(() => { /* 取不到就不显示链接，不影响其它设置 */ });
+    /* v6.9.15：缓存位置与大小（海报缓存能到几 GB，用户要看得见） */
+    refreshUpdateCacheInfo().catch(() => {});
     // round36 P0-5：构建信息面板
     loadBuildInfo();
 }

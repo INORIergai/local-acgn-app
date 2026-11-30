@@ -20,6 +20,7 @@ const config = require('./config');
 const KmoeCrawler = require('./crawler/kmoe');
 const fs = require('fs');
 const path = require('path');
+const { cacheSub } = require('./cache-paths');
 
 const WINDOW_DAYS = Number(config.newRelease?.windowDays || 30);
 const COMICS_PER_RUN = Number(config.newRelease?.comicsPerRun || 40);
@@ -31,7 +32,7 @@ const REQ_INTERVAL = Number(config.comic?.requestInterval || 3500);
 const NET_BACKOFF_MS = Number(config.comic?.netBackoffMs || 8000);
 
 // 封面缓存目录：与海报缓存共用，走 /api/movie/poster/{name} 可直接读
-const COVER_CACHE_DIR = path.resolve(__dirname, '../cache/posters');
+const COVER_CACHE_DIR = cacheSub('posters');
 const DOWNLOAD_COVERS = config.newRelease?.downloadCovers !== false;
 const COVER_INTERVAL = Number(config.newRelease?.coverInterval || 700);
 

@@ -19,6 +19,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { cacheSub } = require('./cache-paths');
 const crypto = require('crypto');
 const { request } = require('./updater');
 
@@ -33,8 +34,8 @@ function runtimeDir() {
     return path.join(__dirname, '..');
 }
 
-const CACHE_FILE = path.join(runtimeDir(), 'cache', 'acg-rank.json');
-const COVER_DIR = path.join(runtimeDir(), 'cache', 'acg-cover');
+const CACHE_FILE = cacheSub('acg-rank.json');
+const COVER_DIR = cacheSub('acg-cover');
 
 let memCache = null;      // { acghub: {...}, fankuhub: {...} }
 let memCacheAt = 0;
@@ -450,7 +451,7 @@ async function fetchVndbDetail(id) {
 
 const BGM_EP = 'https://api.bgm.tv';
 const BGM_UA = 'CinemaVault/1.3 (local personal media library)';
-const BGM_MAP_FILE = path.join(runtimeDir(), 'cache', 'bgm-title-map.json');
+const BGM_MAP_FILE = cacheSub('bgm-title-map.json');
 let bgmMap = null;
 let bgmMapSaveTimer = null;
 

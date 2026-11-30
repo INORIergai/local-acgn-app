@@ -30,6 +30,7 @@ const express = require('express');
 const router = express.Router();
 const fs = require('fs');
 const path = require('path');
+const { cacheSub } = require('../utils/cache-paths');
 const { load } = require('cheerio');
 const zlib = require('zlib');
 const config = require('../utils/config');
@@ -263,7 +264,7 @@ function runtimeDir() {
   if (process.env.APPDATA) return path.join(process.env.APPDATA, 'CinemaVault', 'runtime');
   return path.join(__dirname, '..');
 }
-const JAR_FILE = path.join(runtimeDir(), 'cache', 'site-cookies.json');
+const JAR_FILE = cacheSub('site-cookies.json');
 
 /** 启动时把上次登录的会话读回来（过期的不读）。 */
 function loadJar() {

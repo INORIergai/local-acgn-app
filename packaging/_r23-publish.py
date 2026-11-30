@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.14'
+TAG = 'v6.9.15'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,15 +35,14 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.14：下载链路逐环节验证 + 镜像按大文件重排
+COMMIT_MSG = """v6.9.15：缓存移出程序目录，C 盘释放 4GB
 
-- 真下 245MB 验证落盘（磁盘=声明值、MZ 头合法）
-- gh-proxy.com 提到第一（唯一能下大文件的镜像）
-- 小文件走 API 直连、大文件走镜像；镜像/API 一律不走代理
-- 每源独立临时文件；跨版缺 patch 立即回退；回退沿用用户所选包
-- 继承 6.9.13 的 pipe 落盘修复
+- 新增 utils/cache-paths.js：缓存根默认跟 exe 同盘（CinemaVault-Cache）
+- 12 处缓存路径统一改走 cacheSub（海报/ACG封面/浏览器 profile/站点cookie）
+- 升级时自动迁移 runtime/cache 与 .user-browser-data，原位置留 junction
+- 设置页新增「缓存位置与清理」：显示大小、清理全部/只清海报
 
-版本：6.9.14"""
+版本：6.9.15"""
 
 
 def get_token():

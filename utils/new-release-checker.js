@@ -29,6 +29,7 @@ const { searchJavBusByActress } = require('./crawler/javbus');
 const { downloadPoster, getPosterCacheName } = require('./poster-fetcher');
 const config = require('./config');
 const path = require('path');
+const { cacheSub } = require('./cache-paths');
 const fs = require('fs');
 
 // ============ 可调参数 ============
@@ -41,7 +42,7 @@ const COVER_INTERVAL = Number(config.newRelease?.coverInterval || 700);   // 封
 const DOWNLOAD_COVERS = config.newRelease?.downloadCovers !== false;      // 是否落盘封面
 
 // 封面缓存目录（与海报缓存同一个，走 /api/movie/poster/{name} 直接能读）
-const COVER_CACHE_DIR = path.resolve(__dirname, '../cache/posters');
+const COVER_CACHE_DIR = cacheSub('posters');
 
 class NewReleaseChecker {
     constructor() {

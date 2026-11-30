@@ -168,6 +168,93 @@ router.post('/install-local', (req, res) => {
     }
 });
 
+/* ================================================================
+ * v6.9.15 · 缓存管理
+ * ----------------------------------------------------------------
+ * 用户实测 C 盘被吃掉 4.5 GB（海报缓存 3 GB + 浏览器 profile 790 MB）。
+ * 6.9.15 起缓存默认落到安装盘，但：
+ *   1) 老用户升级后需要知道自己的缓存在哪、多大；
+ *   2) 需要能一键清掉（海报会重新生成，不是数据）。
+ * ================================================================ */
+const cachePaths = require('../utils/cache-paths');
+
+/** 统计一个目录的大小（只往下两层，够用且快） */
+function dirSize(dir, depth) {
+    const fs2 = require('fs');
+    const path2 = require('path');
+    let total = 0;
+    try {
+        const entries = fs2.readdirSync(dir, { withFileTypes: true });
+        for (const e of entries) {
+            const p = path2.join(dir, e.name);
+            try {
+                if (e.isDirectory()) {
+                    total += (depth > 0) ? dirSize(p, depth - 1) : 0;
+                } else if (e.isFile()) {
+                    total += fs2.statSync(p).size;
+                }
+            } catch (err) { /* 单个文件读不到就跳过 */ }
+        }
+    } catch (e) { /* 目录不存在 */ }
+    return total;
+}
+
+router.get('/cache-info', (req, res) => {
+    try {
+        const fs2 = require('fs');
+        const path2 = require('path');
+        const root = cachePaths.cacheRoot();
+        const parts = [];
+        let total = 0;
+        let names = [];
+        try { names = fs2.readdirSync(root); } catch (e) { names = []; }
+        for (const name of names) {
+            const p = path2.join(root, name);
+            let size = 0;
+            try {
+                size = fs2.statSync(p).isDirectory() ? dirSize(p, 2) : fs2.statSync(p).size;
+            } catch (e) { continue; }
+            parts.push({ name, size });
+            total += size;
+        }
+        parts.sort((a, b) => b.size - a.size);
+        res.json({
+            code: 0,
+            data: {
+                cacheRoot: root,
+                total,
+                parts: parts.slice(0, 8),
+            },
+        });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+router.post('/cache-clear', (req, res) => {
+    try {
+        const fs2 = require('fs');
+        const path2 = require('path');
+        const root = cachePaths.cacheRoot();
+        const only = String((req.body && req.body.only) || '').replace(/[^a-zA-Z0-9._-]/g, '');
+        let removed = 0;
+        if (only) {
+            const p = path2.join(root, only);
+            if (fs2.existsSync(p)) { fs2.rmSync(p, { recursive: true, force: true }); removed = 1; }
+        } else {
+            let names = [];
+            try { names = fs2.readdirSync(root); } catch (e) { names = []; }
+            for (const name of names) {
+                const p = path2.join(root, name);
+                try { fs2.rmSync(p, { recursive: true, force: true }); removed++; } catch (e) { /* 占用中跳过 */ }
+            }
+        }
+        res.json({ code: 0, data: { cacheRoot: root, removed, only } });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
 module.exports = router;
 
 

@@ -103,12 +103,9 @@ const BDATA_ZH = { at: 0, map: null };
 const BDATA_TTL = 7 * 24 * 60 * 60 * 1000;
 async function getBdataTitleZh() {
     if (BDATA_ZH.map && Date.now() - BDATA_ZH.at < TTL) return BDATA_ZH.map;
-    const bpath = require('path');
     const bfs = require('fs');
-    const dir = (process.env.APPDATA
-        ? bpath.join(process.env.APPDATA, 'CinemaVault', 'runtime')
-        : bpath.join(__dirname, '..'));
-    const file = bpath.join(dir, 'cache', 'bangumi-data-zh.json');
+    /* v6.9.15：走统一缓存根，别再硬编码 %APPDATA%/.../runtime/cache */
+    const file = require('./cache-paths').cacheSub('bangumi-data-zh.json');
     // 1) 盘缓存新鲜 → 直接用（重启后零网络开销）
     try {
         const j = JSON.parse(bfs.readFileSync(file, 'utf8'));

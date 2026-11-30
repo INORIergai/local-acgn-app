@@ -15,6 +15,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { cacheSub } = require('./cache-paths');
 const config = require('./config');
 const { request } = require('./updater');
 const { normalizeTitle, titleScore } = require('./series-online');
@@ -29,7 +30,7 @@ function runtimeDir() {
     if (process.env.APPDATA) return path.join(process.env.APPDATA, 'CinemaVault', 'runtime');
     return path.join(__dirname, '..');
 }
-const CACHE_FILE = path.join(runtimeDir(), 'cache', 'series-ratings.json');
+const CACHE_FILE = cacheSub('series-ratings.json');
 
 let cache = null;
 let saveTimer = null;

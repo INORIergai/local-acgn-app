@@ -23,6 +23,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { cacheSub } = require('./cache-paths');
 const crypto = require('crypto');
 const {
   db,
@@ -114,7 +115,7 @@ function cacheLocalCover(filePath, localCover) {
     try {
         const hash = crypto.createHash('md5').update(filePath).digest('hex');
         const coverExt = path.extname(localCover);
-        const dir = path.join(__dirname, '../cache/posters');
+        const dir = cacheSub('posters');
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
         const cachePath = path.join(dir, hash + coverExt);
         if (!fs.existsSync(cachePath)) fs.copyFileSync(localCover, cachePath);
@@ -380,7 +381,7 @@ async function enrichComic(filePath, opts) {
         if (!posterPath && webData.cover) {
             try {
                 const hash = crypto.createHash('md5').update(filePath).digest('hex');
-                const cachePath = path.join(__dirname, '../cache/posters', `${hash}.jpg`);
+                const cachePath = path.join(cacheSub('posters'), `${hash}.jpg`);
                 const videoDir = path.dirname(filePath);
                 const baseName = path.basename(filePath, ext);
                 const localCoverPath = path.join(videoDir, `${baseName}-poster.jpg`);

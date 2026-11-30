@@ -116,6 +116,97 @@ function pickDataRoot() {
 const DATA_ROOT = pickDataRoot();
 blog(`DATA_ROOT=${DATA_ROOT} (portable=${IS_PORTABLE})`);
 
+/* ------------------------------------------------------- 缓存根（v6.9.15）
+ * 【为什么要有这个】用户实测 C 盘被吃掉 4.5 GB：
+ *   %APPDATA%\CinemaVault\runtime\cache\posters   3019 MB   ← 海报缓存
+ *   %APPDATA%\CinemaVault\runtime\.user-browser-data 790 MB  ← Playwright 配置
+ * 根因：全项目缓存都写 `__dirname/../cache`，而打包后 __dirname 是
+ * <DATA_ROOT>/runtime/utils —— 缓存直接落在**程序目录**里，而程序目录在 C 盘的
+ * AppData（runtime 是 payload 的副本，必须可写才能增量更新）。
+ *
+ * 规则：
+ *   1) 安装版优先把缓存放到**安装目录**下的 CinemaVault-Cache（跟程序一起在 D 盘）；
+ *      装到 Program Files 等只读位置时自动退回 <DATA_ROOT>/cache。
+ *   2) 老用户的 runtime/cache 会被搬到新位置（move，跨盘也能用），
+ *      搬完在原处建一个 junction 指向新位置 —— 这样即使有旧代码/旧路径
+ *      仍然写 runtime/cache，也会自动落到新盘。
+ *   3) 通过 CV_CACHE_ROOT 注入给后端；后端统一用 utils/cache-paths.js。
+ */
+function pickCacheRoot() {
+    const list = [];
+    if (process.env.CV_CACHE_ROOT) list.push(path.resolve(process.env.CV_CACHE_ROOT));
+    if (IS_PORTABLE && process.env.PORTABLE_EXECUTABLE_DIR) {
+        list.push(path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'CinemaVault-Cache'));
+    } else {
+        /* 安装版：跟 exe 走（用户在 D 盘装的就在这里） */
+        try { list.push(path.join(path.dirname(process.execPath), 'CinemaVault-Cache')); } catch (e) { /* 忽略 */ }
+    }
+    list.push(path.join(DATA_ROOT, 'cache'));
+    for (const dir of list) {
+        try {
+            fs.mkdirSync(dir, { recursive: true });
+            fs.accessSync(dir, fs.constants.W_OK);
+            return dir;
+        } catch (e) { /* 换下一个候选 */ }
+    }
+    return path.join(DATA_ROOT, 'cache');
+}
+
+const CACHE_ROOT = pickCacheRoot();
+blog(`CACHE_ROOT=${CACHE_ROOT}`);
+
+/**
+ * 把老的 runtime 里的「大件缓存目录」搬到 CACHE_ROOT，并在原处留 junction。
+ * 覆盖两类：cache（海报/ACG 封面/站点 cookie）与 .user-browser-data（Playwright profile）。
+ * 只做一次（搬完原目录变链接）。任何一步失败都不抛：缓存丢了只是重新下载，
+ * 不能因为搬缓存把应用搞得起不来。
+ */
+function migrateOneDir(name) {
+    const legacy = path.join(RUNTIME, name);
+    const target = path.join(CACHE_ROOT, name);
+    if (path.resolve(legacy) === path.resolve(target)) return;
+    try {
+        let isLink = false;
+        try { isLink = fs.lstatSync(legacy).isSymbolicLink(); } catch (e) { isLink = false; }
+        if (isLink) return;                       // 已经是链接，无需再搬
+
+        if (fs.existsSync(legacy)) {
+            try { fs.mkdirSync(target, { recursive: true }); } catch (e) { /* 已存在 */ }
+            const entries = fs.readdirSync(legacy);
+            let moved = 0;
+            for (const entry of entries) {
+                const from = path.join(legacy, entry);
+                const to = path.join(target, entry);
+                if (fs.existsSync(to)) continue;   // 目标已有同名内容，保留新的
+                try { fs.renameSync(from, to); moved++; } catch (e) {
+                    /* 跨盘 rename 会 EXDEV：退化成递归复制再删 */
+                    try {
+                        fs.cpSync(from, to, { recursive: true });
+                        fs.rmSync(from, { recursive: true, force: true });
+                        moved++;
+                    } catch (e2) { blog('迁移跳过 ' + name + '/' + entry + ': ' + (e2 && e2.message)); }
+                }
+            }
+            blog(`迁移 ${name}: ${moved}/${entries.length} 项 → ${target}`);
+            try { fs.rmSync(legacy, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
+        }
+        /* 原处建 junction，兼容仍按老路径写的代码（旧版 runtime 或第三方脚本） */
+        try {
+            fs.symlinkSync(target, legacy, 'junction');
+            blog('已建立 ' + name + ' → CACHE_ROOT 的 junction');
+        } catch (e) {
+            blog('junction 创建失败（' + name + '）: ' + (e && e.message));
+        }
+    } catch (e) {
+        blog('migrateOneDir 失败（' + name + '）: ' + (e && e.message));
+    }
+}
+
+function migrateRuntimeCache() {
+    migrateOneDir('cache');
+    migrateOneDir('.user-browser-data');
+}
+
 /* ------------------------------------------------------- GPU 崩溃自动降级
  * Chromium 的 GPU 进程在下面这些环境里会反复崩溃（exitCode -1073741819
  * = 0xC0000005 访问违例）：远程桌面 / 虚拟机 / 老旧或异常的显卡驱动 /
@@ -1144,6 +1235,9 @@ function startServer() {
         CONFIG_FILE,
         CINEMAVAULT_VERSION: APP_VERSION.version,                      // round31：真实版本号
         PORTABLE_EXECUTABLE_DIR: IS_PORTABLE ? (process.env.PORTABLE_EXECUTABLE_DIR || '') : '',
+        /* v6.9.15：缓存根下沉（默认跟 exe 同盘），后端所有缓存都读这个变量。
+           见 utils/cache-paths.js 与上面的 pickCacheRoot/migrateRuntimeCache。 */
+        CV_CACHE_ROOT: CACHE_ROOT,
         /* ★round143：--max-old-space-size 原来写死 160(MB)，太小了。
          * 实测 %APPDATA%\CinemaVault\server.log 里后端在「女优头像刮削」跑了 17 分钟后
          * 直接 FATAL ERROR: Reached heap limit（136.9 → 161.2 MB 就顶到 160 的上限），
@@ -1676,6 +1770,9 @@ if (!app.requestSingleInstanceLock()) {
                 return;
             }
             blog('ensureRuntime 完成 ' + JSON.stringify(syncRes));
+            /* v6.9.15：runtime 就绪后立刻把老的 runtime/cache 搬到 CACHE_ROOT
+               （必须在 spawn 后端之前 —— 后端启动就会写海报缓存）。 */
+            migrateRuntimeCache();
             /* 同步不完整（有文件被别的实例占着）不阻断启动 ——
                runtime 里已有可用代码先用着，下次启动会自动补齐。
                只在「运行目录压根不可用」时才刚在上面的 catch 里退出了。 */

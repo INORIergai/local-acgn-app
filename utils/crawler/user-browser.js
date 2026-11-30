@@ -25,7 +25,9 @@ const config = require('../config');
 
 const CDP_CFG = config.network?.cdp || {};
 const DEFAULT_PORT = 9222;
-const DEFAULT_USER_DATA_DIR = path.join(__dirname, '..', '..', '.user-browser-data');
+/* v6.9.15：浏览器 profile 也是大件（实测 790MB），走统一缓存根，
+   不再写进程序目录（打包后那是 C 盘的 AppData\runtime）。 */
+const DEFAULT_USER_DATA_DIR = require('../cache-paths').cacheSub('.user-browser-data');
 
 // 浏览器路径候选（按优先级）。per-user 路径用当前用户的 LOCALAPPDATA 动态构造，
 // 不写死开发机用户名。

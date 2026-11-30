@@ -28,12 +28,13 @@
 
 const fs = require('fs');
 const path = require('path');
+const { cacheSub } = require('./cache-paths');
 
 /* 资产根目录：electron 里 __dirname = <runtime>/utils ⇒ ROOT = runtime（正确）。
    从开发树跑 CLI 时要指向真库，否则会拿开发树的旧缓存去判定 —— 与
    scripts/_r37-poster-gc-cli.js 的做法保持一致，支持显式覆盖。 */
 const ROOT = process.env.CINEMAVAULT_RUNTIME || path.resolve(__dirname, '..');
-const POSTER_DIR = path.join(ROOT, 'cache', 'posters');
+const POSTER_DIR = cacheSub('posters');
 
 /* ---------------- 阈值（集中在这里，方便按实测微调） ---------------- */
 

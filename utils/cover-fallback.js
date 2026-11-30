@@ -31,7 +31,9 @@ const crypto = require('crypto');
 const { listImageEntries, listZipEntries, readZipEntry } = require('./zip-entry');
 
 const ROOT = path.join(__dirname, '..');
-const POSTER_DIR = path.join(ROOT, 'cache', 'posters');
+/* v6.9.15：海报缓存走统一缓存根（打包后不再写进程序目录，见 utils/cache-paths.js） */
+const { cacheSub } = require('./cache-paths');
+const POSTER_DIR = cacheSub('posters');
 const PDFJS_DIR = path.join(ROOT, 'node_modules', 'pdfjs-dist', 'build');
 // Playwright 官方镜像里完整 Chromium 的位置（headless_shell 不能渲染 PDF）
 const FULL_CHROMIUM = '/ms-playwright/chromium-1234/chrome-linux64/chrome';

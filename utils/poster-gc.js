@@ -21,6 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { cacheSub } = require('./cache-paths');
 const { db } = require('./db');
 
 /* 资产根目录：electron 里 __dirname = <runtime>/utils ⇒ ROOT = runtime（正确）。
@@ -29,8 +30,8 @@ const { db } = require('./db');
    而海报文件其实在 runtime 里 ⇒ retirePoster 静默不删（实测踩到：
    离线自证里「旧封面已回收」一直是 false，真实运行时却是对的）。 */
 const ROOT = process.env.CINEMAVAULT_RUNTIME || path.resolve(__dirname, '..');
-const POSTER_DIR = path.join(ROOT, 'cache', 'posters');
-const TRASH_DIR = path.join(ROOT, 'cache', '_poster-trash');
+const POSTER_DIR = cacheSub('posters');
+const TRASH_DIR = cacheSub('_poster-trash');
 
 let _refCache = { at: 0, set: null };
 const REF_TTL = 30 * 1000;

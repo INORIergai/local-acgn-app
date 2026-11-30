@@ -6,6 +6,7 @@
 const QuarkCrawler = require('./crawler/quark');
 const Database = require('better-sqlite3');
 const path = require('path');
+const { cacheSub } = require('./cache-paths');
 const crypto = require('crypto');
 const fs = require('fs');
 
@@ -21,7 +22,7 @@ class QuarkScanner {
         const dbPath = path.join(__dirname, '..', 'db', 'movie.db');
         this.db = new Database(dbPath);
 
-        this.posterCacheDir = path.join(__dirname, '..', 'cache', 'posters');
+        this.posterCacheDir = cacheSub('posters');
         if (!fs.existsSync(this.posterCacheDir)) {
             fs.mkdirSync(this.posterCacheDir, { recursive: true });
         }

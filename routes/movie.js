@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const path = require('path');
+const { cacheSub } = require('../utils/cache-paths');
 const fs = require('fs');
 const { cleanMovieName } = require('../utils/poster-fetcher');
 const { spawn } = require('child_process');
@@ -1385,7 +1386,7 @@ router.post('/poster-health/rescrape-covers', (req, res) => {
                         const ir = await inlineContentCover(db, m.filePath, s => console.log('[封面兜底] ' + s));
                         if (ir && ir.ok && ir.posterPath) {
                             // inlineContentCover 内部已写 posterPath/localPosterPath，这里补健康判定字段
-                            const abs = path.join(path.resolve(__dirname, '..'), 'cache', 'posters', ir.posterPath);
+                            const abs = path.join(cacheSub('posters'), ir.posterPath);
                             let h = { level: 'ok', reason: '内容封面' };
                             try {
                                 const posterHealth2 = require('../utils/poster-health');
