@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.16'
+TAG = 'v6.9.17'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,13 +35,14 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.16：缓存搬迁改后台异步 + 修 Windows junction 假成功
+COMMIT_MSG = """v6.9.17：修播放冻结 + 音量增强到 200%
 
-- 缓存迁移延迟 4s 后台跑，不再阻塞升级后首次启动
-- 目录链接改用系统 mklink /J（Node symlink 在 Windows 假成功）
-- 继承 6.9.15 的缓存移出程序目录、6.9.14 的下载链路验证
+- 超分帧回调 tick 包 try，异常降级而非让循环死掉
+- 新增心跳自愈：5s 无帧回调且视频在走 → 重启循环，两次失败关超分
+- 缓存迁移每 20 项让出 80ms，避免占满磁盘 IO 拖垮播放
+- 音量滑块 0–200%：>100% 走 Web Audio 增益 + 限幅器，跨源自动退回原生
 
-版本：6.9.16"""
+版本：6.9.17"""
 
 
 def get_token():

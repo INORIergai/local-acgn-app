@@ -925,7 +925,8 @@
                         <div class="player-progress-fill" id="playerProgressFill"></div>
                     </div>
                     <button type="button" class="pc-btn" id="playerMuteBtn" aria-label="静音">🔊</button>
-                    <input class="pc-vol" id="playerVolume" type="range" min="0" max="1" step="0.01" value="1" aria-label="音量">
+                    <input class="pc-vol" id="playerVolume" type="range" min="0" max="2" step="0.02" value="1" aria-label="音量" title="音量（100% 以上为增益增强，带限幅防削波）">
+                    <span class="pc-vol-pct" id="playerVolumePct" style="font-size:11px;min-width:34px;text-align:right;color:var(--pl-muted,#9a8f80);font-variant-numeric:tabular-nums;">100%</span>
                     <button type="button" class="pc-btn" id="playerFullscreenBtn" aria-label="全屏">⛶</button>
                 </div>
                 <!-- 次级动作行 -->

@@ -313,6 +313,106 @@
     }
 
     // ----------------------------------------------------------------
+    // 音量：0–200%，>100% 用 Web Audio 增益（带限幅防削波）
+    // ----------------------------------------------------------------
+    /* 为什么需要这个：`video.volume` 上限是 1.0，很多片源本身录得偏小
+       （实测同一文件 PotPlayer 明显更响，因为它有音量放大/标准化）。
+       这里把 video 接到 GainNode，滑块超过 100% 时用 >1 的增益补足响度；
+       为了不削波，串一个阈值 −1dB、比率 20:1 的压缩器 —— 正常音量下几乎不介入，
+       只有接近满刻度时才压住峰值。
+
+       注意：createMediaElementSource 对同一个 video 元素只能调用一次，
+       重复调用会抛 InvalidStateError，所以必须缓存，且失败时退回原生 volume。 */
+    let audioCtx = null;
+    let gainNode = null;
+    let srcNode = null;
+    let compNode = null;
+    let audioWired = false;
+    let resumeHooked = false;
+
+    /* AudioContext 在没有用户手势时是 suspended 的（浏览器策略），
+       这时增益链不出声。挂一个一次性监听：用户第一次点/按键就 resume。 */
+    function hookAudioResume() {
+        if (resumeHooked) return;
+        resumeHooked = true;
+        const kick = () => {
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume().catch(() => { /* 下次交互再试 */ });
+            }
+        };
+        ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => {
+            document.addEventListener(ev, kick, { passive: true });
+        });
+    }
+
+    function ensureAudioChain() {
+        if (audioWired) return true;
+        const video = els && els.video;
+        if (!video) return false;
+        try {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return false;
+            audioCtx = new AC();
+            srcNode = audioCtx.createMediaElementSource(video);
+            gainNode = audioCtx.createGain();
+            compNode = audioCtx.createDynamicsCompressor();
+            compNode.threshold.value = -1;
+            compNode.knee.value = 6;
+            compNode.ratio.value = 20;
+            compNode.attack.value = 0.002;
+            compNode.release.value = 0.18;
+            srcNode.connect(gainNode);
+            gainNode.connect(compNode);
+            compNode.connect(audioCtx.destination);
+            audioWired = true;
+            hookAudioResume();
+            if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+            return true;
+        } catch (e) {
+            /* 跨源视频（没给 CORS 头）会 taint，MediaElementSource 出来是静音。
+               这种时候宁可不要增益，也不能让用户没声音。 */
+            audioWired = false;
+            audioCtx = null; gainNode = null; srcNode = null; compNode = null;
+            return false;
+        }
+    }
+
+    /**
+     * @param {number} v  0..2（1 = 原始音量）
+     * @param {boolean} silentInit 初始化时不提示
+     */
+    function setVolume(v, silentInit) {
+        const video = els && els.video;
+        const pctEl = document.getElementById('playerVolumePct');
+        const pct = Math.round(Math.max(0, Math.min(2, Number(v) || 0)) * 100);
+        if (pctEl) pctEl.textContent = pct + '%';
+        if (!video) return;
+
+        if (pct <= 100) {
+            /* ≤100%：走原生音量，不接 Web Audio —— 避免多一次重采样 */
+            if (audioWired && gainNode) gainNode.gain.value = 1;
+            video.volume = pct / 100;
+            return;
+        }
+
+        /* >100%：需要增益 */
+        const ok = ensureAudioChain();
+        if (!ok) {
+            /* 接不上（不支持/跨源）→ 退回原生 100%，并提示一次 */
+            video.volume = 1;
+            if (!silentInit && typeof window.showNotification === 'function') {
+                window.showNotification('音量增强不可用', '当前片源不支持增益，已使用原始音量');
+            }
+            return;
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => { /* 等用户手势 */ });
+        }
+        video.volume = 1;                    // 源信号拉满，音量交给增益
+        gainNode.gain.value = pct / 100;     // 1.0–2.0
+    }
+
+    // ----------------------------------------------------------------
     // 选集抽屉（追番在线季）
     // ----------------------------------------------------------------
     function renderQueueDrawer() {
@@ -468,8 +568,10 @@
         vol && vol.addEventListener('input', () => {
             if (!video) return;
             video.muted = false;
-            video.volume = Math.max(0, Math.min(1, Number(vol.value) || 0));
+            setVolume(Number(vol.value) || 0);
         });
+        /* 初始化一次：把已保存的音量应用回去（含 >100% 的增益） */
+        setVolume(Number(vol && vol.value) || 1, true);
 
         // 点击视频：暂停/播放；双击：全屏。单击延迟 200ms 让位于双击。
         stage && stage.addEventListener('click', (e) => {

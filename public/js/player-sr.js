@@ -468,6 +468,7 @@ void main() { gl_FragColor = hook(); }`;
             }
         }
         updateNote();
+        lastFrameAt = Date.now();
     }
 
     function nextFrame() {
@@ -476,16 +477,80 @@ void main() { gl_FragColor = hook(); }`;
         if (v && typeof v.requestVideoFrameCallback === 'function') {
             v.requestVideoFrameCallback(() => {
                 if (!pipelineRunning) return;
-                tick();
+                /* v6.9.17：tick 必须包在 try 里。
+                   以前这里直接 tick(); nextFrame(); —— tick 一旦抛异常（显存不足、
+                   纹理尺寸非法、着色器在某个分辨率下编译失败），nextFrame 就不再被调用，
+                   超分画面**永久冻结在最后一帧**，而视频本身还在播放：用户看到的就是
+                   「播放到一半播放器无响应」。异常必须降级到关闭超分，而不是让循环死掉。 */
+                try {
+                    tick();
+                } catch (e) {
+                    fail(e instanceof Error ? e : new Error(String(e)));
+                    return;
+                }
                 nextFrame();
             });
         } else {
             rafId = requestAnimationFrame(() => {
                 if (!pipelineRunning) return;
-                tick();
+                try {
+                    tick();
+                } catch (e) {
+                    fail(e instanceof Error ? e : new Error(String(e)));
+                    return;
+                }
                 nextFrame();
             });
         }
+    }
+
+    /* v6.9.17 · 心跳自愈。
+       requestVideoFrameCallback 在硬解切换、seek 到未缓存区间、或 GPU 换适配器时
+       可能**不再回调**（不是抛错，而是干脆不来了）。这时画面同样会冻住。
+       这里每 3 秒看一眼：视频在播（currentTime 在前进）但已经 5 秒没收到帧回调，
+       就重启一次循环；连续两次还不行就关掉超分并提示。 */
+    let lastFrameAt = 0;
+    let watchdog = null;
+    let watchdogTries = 0;
+    let lastVideoTime = 0;
+    function startWatchdog() {
+        stopWatchdog();
+        lastFrameAt = Date.now();
+        lastVideoTime = Number(els.video && els.video.currentTime) || 0;
+        watchdog = setInterval(() => {
+            if (!pipelineRunning) { stopWatchdog(); return; }
+            const v = els.video;
+            if (!v || v.paused || v.ended) { lastFrameAt = Date.now(); return; }
+            const now = Date.now();
+            const cur = Number(v.currentTime) || 0;
+            const advancing = cur > lastVideoTime + 0.05;
+            lastVideoTime = cur;
+            if (!advancing) { lastFrameAt = now; return; }   // 视频没在走，不算卡住
+            if (now - lastFrameAt < 5000) return;
+            watchdogTries++;
+            if (watchdogTries > 2) {
+                stopWatchdog();
+                fail(new Error('超分渲染卡住，已自动关闭'));
+                return;
+            }
+            /* 重启循环：先停再起（generation 会自增，旧回调自行退出） */
+            pipelineRunning = false;
+            if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+            setTimeout(() => {
+                if (!els || !els.video) return;
+                pipelineRunning = true;
+                lastFrameAt = Date.now();
+                if (typeof window !== 'undefined' && window.showNotification) {
+                    window.showNotification('画质增强已重启', '检测到渲染停住，已自动重新开始');
+                }
+                nextFrame();
+            }, 60);
+        }, 3000);
+        if (watchdog.unref) watchdog.unref();
+    }
+    function stopWatchdog() {
+        if (watchdog) { clearInterval(watchdog); watchdog = null; }
+        watchdogTries = 0;
     }
 
     function startLoop() {
@@ -494,12 +559,15 @@ void main() { gl_FragColor = hook(); }`;
         slowNotified = false;
         frames = 0;
         emaMs = 0;
+        lastFrameAt = Date.now();
         nextFrame();
+        startWatchdog();
     }
 
     function stopPipeline() {
         generation++;
         pipelineRunning = false;
+        stopWatchdog();
         if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
         if (els && els.stage) {
             els.stage.classList.remove('sr-on');

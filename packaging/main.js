@@ -246,7 +246,13 @@ async function migrateOneDirAsync(name) {
         let entries = [];
         try { entries = await fsp.readdir(legacy); } catch (e) { entries = []; }
         let moved = 0;
+        let n = 0;
         for (const entry of entries) {
+            /* v6.9.17：每搬 20 项让出 80ms。
+               3.8GB 缓存里有大量小文件，一口气复制会把磁盘占满 ——
+               用户这时正在播放，视频流读盘被挤到队尾，表现就是「播到一半卡住」。
+               限速后总量不变，但播放不再被拖死。 */
+            if (++n % 20 === 0) await new Promise((r) => setTimeout(r, 80));
             const from = path.join(legacy, entry);
             const to = path.join(target, entry);
             try {
