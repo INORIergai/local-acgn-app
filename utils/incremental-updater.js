@@ -226,24 +226,38 @@ async function downloadPatchBytes(cfg, asset, onProgress) {
     if (!candidates.length) throw new Error('没有可用的 patch 下载源');
     const errors = [];
     for (const entry of candidates) {
+        let gotAny = false;
         try {
-            const r = await request(entry.url, { timeout: 30000 }, true);
+            /* v6.9.12：与全量下载同一套改进 —— 12s 建连超时 + 透传 headers
+               （API 资产端点要 Accept: application/octet-stream）*/
+            const r = await request(entry.url, { timeout: 12000, headers: entry.headers || {} }, true);
             if (r.status !== 200) { errors.push(entry.label + ': HTTP ' + r.status); continue; }
             const total = Number(r.length) || 0;
             let received = 0;
             const chunks = [];
             await new Promise((resolve, reject) => {
+                /* 卡住检测：建连成功但 25 秒无数据 → 换下一个源 */
+                let lastAt = Date.now();
+                const timer = setInterval(() => {
+                    if (Date.now() - lastAt > 25000) {
+                        clearInterval(timer);
+                        try { r.stream.destroy(new Error('25 秒无数据')); } catch (e) { /* 忽略 */ }
+                    }
+                }, 3000);
+                if (timer.unref) timer.unref();
                 r.stream.on('data', (d) => {
+                    lastAt = Date.now();
+                    gotAny = true;
                     chunks.push(d);
                     received += d.length;
                     if (typeof onProgress === 'function') onProgress(received, total, entry.label);
                 });
-                r.stream.on('end', resolve);
-                r.stream.on('error', reject);
+                r.stream.on('end', () => { clearInterval(timer); resolve(); });
+                r.stream.on('error', (e) => { clearInterval(timer); reject(e); });
             });
             return Buffer.concat(chunks);
         } catch (e) {
-            errors.push(entry.label + ': ' + (e && e.message));
+            errors.push(entry.label + ': ' + (e && e.message) + (gotAny ? '（已收到部分数据）' : ''));
         }
     }
     throw new Error('patch 下载失败：' + errors.join('；'));

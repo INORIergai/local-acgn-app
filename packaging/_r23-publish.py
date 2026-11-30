@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.11'
+TAG = 'v6.9.12'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,14 +35,15 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.11：手动更新通道 + 镜像换序
+COMMIT_MSG = """v6.9.12：修更新失败的根因（github.com TCP 被阻断）
 
-- 新增手动更新：列出资产链接/大小、显示下载目录、扫描本地安装包一键装
-- 更新失败自动跳转手动面板，不再只给一句报错
-- 镜像换序：ghproxy.net 实测可用提到第一，移除 DNS 失效的 moeyy
-- 安全：只认下载目录内合法文件名，拒绝路径穿越，<50MB 视为不完整
+- 新增 API 资产直连通道：api.github.com → 302 → release-assets，绕开不通的 github.com
+- 增/全量都走该通道，patch 资产也带 asset id
+- 检查更新：网页先赢时给 API 4 秒补充机会，拿 id 后切 API
+- 单源超时 30s→12s；新增 25 秒无数据卡住检测
+- 继承 6.9.11 手动更新、6.9.10 追漫剧、6.9.9 追剧
 
-版本：6.9.11"""
+版本：6.9.12"""
 
 
 def get_token():

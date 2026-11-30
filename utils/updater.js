@@ -557,16 +557,34 @@ async function checkUpdate(force = false) {
     let apiErr = null;
     let htmlErr = null;
     let picked = null;
+    /* 两条通道的结果都留一份：v6.9.12 需要「即使网页先返回，也要在短时间内
+       再看一眼 API」—— 网页通道拿不到 asset id（增量/全量都只能走镜像与原站），
+       而 API 通道能拿到 id → 可以走 api.github.com 直连下载，这是唯一能绕开
+       被阻断的 github.com 的路径。 */
+    const apiResultP = apiTry().then(
+        (rel2) => ({ ok: true, value: { rel: rel2, source: 'api' } }),
+        (e) => { apiErr = e; return { ok: false, error: e }; });
+    const htmlResultP = htmlTry().then(
+        (rel2) => ({ ok: true, value: { rel: rel2, source: 'html' } }),
+        (e) => { htmlErr = e; return { ok: false, error: e }; });
     try {
-        /* Promise.any：哪条通道先成功就用哪条，绝不为了「等另一条也结束」而白等。
-         * 旧实现串行（API 超时 → 网页兜底），国内直连时实测一次检查要 46s。 */
-        picked = await Promise.any([
-            apiTry().then((rel2) => ({ rel: rel2, source: 'api' }),
-                (e) => { apiErr = e; throw e; }),
-            htmlTry().then((rel2) => ({ rel: rel2, source: 'html' }),
-                (e) => { htmlErr = e; throw e; }),
-        ]);
+        picked = (await Promise.any([
+            apiResultP.then((r) => (r.ok ? r.value : Promise.reject(r.error))),
+            htmlResultP.then((r) => (r.ok ? r.value : Promise.reject(r.error))),
+        ]));
+        /* 网页通道先赢时，给 API 最多 4 秒补一次：拿到 id 就能走直连下载。 */
+        if (picked.source === 'html') {
+            try {
+                const apiSettled = await Promise.race([
+                    apiResultP,
+                    new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
+                ]);
+                if (apiSettled && apiSettled.ok && apiSettled.value.rel) picked = apiSettled.value;
+            } catch (e) { /* 保持网页结果 */ }
+        }
     } catch (e) { /* 两条都失败：下面统一拼错误信息 */ }
+    if (apiErr) base.apiError = String(apiErr.message || apiErr);
+    if (htmlErr) base.htmlError = String(htmlErr.message || htmlErr);
 
     let rel = null;
     if (picked && picked.rel) {
@@ -593,10 +611,25 @@ async function checkUpdate(force = false) {
 
     /* 资产筛选：只保留 .exe，排除 blockmap / yml 之类；
      * 再按形态推荐：便携版找 Portable，安装版找 Setup。 */
+    /* v6.9.12：同时留一份「完整资产列表」—— 增量更新要的 manifest / patch
+       不是 .exe，会被下面的 filter 丢掉，但它们同样需要走 API 直连通道
+       （github.com 不通，api.github.com 通）。不保留就会退化成只能走镜像。 */
+    base.allAssets = (rel.assets || []).map((a) => ({
+        name: a.name,
+        id: a.id || 0,
+        size: a.size || 0,
+        browser_download_url: a.browser_download_url || a.downloadUrl || '',
+    }));
+
     const assets = (rel.assets || [])
         .filter((a) => /\.exe$/i.test(a.name || ''))
         .map((a) => ({
             name: a.name,
+            /* v6.9.12：asset id 用来走 API 资产端点下载。
+               实测 github.com 的 TCP 会超时，但 api.github.com → 302 →
+               release-assets.githubusercontent.com 是通的；这条通道能绕开被阻断的
+               github.com，是目前最快的下载路径。网页抓取通道没有 id，记 0。 */
+            id: a.id || 0,
             size: a.size || 0,
             /* 两条通道的字段名不一样：API 给 browser_download_url + 精确 size，
              * 网页通道自己拼 downloadUrl + size 为 0。这里统一成一份结构，
@@ -709,13 +742,27 @@ function findDownloaded(assetName) {
 function candidateDownloadUrls(cfg, asset) {
     const out = [];
     const seen = new Set();
-    const add = (u, label) => {
+    const add = (u, label, headers) => {
         if (!u || seen.has(u)) return;
         seen.add(u);
-        out.push({ url: u, label });
+        out.push(headers ? { url: u, label, headers } : { url: u, label });
     };
-    // 国内直连 github.com 大文件常卡在 1MB/s，故「加速镜像优先、官方原站兜底」。
-    // 自定义 downloadPrefix 优先级最高（用户显式指定）。
+    /* v6.9.12 · 第一优先：GitHub API 资产端点。
+     *
+     * 实测（2026-11-30）：
+     *   github.com                     TCP 超时 —— 所有 browser_download_url 都先撞这里
+     *   api.github.com                 TCP OK
+     *   release-assets.githubusercontent.com  TCP OK（真文件在这）
+     *
+     * 走 /repos/{repo}/releases/assets/{id} + Accept: octet-stream 会 302 到
+     * release-assets.githubusercontent.com，整条链路绕开被阻断的 github.com。
+     * 实测 149KB manifest 1.5s 下完，而原链路必然 ETIMEDOUT。
+     * 公开仓库的 release 资产不需要 token。 */
+    if (asset.id && cfg.repo) {
+        const apiUrl = 'https://api.github.com/repos/' + cfg.repo + '/releases/assets/' + asset.id;
+        add(apiUrl, 'GitHub API 直连', { Accept: 'application/octet-stream' });
+    }
+    // 自定义 downloadPrefix 优先级最高（用户显式指定）
     if (cfg.downloadPrefix) {
         add(cfg.downloadPrefix.replace(/\/+$/, '') + '/' + asset.downloadUrl, '自定义镜像');
     }
@@ -738,9 +785,30 @@ function candidateDownloadUrls(cfg, asset) {
 
 /** Release 资产直链：优先用 GitHub API 给的真实 URL，否则按命名约定拼。 */
 function assetDownloadUrl(cfg, tag, rel, name) {
-    const found = ((rel && rel.assets) || []).find(a => (a.name || '') === name);
+    const found = findReleaseAsset(rel, name);
     if (found) return found.browser_download_url || found.downloadUrl || '';
     return `https://github.com/${cfg.repo}/releases/download/${tag}/${name}`;
+}
+
+/** 在 release 资产里按名字找一项（找不到返回 null） */
+function findReleaseAsset(rel, name) {
+    const list = (rel && rel.assets) || [];
+    return list.find((a) => (a.name || '') === name) || null;
+}
+
+/**
+ * v6.9.12：给增量 patch 也带上 asset id —— 这样 patch 下载同样能走
+ * 「api.github.com → 302 → release-assets」这条绕开 github.com 的通道。
+ */
+function patchAssetDescriptor(cfg, tag, rel, name) {
+    const found = findReleaseAsset(rel, name);
+    return {
+        name,
+        id: (found && found.id) || 0,
+        size: (found && found.size) || 0,
+        downloadUrl: (found && (found.browser_download_url || found.downloadUrl))
+            || `https://github.com/${cfg.repo}/releases/download/${tag}/${name}`,
+    };
 }
 
 /** 发布端 manifest 文件名：cv-manifest-<ver>.json（ver 去掉 v 前缀）。 */
@@ -886,9 +954,11 @@ function trySource(entry, ctx) {
         let settled = false;
         let ws = null;
         let stream = null;
+        let stallTimer = null;
         const done = (ok, err) => {
             if (settled) return;
             settled = true;
+            if (stallTimer) { clearInterval(stallTimer); stallTimer = null; }
             try { if (stream && !stream.destroyed) stream.destroy(); } catch (e) { /* 忽略 */ }
             try { if (ws) ws.end(); } catch (e) { /* 忽略 */ }
             if (ok) return resolve(true);
@@ -899,7 +969,10 @@ function trySource(entry, ctx) {
             return resolve(false);
         };
 
-        request(entry.url, { timeout: 30000 }, true).then((r) => {
+        /* v6.9.12：超时从 30s 收到 12s。
+           镜像挂了以后 4 个源 × 30s = 2 分钟没有任何反馈，用户看到的就是
+           「一直在显示开始下载」。12s 足够建连 + 拿到首字节，拿不到就该换下一个。 */
+        request(entry.url, { timeout: 12000, headers: entry.headers || {} }, true).then((r) => {
             if (downloadState.state === 'cancelled') return done(false, new Error('已取消'));
             if (r.status !== 200) return done(false, new Error('HTTP ' + r.status));
             stream = r.stream;
@@ -908,7 +981,18 @@ function trySource(entry, ctx) {
             downloadState.total = r.length || asset.size || 0;
             downloadState.received = 0;   // 每换一个源，字节数从头算
             ws = fs.createWriteStream(tmpPath);
+            /* v6.9.12：卡住检测。镜像有时能建连、能返回 200，但一个字节都不再发
+               （用户看到进度条停在 0% 永远不动）。这里 25 秒没有任何新数据就中止，
+               换下一个源，而不是无限期挂着。 */
+            let lastDataAt = Date.now();
+            stallTimer = setInterval(() => {
+                if (Date.now() - lastDataAt > 25000) {
+                    done(false, new Error('连接已建立但 25 秒无数据（源站卡住）'));
+                }
+            }, 3000);
+            if (stallTimer.unref) stallTimer.unref();
             stream.on('data', (chunk) => {
+                lastDataAt = Date.now();
                 downloadState.received += chunk.length;
                 if (downloadState.total) {
                     downloadState.percent = Math.min(99.9, +(downloadState.received / downloadState.total * 100).toFixed(1));
@@ -1092,16 +1176,16 @@ async function startIncremental(opts = {}) {
     const cfg = updaterConfig();
     const fromVer = baseline.version || localVersion();
     const patchName = 'cv-patch-' + String(fromVer).replace(/^[vV]/, '') + '-' + target + '.zip';
-    const patchUrl = assetDownloadUrl(cfg, chk.release.tag || chk.release.version, relForCheck(chk), patchName);
+    const patchAsset = patchAssetDescriptor(cfg, chk.release.tag || chk.release.version, relForCheck(chk), patchName);
+    const patchUrl = patchAsset.downloadUrl;
     if (!patchUrl) throw new Error('该版本未提供 patch 资产');
-
     // 信任锚：验签公钥只从环境变量读取，不接受 opts/请求体注入（review round1 Important#1）。
     // 缺失时告警并抛错 → 路由层回退全量；打包版须在部署时注入 CV_UPDATE_PUBLIC_KEY。
     const pubkeyPem = requireUpdatePublicKey();
 
     // 阶段2：下载 patch（带真实字节进度）
     setPhase('downloading', { note: '正在下载增量包…', percent: 0, received: 0, total: 0 });
-    const patchBytes = await iu.downloadPatchBytes(cfg, { downloadUrl: patchUrl }, (received, total, label) => {
+    const patchBytes = await iu.downloadPatchBytes(cfg, patchAsset, (received, total, label) => {
         const pct = total > 0 ? Math.min(99, Math.round(received / total * 100)) : 0;
         downloadState = Object.assign({}, downloadState, {
             state: 'incremental-downloading', phase: 'downloading',
@@ -1141,7 +1225,10 @@ async function startIncremental(opts = {}) {
 
 /** 把 checkUpdate 结果里够用的字段拼回轻量 rel（供 assetDownloadUrl 用）。 */
 function relForCheck(chk) {
-    return { assets: (chk.assets || []).map(a => ({ name: a.name, browser_download_url: a.downloadUrl })) };
+    /* v6.9.12：优先用完整资产列表（含 manifest / patch 与它们的 id），
+       否则增量更新拿不到 asset id，就走不了 API 直连通道。 */
+    if (chk && Array.isArray(chk.allAssets) && chk.allAssets.length) return { assets: chk.allAssets };
+    return { assets: (chk.assets || []).map(a => ({ name: a.name, id: a.id || 0, browser_download_url: a.downloadUrl })) };
 }
 
 function cancelDownload() {
