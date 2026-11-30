@@ -62,18 +62,21 @@ const CHECK_CACHE_MS = 5 * 60 * 1000;      // 同一进程内检查结果的缓�
  * 这些是公开反向代理，只用于转发 Release 安装包下载；顺序即尝试顺序。
  * 用户可用 config.update.mirrorPrefixes 覆盖；设为空数组可只用原站。
  *
- * v6.9.11 实测换序（2026-11-30，逐个用真实资产试下载）：
- *   ghproxy.net      ✅ 200，返回完整文件（149KB manifest 全量拿到）
- *   gh-proxy.com     ❌ 转发大文件挂住
+ * v6.9.14 实测重排（2026-11-30，用 245MB 的 Setup 逐个验 Range 请求）：
+ *   gh-proxy.com     ✅ 206 Range，Content-Range 245043368，可下大文件
+ *   ghproxy.net      ❌ 小文件（149KB manifest）能下，大文件请求直接超时
  *   ghfast.top       ❌ 超时 / ECONNRESET
+ *   gh-proxy.net     ⚠️ 首页 302，资产只返回 570 字节错误页
  *   github.moeyy.xyz ❌ DNS 永久失效（ENOTFOUND）
- * 以前 ghfast.top 排第一，它挂了以后每次更新都要先白等 30s 超时，
- * 所以把实测可用的放最前，失效的降级为备选（不同地区/时段可能恢复）。 */
+ *
+ * 结论：大文件只有 gh-proxy.com 稳定，所以它排第一。
+ * 小文件走 API 直连（api.github.com → release-assets），镜像只是备选。
+ */
 const DEFAULT_MIRROR_PREFIXES = [
+    'https://gh-proxy.com/',
     'https://ghproxy.net/',
     'https://ghfast.top/',
     'https://gh-proxy.net/',
-    'https://gh-proxy.com/',
 ];
 
 /* ================================================================== 配置 */
@@ -541,8 +544,13 @@ async function checkUpdate(force = false) {
      * 10s 超时再重试 —— 一次「检查更新」实测要 46s，用户体感就是「卡住了」。
      * 并行后总耗时 ≈ 较慢那条通道；API 通了仍然优先用 API（信息最全）。 */
     const apiTry = async () => {
+        /* v6.9.13：API 请求强制直连，不走用户配置的代理。
+           api.github.com 本身在国内可直连，而用户的代理常常时开时关 ——
+           走代理会让这条唯一能拿到 asset id 的通道白白超时，退化成网页通道，
+           于是「有更新但拿不到 id → 只能走镜像 → 下载失败」。
+           代理只对 github.com 那类被阻断的域名有意义，对 API 是负担。 */
         const r = await request(repoApi(cfg, '/releases/latest'),
-            { headers, timeout: 7000, retry: 1 });
+            { headers, timeout: 9000, retry: 1, noProxy: true });
         if (r.status === 403 || r.status === 429) {
             const e = new Error('GitHub 接口限流（未配置 token 时每小时 60 次）');
             e.rateLimited = true;
@@ -572,12 +580,13 @@ async function checkUpdate(force = false) {
             apiResultP.then((r) => (r.ok ? r.value : Promise.reject(r.error))),
             htmlResultP.then((r) => (r.ok ? r.value : Promise.reject(r.error))),
         ]));
-        /* 网页通道先赢时，给 API 最多 4 秒补一次：拿到 id 就能走直连下载。 */
+        /* 网页通道先赢时，给 API 最多 8 秒补一次：拿到 id 就能走直连下载。
+           （4s 时实测仍常被代理抖动挤掉，8s 覆盖一次完整重试） */
         if (picked.source === 'html') {
             try {
                 const apiSettled = await Promise.race([
                     apiResultP,
-                    new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
+                    new Promise((resolve) => setTimeout(() => resolve(null), 8000)),
                 ]);
                 if (apiSettled && apiSettled.ok && apiSettled.value.rel) picked = apiSettled.value;
             } catch (e) { /* 保持网页结果 */ }
@@ -742,29 +751,52 @@ function findDownloaded(assetName) {
 function candidateDownloadUrls(cfg, asset) {
     const out = [];
     const seen = new Set();
-    const add = (u, label, headers) => {
+    const add = (u, label, headers, noProxy) => {
         if (!u || seen.has(u)) return;
         seen.add(u);
-        out.push(headers ? { url: u, label, headers } : { url: u, label });
+        const entry = { url: u, label };
+        if (headers) entry.headers = headers;
+        /* v6.9.13：镜像与 API 一律直连。
+           它们本身在国内可达，走用户代理等于多一跳；实测代理时开时关，
+           每次都先白等一轮超时，是「更新总是失败」的主要干扰源。
+           只有官方原站（github.com）才让代理介入 —— 那才是代理有意义的场景。 */
+        if (noProxy) entry.noProxy = true;
+        out.push(entry);
     };
-    /* v6.9.12 · 第一优先：GitHub API 资产端点。
+
+    /* v6.9.13 · 按资产大小分通道 —— 实测结论（2026-11-30）：
      *
-     * 实测（2026-11-30）：
-     *   github.com                     TCP 超时 —— 所有 browser_download_url 都先撞这里
-     *   api.github.com                 TCP OK
-     *   release-assets.githubusercontent.com  TCP OK（真文件在这）
+     *   小文件（manifest 149KB / patch 29KB）走 API 资产端点：
+     *     api.github.com 200 → 302 → release-assets.githubusercontent.com
+     *     149KB 用 9.8s、29KB 用 8.4s，且**完全绕开被阻断的 github.com**。
      *
-     * 走 /repos/{repo}/releases/assets/{id} + Accept: octet-stream 会 302 到
-     * release-assets.githubusercontent.com，整条链路绕开被阻断的 github.com。
-     * 实测 149KB manifest 1.5s 下完，而原链路必然 ETIMEDOUT。
-     * 公开仓库的 release 资产不需要 token。 */
-    if (asset.id && cfg.repo) {
-        const apiUrl = 'https://api.github.com/repos/' + cfg.repo + '/releases/assets/' + asset.id;
-        add(apiUrl, 'GitHub API 直连', { Accept: 'application/octet-stream' });
-    }
+     *   大文件（200MB exe）走 API 资产端点只有 ~48KB/s（要 70 分钟），
+     *   而 gh-proxy.com 转发同样文件有 ~670KB/s（5 分钟下完）。
+     *   GitHub 的资产 API 会先做一次内部重定向+鉴权，大文件吞吐明显更差。
+     *
+     * 所以：小文件 API 优先（稳定绕行），大文件镜像优先（吞吐优先），
+     * API 直连仍留在候选里兜底（镜像全挂时它虽然慢，但能下完）。
+     */
+    const BIG_BYTES = 20 * 1024 * 1024;
+    const declaredSize = Number(asset.size) || 0;
+    const isBig = declaredSize >= BIG_BYTES;
+
+    const apiEntry = (() => {
+        if (!asset.id || !cfg.repo) return null;
+        return {
+            url: 'https://api.github.com/repos/' + cfg.repo + '/releases/assets/' + asset.id,
+            label: 'GitHub API 直连',
+            headers: { Accept: 'application/octet-stream' },
+        };
+    })();
+
+    const addApi = () => { if (apiEntry) add(apiEntry.url, apiEntry.label, apiEntry.headers, true); };
+
+    if (!isBig) addApi();
+
     // 自定义 downloadPrefix 优先级最高（用户显式指定）
     if (cfg.downloadPrefix) {
-        add(cfg.downloadPrefix.replace(/\/+$/, '') + '/' + asset.downloadUrl, '自定义镜像');
+        add(cfg.downloadPrefix.replace(/\/+$/, '') + '/' + asset.downloadUrl, '自定义镜像', null, true);
     }
     for (const p of cfg.mirrorPrefixes || []) {
         // 前缀必须是 http/https 且 host 非内网/保留地址，杜绝配置被污染后打到内网
@@ -774,8 +806,11 @@ function candidateDownloadUrls(cfg, asset) {
         catch (e) { continue; }
         if (ph === 'localhost' || ph.endsWith('.localhost') || ph.endsWith('.local') ||
             (net.isIP(ph) && isBlockedIp(ph))) continue;
-        add(p.replace(/\/+$/, '') + '/' + asset.downloadUrl, '加速镜像 ' + ph);
+        add(p.replace(/\/+$/, '') + '/' + asset.downloadUrl, '加速镜像 ' + ph, null, true);
     }
+    /* 大文件：API 直连放在镜像之后、原站之前（慢但可靠）；
+       小文件：上面已经排在最前，这里不会重复添加。 */
+    if (isBig) addApi();
     // 原站放最后兜底（镜像全挂时才用），避免"原站能连但极慢"拖垮整体体验
     add(asset.downloadUrl, '官方原站');
     return out;
@@ -799,6 +834,11 @@ function findReleaseAsset(rel, name) {
 /**
  * v6.9.12：给增量 patch 也带上 asset id —— 这样 patch 下载同样能走
  * 「api.github.com → 302 → release-assets」这条绕开 github.com 的通道。
+ *
+ * v6.9.13：`missing` 标记。跨多版升级（如 6.9.7 → 6.9.12）时我们只发布了
+ * 上一版到本版的 patch，根本不存在 `cv-patch-6.9.7-6.9.12.zip`。以前照样
+ * 拼一个 URL 去下，镜像对不存在的资源返回 200 + HTML 错误页，于是白等几十秒
+ * 再报「不是有效 zip」。现在直接标记缺失，让上层立刻回退全量下载。
  */
 function patchAssetDescriptor(cfg, tag, rel, name) {
     const found = findReleaseAsset(rel, name);
@@ -806,6 +846,7 @@ function patchAssetDescriptor(cfg, tag, rel, name) {
         name,
         id: (found && found.id) || 0,
         size: (found && found.size) || 0,
+        missing: !found,
         downloadUrl: (found && (found.browser_download_url || found.downloadUrl))
             || `https://github.com/${cfg.repo}/releases/download/${tag}/${name}`,
     };
@@ -947,43 +988,60 @@ function requireUpdatePublicKey() {
     return pem;
 }
 
-/** 单个源的下载尝试：成功 resolve(true)，失败/被取消 resolve(false)。 */
+/**
+ * 单个源的下载尝试：成功 resolve(true)，失败/被取消 resolve(false)。
+ *
+ * v6.9.13 重写。旧实现的致命 bug：
+ *   创建了 fs.createWriteStream(tmpPath)，却**从未把数据写进去**
+ *   —— stream 的 data 事件只更新了「已下载字节数」计数器，没有 pipe 也没有 write。
+ *   于是无论下多少（实测 200MB），磁盘上永远是 0 字节，最后报
+ *   「文件大小不符（应 211236171 实际 0）」。用户看到进度条走了、文件是空的。
+ *
+ * 现在的写法：
+ *   · stream.pipe(ws) 真正落盘（唯一的正确姿势，别再用 data 计数冒充写入）
+ *   · 用 ws 的 'finish' 事件判断「全部数据已 flush 到文件」，不是 'close'
+ *     （close 可能早于/晚于数据落盘，且在 stream end 里注册可能永不触发）
+ *   · 每个源用独立的 .part 文件，失败即删，绝不与下一个源混用
+ *   · 下载总时长上限，防止「慢慢爬」把界面挂死
+ */
 function trySource(entry, ctx) {
-    const { tmpPath, asset, finalPath } = ctx;
+    const { asset, finalPath, attempt } = ctx;
+    const tmpPath = finalPath + '.part' + (Number.isInteger(attempt) ? attempt : '');
     return new Promise((resolve) => {
         let settled = false;
         let ws = null;
         let stream = null;
         let stallTimer = null;
+
+        const cleanupTmp = () => {
+            try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (e) { /* 忽略 */ }
+        };
         const done = (ok, err) => {
             if (settled) return;
             settled = true;
             if (stallTimer) { clearInterval(stallTimer); stallTimer = null; }
             try { if (stream && !stream.destroyed) stream.destroy(); } catch (e) { /* 忽略 */ }
-            try { if (ws) ws.end(); } catch (e) { /* 忽略 */ }
+            try { if (ws && !ws.destroyed) ws.destroy(); } catch (e) { /* 忽略 */ }
             if (ok) return resolve(true);
-            // 被用户取消：清理后不再尝试其它源
-            try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (e) { /* 忽略 */ }
+            cleanupTmp();
             if (downloadState.state === 'cancelled') return resolve(false);
             ctx.errors.push(entry.label + '：' + (err && err.message ? err.message : '失败'));
             return resolve(false);
         };
 
-        /* v6.9.12：超时从 30s 收到 12s。
-           镜像挂了以后 4 个源 × 30s = 2 分钟没有任何反馈，用户看到的就是
-           「一直在显示开始下载」。12s 足够建连 + 拿到首字节，拿不到就该换下一个。 */
-        request(entry.url, { timeout: 12000, headers: entry.headers || {} }, true).then((r) => {
+        request(entry.url, { timeout: 12000, headers: entry.headers || {}, noProxy: entry.noProxy === true }, true).then((r) => {
             if (downloadState.state === 'cancelled') return done(false, new Error('已取消'));
             if (r.status !== 200) return done(false, new Error('HTTP ' + r.status));
             stream = r.stream;
             downloadState.source = entry.label;
             downloadState.sourceUrl = entry.url;
             downloadState.total = r.length || asset.size || 0;
-            downloadState.received = 0;   // 每换一个源，字节数从头算
+            downloadState.received = 0;
+
+            cleanupTmp();   // 上个源残留的半截文件先清掉，绝不续用
             ws = fs.createWriteStream(tmpPath);
-            /* v6.9.12：卡住检测。镜像有时能建连、能返回 200，但一个字节都不再发
-               （用户看到进度条停在 0% 永远不动）。这里 25 秒没有任何新数据就中止，
-               换下一个源，而不是无限期挂着。 */
+
+            /* 25 秒没有任何新数据 → 判定源站卡住，换下一个 */
             let lastDataAt = Date.now();
             stallTimer = setInterval(() => {
                 if (Date.now() - lastDataAt > 25000) {
@@ -991,6 +1049,7 @@ function trySource(entry, ctx) {
                 }
             }, 3000);
             if (stallTimer.unref) stallTimer.unref();
+
             stream.on('data', (chunk) => {
                 lastDataAt = Date.now();
                 downloadState.received += chunk.length;
@@ -998,28 +1057,37 @@ function trySource(entry, ctx) {
                     downloadState.percent = Math.min(99.9, +(downloadState.received / downloadState.total * 100).toFixed(1));
                 }
             });
-            ws.on('error', (e) => done(false, e));
+
+            /* 真正的落盘 */
+            stream.pipe(ws);
+
+            ws.on('error', (e) => done(false, new Error('写文件失败：' + e.message)));
             stream.on('error', (e) => done(false, e));
-            stream.on('end', () => {
-                // 流结束：先关文件句柄，再校验大小（fs.statSync 需在数据落盘后）
-                try { ws.end(); } catch (e) { /* 忽略 */ }
-                // end 事件早于文件 fd 关闭，用 close 事件确保写完
-                ws.on('close', () => {
-                    try {
-                        const st = fs.statSync(tmpPath);
-                        const exact = asset.size && asset.sizeExact !== false;
-                        if (exact ? st.size !== asset.size : st.size < 1024 * 1024) {
-                            return done(false, new Error(asset.size
-                                ? `文件大小不符（应 ${asset.size} 实际 ${st.size}）`
-                                : `内容异常（仅 ${st.size} 字节）`));
-                        }
-                        if (fs.existsSync(finalPath)) fs.unlinkSync(finalPath);
-                        fs.renameSync(tmpPath, finalPath);
-                        downloadState.received = st.size;
-                        done(true);
-                    } catch (e) { done(false, e); }
-                });
+
+            /* 'finish' = 所有数据已交给操作系统，此时 statSync 才是准的 */
+            ws.on('finish', () => {
+                if (settled) return;
+                try {
+                    const st = fs.statSync(tmpPath);
+                    const declared = Number(asset.size) || 0;
+                    const exact = declared && asset.sizeExact !== false;
+                    if (exact && st.size !== declared) {
+                        return done(false, new Error(`大小不符（应 ${declared} 实际 ${st.size}）`));
+                    }
+                    if (!declared && st.size < 1024) {
+                        return done(false, new Error(`内容异常（仅 ${st.size} 字节）`));
+                    }
+                    /* 临时文件改名成正式文件（同目录 rename 是原子的） */
+                    try { if (fs.existsSync(finalPath)) fs.unlinkSync(finalPath); } catch (e) { /* 忽略 */ }
+                    fs.renameSync(tmpPath, finalPath);
+                    downloadState.received = st.size;
+                    downloadState.percent = 100;
+                    done(true);
+                } catch (e) {
+                    done(false, e);
+                }
             });
+
             downloadState._abort = () => { done(false, new Error('已取消')); };
         }).catch((e) => done(false, e));
     });
@@ -1048,7 +1116,7 @@ async function startDownload(assetName) {
     const candidates = candidateDownloadUrls(cfg, asset);
     if (!candidates.length) throw new Error('没有可用的下载源');
 
-    const ctx = { tmpPath, asset, finalPath, errors: [] };
+    const ctx = { asset, finalPath, errors: [] };
     downloadState = {
         state: 'downloading',
         assetName: asset.name,
@@ -1064,11 +1132,20 @@ async function startDownload(assetName) {
 
     try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (e) { /* 忽略 */ }
 
-    for (const entry of candidates) {
+    /* v6.9.13：整次下载的总时长上限。
+       单个源已有 12s 建连 + 25s 无数据检测，但如果某个源「慢慢地爬」
+       （每秒几百字节），仍可能把界面挂在「开始下载」上很久。 */
+    const deadline = Date.now() + 30 * 60 * 1000;   // 30 分钟（200MB 慢速也够）
+    for (let i = 0; i < candidates.length; i++) {
+        const entry = candidates[i];
         if (downloadState.state === 'cancelled') break;
+        if (Date.now() > deadline) {
+            ctx.errors.push('总下载时长超过 30 分钟，已中止');
+            break;
+        }
         console.log('[更新] 尝试下载源：' + entry.label + ' ' + entry.url);
         downloadState.attemptedSources.push(entry.label);
-        const ok = await trySource(entry, ctx);
+        const ok = await trySource(entry, { asset, finalPath, errors: ctx.errors, attempt: i });
         if (ok) {
             downloadState.state = 'done';
             downloadState.percent = 100;
@@ -1177,6 +1254,14 @@ async function startIncremental(opts = {}) {
     const fromVer = baseline.version || localVersion();
     const patchName = 'cv-patch-' + String(fromVer).replace(/^[vV]/, '') + '-' + target + '.zip';
     const patchAsset = patchAssetDescriptor(cfg, chk.release.tag || chk.release.version, relForCheck(chk), patchName);
+    /* v6.9.13：patch 缺失立刻失败。
+       跨多版升级（6.9.7 → 6.9.12）时只有「上一版 → 本版」的 patch，
+       旧版算出的名字根本不存在。以前会拿拼出来的 URL 去下，镜像返回
+       200 + HTML 错误页，白等几十秒才报「不是有效 zip」。直接说清楚，
+       让路由层马上回退全量下载（全量走 API 直连，是通的）。 */
+    if (patchAsset.missing) {
+        throw new Error('这一版没有从本机版本（v' + fromVer + '）直接升到 v' + target + ' 的增量包，改走全量下载');
+    }
     const patchUrl = patchAsset.downloadUrl;
     if (!patchUrl) throw new Error('该版本未提供 patch 资产');
     // 信任锚：验签公钥只从环境变量读取，不接受 opts/请求体注入（review round1 Important#1）。

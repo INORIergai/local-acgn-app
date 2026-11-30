@@ -230,7 +230,7 @@ async function downloadPatchBytes(cfg, asset, onProgress) {
         try {
             /* v6.9.12：与全量下载同一套改进 —— 12s 建连超时 + 透传 headers
                （API 资产端点要 Accept: application/octet-stream）*/
-            const r = await request(entry.url, { timeout: 12000, headers: entry.headers || {} }, true);
+            const r = await request(entry.url, { timeout: 12000, headers: entry.headers || {}, noProxy: entry.noProxy === true }, true);
             if (r.status !== 200) { errors.push(entry.label + ': HTTP ' + r.status); continue; }
             const total = Number(r.length) || 0;
             let received = 0;
@@ -255,7 +255,22 @@ async function downloadPatchBytes(cfg, asset, onProgress) {
                 r.stream.on('end', () => { clearInterval(timer); resolve(); });
                 r.stream.on('error', (e) => { clearInterval(timer); reject(e); });
             });
-            return Buffer.concat(chunks);
+            /* v6.9.13：内容校验。
+               镜像对「不存在的资源」经常返回 200 + 一个 HTML 错误页，
+               以前会把它当成 patch 内容继续往下走，最后报「不是有效 zip」，
+               用户完全看不出是下载到了假文件。这里按声明大小 + zip 魔数拦掉。 */
+            const bytes = Buffer.concat(chunks);
+            if (asset && asset.size && bytes.length !== asset.size) {
+                errors.push(entry.label + '：大小不符（应 ' + asset.size + ' 实际 ' + bytes.length + '）');
+                gotAny = false;
+                continue;
+            }
+            if (bytes.length < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
+                errors.push(entry.label + '：返回内容不是 zip（可能拿到了错误页）');
+                gotAny = false;
+                continue;
+            }
+            return bytes;
         } catch (e) {
             errors.push(entry.label + ': ' + (e && e.message) + (gotAny ? '（已收到部分数据）' : ''));
         }

@@ -8013,7 +8013,12 @@ async function downloadIncrementalUpdate() {
         const r = await fetch('/api/update/incremental', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({})
+            /* v6.9.13：把用户选的安装包名带上。
+               以前传空对象，增量失败回退全量时后端只能拿 assets[0] ——
+               用户选了便携版，回退却下了安装版。 */
+            body: JSON.stringify({
+                assetName: (document.getElementById('updAssetSel') || {}).value || ''
+            })
         });
         const j = await r.json();
         if (j.code !== 0) throw new Error(j.msg || '增量更新失败');
@@ -8228,12 +8233,16 @@ async function loadUpdateManual(force) {
                       + updManualCache.tag + '/' + a.name
                     : '');
                 const mb = a.size ? (a.size / 1048576).toFixed(1) + ' MB' : '';
-                return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border);">'
-                    + '<span style="flex:1;min-width:0;font-size:12.5px;font-family:var(--font-mono);word-break:break-all;">' + escapeHtml(a.name) + '</span>'
+                return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);flex-wrap:wrap;">'
+                    + '<span style="flex:1;min-width:140px;font-size:12.5px;font-family:var(--font-mono);word-break:break-all;">' + escapeHtml(a.name) + '</span>'
                     + (mb ? '<span style="font-size:11.5px;color:var(--text-muted);flex:0 0 auto;">' + mb + '</span>' : '')
                     + '<button class="btn btn-sm btn-secondary" data-copy-url="' + i + '">复制链接</button>'
+                    + '<button class="btn btn-sm btn-secondary" data-copy-ps="' + i + '" title="复制一段 PowerShell：自动下载到下载目录并运行，适合浏览器也打不开时">复制命令</button>'
                     + '</div>';
             }).join('');
+            const mirrorize = (u) => (u
+                ? 'https://ghproxy.net/' + u
+                : '');
             box.querySelectorAll('[data-copy-url]').forEach((b) => b.addEventListener('click', () => {
                 const a = assets[Number(b.dataset.copyUrl)];
                 const url = a && (a.url || (updManualCache.repo && updManualCache.tag
@@ -8241,10 +8250,35 @@ async function loadUpdateManual(force) {
                       + updManualCache.tag + '/' + a.name
                     : ''));
                 if (!url) return;
-                const done = () => showNotification('链接已复制', '用浏览器或下载工具打开这个链接下载');
-                const fail = () => showNotification('复制失败，请手动复制', url);
+                /* 优先给镜像链接：GitHub 原站在国内常打不开，镜像才是下得动的那个 */
+                const share = mirrorize(url);
+                const done = () => showNotification('已复制（镜像链接）', '粘贴到浏览器或下载工具即可；镜像失效可改用「复制命令」');
+                const fail = () => showNotification('复制失败，请手动复制', share);
                 if (navigator.clipboard && navigator.clipboard.writeText) {
-                    navigator.clipboard.writeText(url).then(done).catch(fail);
+                    navigator.clipboard.writeText(share).then(done).catch(fail);
+                } else {
+                    fail();
+                }
+            }));
+            box.querySelectorAll('[data-copy-ps]').forEach((b) => b.addEventListener('click', () => {
+                const a = assets[Number(b.dataset.copyPs)];
+                const url = a && (a.url || (updManualCache.repo && updManualCache.tag
+                    ? 'https://github.com/' + updManualCache.repo + '/releases/download/'
+                      + updManualCache.tag + '/' + a.name
+                    : ''));
+                if (!url || !a.name) return;
+                /* 一条能直接粘到 PowerShell 的命令：下载到下载目录 → 校验大小 → 启动安装。
+                   不经过应用自身的更新器，所以即使更新器坏了也能救回来。 */
+                const dir = (updManualCache.downloadDir || '').replace(/\\/g, '\\\\');
+                const ps = '$u=\'' + mirrorize(url) + '\'; '
+                    + '$f=\'' + dir + '\\' + a.name + '\'; '
+                    + 'Invoke-WebRequest -Uri $u -OutFile $f -UseBasicParsing; '
+                    + 'if ((Get-Item $f).Length -lt 50000000) { Write-Host "文件太小，下载不完整" -ForegroundColor Red } '
+                    + 'else { Start-Process $f }';
+                const done = () => showNotification('命令已复制', '在 PowerShell 里粘贴回车：自动下载并启动安装');
+                const fail = () => showNotification('复制失败', '请手动复制命令');
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(ps).then(done).catch(fail);
                 } else {
                     fail();
                 }
