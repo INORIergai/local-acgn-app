@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.15'
-TAG = 'v6.9.15'
+VER = '6.9.16'
+TAG = 'v6.9.16'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -92,37 +92,35 @@ GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
 
-## v6.9.15 · 修掉 C 盘被吃 4.5GB 的问题
+## v6.9.16 · 缓存搬迁不卡启动 + 修 junction 假成功
 
-**问题**
-`%APPDATA%\CinemaVault` 实测 4.5 GB，其中：
+**v6.9.15 的两个问题，这一版修掉**
 
-| 目录 | 大小 |
-|---|---|
-| `runtime/cache/posters`（海报缓存） | **3019 MB** |
-| `runtime/.user-browser-data`（浏览器配置） | **790 MB** |
-| 其余（Electron 缓存等） | ~120 MB |
+1. **升级后第一次启动会卡几分钟**：缓存搬迁是同步执行的，老用户 3.8 GB 缓存
+   要跨盘复制完才继续启动，窗口一直白屏。现在改成**启动 4 秒后在后台异步搬**，
+   期间后端已经按新缓存根工作，两不干扰。
+2. **目录链接在 Windows 上「假成功」**：Node 的 `fs.symlinkSync(..., 'junction')`
+   会返回成功但链接并不存在（随后读目录直接 ENOENT），导致老路径写缓存失败。
+   改用系统 `mklink /J`（实测可读可写可穿透），失败才退回 Node API。
 
-**根因**：全项目缓存路径都写成 `__dirname/../cache`。打包后 `__dirname` 是
-`<数据目录>/runtime/utils`，而 runtime 是**程序代码目录**（在 C 盘 AppData）——
-于是几 GB 的缓存直接堆进了程序目录。
+**缓存依然是这套规则**
+- 安装版缓存默认放**安装盘**的 `CinemaVault-Cache`（跟 exe 同目录），
+  装到 Program Files 等只读位置时退回数据目录。
+- 设置 → 版本与更新 → 「🗂 缓存位置与清理」：看目录、看大小、清理全部或只清海报。
 
-**修法**
-1. 新增统一缓存根：安装版默认放到**安装盘**的 `CinemaVault-Cache`（跟 exe 同目录），
-   装到 Program Files 等只读位置时自动退回数据目录。便携版跟 exe 走。
-2. 老用户的 `runtime/cache` 与 `.user-browser-data` 在升级后**自动搬过去**
-   （跨盘复制+删除，目标已有同名内容则保留新的）；原位置留一个 junction，
-   旧代码按老路径写也会落到新盘。
-3. 设置 → 版本与更新 → **「🗂 缓存位置与清理」**：显示缓存目录、总大小、各项占用，
-   支持「清理全部」与「只清海报」。海报删掉会在浏览时自动重新生成，不影响片库与进度。
+**关于 C 盘**
+- 程序代码与数据库仍在 `%APPDATA%\CinemaVault`（Electron 的 userData 约定，
+  安装版必须可写才能做增量更新），约 300 MB。
+- 几 GB 的海报缓存与浏览器 profile 会搬到安装盘。
 
-**关于数据目录**
-- 程序代码与数据库仍在 `%APPDATA%\CinemaVault`（Electron 的 userData 约定；
-  安装版必须可写才能做增量更新），约占 300 MB。
-- 几 GB 的缓存已移出这里。
+**这一版请用全量安装包**
+缓存搬迁改在主进程（`resources/app/main.js`），而增量补丁只覆盖运行时代码
+（`payload/`），改不到主进程。所以本版**必须用 Setup / Portable 全量安装**，
+增量更新不会带上这两处修复。
 
 **保留**
-- 6.9.14 的下载链路验证、6.9.13 的落盘修复、6.9.12 的 API 直连、追剧/追漫剧/阅读界面全部保留。
+- 6.9.14 的下载链路验证、6.9.13 的落盘修复、6.9.12 的 API 直连、
+  追剧 / 追漫剧 / 阅读界面全部保留。
 
 内置 Android v5.2.0 安装包。如有 bug 欢迎提 issue。"""
 

@@ -155,6 +155,26 @@ function pickCacheRoot() {
 const CACHE_ROOT = pickCacheRoot();
 blog(`CACHE_ROOT=${CACHE_ROOT}`);
 
+/* v6.9.16：Windows 上创建目录链接。
+ * 为什么不用 fs.symlinkSync(..., 'junction')：实测它会**报告成功但链接并不存在**
+ * （之后 lstat/readdir 直接 ENOENT），属于 Node 在 Windows 上的老问题。
+ * 系统自带的 `mklink /J` 实测可靠（可读可写可穿透），失败再退回 Node API。 */
+function makeDirJunction(linkPath, targetPath) {
+    try {
+        const { execFileSync } = require('child_process');
+        execFileSync('cmd.exe', ['/c', 'mklink', '/J', linkPath, targetPath],
+            { windowsHide: true, stdio: 'ignore' });
+        if (fs.existsSync(linkPath)) return true;
+    } catch (e) { /* 落到下面的 Node API */ }
+    try {
+        fs.symlinkSync(targetPath, linkPath, 'junction');
+        return fs.existsSync(linkPath);
+    } catch (e2) {
+        blog('创建目录链接失败: ' + (e2 && e2.message));
+        return false;
+    }
+}
+
 /**
  * 把老的 runtime 里的「大件缓存目录」搬到 CACHE_ROOT，并在原处留 junction。
  * 覆盖两类：cache（海报/ACG 封面/站点 cookie）与 .user-browser-data（Playwright profile）。
@@ -191,11 +211,10 @@ function migrateOneDir(name) {
             try { fs.rmSync(legacy, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
         }
         /* 原处建 junction，兼容仍按老路径写的代码（旧版 runtime 或第三方脚本） */
-        try {
-            fs.symlinkSync(target, legacy, 'junction');
+        if (makeDirJunction(legacy, target)) {
             blog('已建立 ' + name + ' → CACHE_ROOT 的 junction');
-        } catch (e) {
-            blog('junction 创建失败（' + name + '）: ' + (e && e.message));
+        } else {
+            blog('junction 未建立（' + name + '），仅新代码可用新位置');
         }
     } catch (e) {
         blog('migrateOneDir 失败（' + name + '）: ' + (e && e.message));
@@ -205,6 +224,58 @@ function migrateOneDir(name) {
 function migrateRuntimeCache() {
     migrateOneDir('cache');
     migrateOneDir('.user-browser-data');
+}
+
+/**
+ * v6.9.16 · 异步版迁移（不阻塞主进程）。
+ * 逐个文件用 fs.promises 搬，进度写日志；任何失败只跳过那一项。
+ * 为什么不用 fs.cpSync：几个 GB 的同步复制会把主进程事件循环堵死，
+ * 窗口直接「未响应」，用户会以为程序崩了。
+ */
+async function migrateOneDirAsync(name) {
+    const legacy = path.join(RUNTIME, name);
+    const target = path.join(CACHE_ROOT, name);
+    if (path.resolve(legacy) === path.resolve(target)) return;
+    const fsp = fs.promises;
+    let isLink = false;
+    try { isLink = fs.lstatSync(legacy).isSymbolicLink(); } catch (e) { isLink = false; }
+    if (isLink) return;
+
+    if (fs.existsSync(legacy)) {
+        try { await fsp.mkdir(target, { recursive: true }); } catch (e) { /* 已存在 */ }
+        let entries = [];
+        try { entries = await fsp.readdir(legacy); } catch (e) { entries = []; }
+        let moved = 0;
+        for (const entry of entries) {
+            const from = path.join(legacy, entry);
+            const to = path.join(target, entry);
+            try {
+                if (fs.existsSync(to)) continue;         // 目标已有，保留新的
+                try {
+                    await fsp.rename(from, to);          // 同盘瞬间完成
+                } catch (e) {
+                    /* 跨盘 EXDEV → 递归复制（异步）+ 删除源 */
+                    await fsp.cp(from, to, { recursive: true });
+                    await fsp.rm(from, { recursive: true, force: true });
+                }
+                moved++;
+            } catch (e2) {
+                blog('迁移跳过 ' + name + '/' + entry + ': ' + (e2 && e2.message));
+            }
+        }
+        blog(`迁移 ${name}: ${moved}/${entries.length} 项 → ${target}`);
+        try { await fsp.rm(legacy, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
+    }
+    if (makeDirJunction(legacy, target)) {
+        blog('已建立 ' + name + ' → CACHE_ROOT 的 junction');
+    } else {
+        blog('junction 未建立（' + name + '），仅新代码可用新位置');
+    }
+}
+
+async function migrateRuntimeCacheAsync() {
+    await migrateOneDirAsync('cache');
+    await migrateOneDirAsync('.user-browser-data');
 }
 
 /* ------------------------------------------------------- GPU 崩溃自动降级
@@ -1770,9 +1841,15 @@ if (!app.requestSingleInstanceLock()) {
                 return;
             }
             blog('ensureRuntime 完成 ' + JSON.stringify(syncRes));
-            /* v6.9.15：runtime 就绪后立刻把老的 runtime/cache 搬到 CACHE_ROOT
-               （必须在 spawn 后端之前 —— 后端启动就会写海报缓存）。 */
-            migrateRuntimeCache();
+            /* v6.9.16：缓存迁移改成**启动后再跑**，绝不阻塞开机。
+               老用户的缓存可能有好几个 GB（实测 3.8 GB），同步搬会让升级后
+               第一次启动白屏几分钟。这里延后 4 秒、用异步 IO 搬，
+               期间后端已经按 CV_CACHE_ROOT 往新位置写，互不冲突。 */
+            setTimeout(() => {
+                Promise.resolve()
+                    .then(() => migrateRuntimeCacheAsync())
+                    .catch((e) => blog('缓存迁移失败（不影响使用）: ' + (e && e.message)));
+            }, 4000);
             /* 同步不完整（有文件被别的实例占着）不阻断启动 ——
                runtime 里已有可用代码先用着，下次启动会自动补齐。
                只在「运行目录压根不可用」时才刚在上面的 catch 里退出了。 */

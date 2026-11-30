@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.15'
+TAG = 'v6.9.16'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,14 +35,13 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.15：缓存移出程序目录，C 盘释放 4GB
+COMMIT_MSG = """v6.9.16：缓存搬迁改后台异步 + 修 Windows junction 假成功
 
-- 新增 utils/cache-paths.js：缓存根默认跟 exe 同盘（CinemaVault-Cache）
-- 12 处缓存路径统一改走 cacheSub（海报/ACG封面/浏览器 profile/站点cookie）
-- 升级时自动迁移 runtime/cache 与 .user-browser-data，原位置留 junction
-- 设置页新增「缓存位置与清理」：显示大小、清理全部/只清海报
+- 缓存迁移延迟 4s 后台跑，不再阻塞升级后首次启动
+- 目录链接改用系统 mklink /J（Node symlink 在 Windows 假成功）
+- 继承 6.9.15 的缓存移出程序目录、6.9.14 的下载链路验证
 
-版本：6.9.15"""
+版本：6.9.16"""
 
 
 def get_token():
