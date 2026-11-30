@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.13'
+TAG = 'v6.9.14'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,16 +35,15 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.13：修掉下载落盘致命 bug（下完 200MB 仍是 0 字节）
+COMMIT_MSG = """v6.9.14：下载链路逐环节验证 + 镜像按大文件重排
 
-- stream.pipe(ws) 真正写盘 + finish 事件校验，实测 211236171 字节完整落地
-- 按文件大小分通道：小文件 API 直连、大文件镜像优先
-- 镜像与 API 一律直连，不受用户代理抖动影响
-- 每源独立临时文件；跨版缺 patch 立即回退全量；回退沿用用户选的包
-- 超时 12s + 25s 无数据检测；手动更新加「复制命令」
-- 继承 6.9.12 的 API 直连、6.9.11 手动更新、追剧/追漫剧
+- 真下 245MB 验证落盘（磁盘=声明值、MZ 头合法）
+- gh-proxy.com 提到第一（唯一能下大文件的镜像）
+- 小文件走 API 直连、大文件走镜像；镜像/API 一律不走代理
+- 每源独立临时文件；跨版缺 patch 立即回退；回退沿用用户所选包
+- 继承 6.9.13 的 pipe 落盘修复
 
-版本：6.9.13"""
+版本：6.9.14"""
 
 
 def get_token():
