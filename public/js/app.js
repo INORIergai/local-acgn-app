@@ -15097,7 +15097,8 @@ function switchView(view) {
             hideGallery();
             updateToolbarTitle('🎬 追剧');
             if (window.SeriesView && window.SeriesView.show) {
-                window.SeriesView.show({ type: 'drama', rootId: 'dramaView' });
+                /* 2026-12：三类共用 seriesView 这一个物理容器，避免重复 id */
+                window.SeriesView.show({ type: 'drama' });
             }
             break;
         // v6.9.10：追漫剧（动画剧集 / 漫剧）
@@ -15106,7 +15107,7 @@ function switchView(view) {
             hideGallery();
             updateToolbarTitle('🎭 追漫剧');
             if (window.SeriesView && window.SeriesView.show) {
-                window.SeriesView.show({ type: 'comicdrama', rootId: 'comicdramaView' });
+                window.SeriesView.show({ type: 'comicdrama' });
             }
             break;
         // v4：次元资料（萌娘百科 / GameKee）—— 独立视图，原生排版远程正文

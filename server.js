@@ -515,6 +515,7 @@ app.use('/api/bangumi', require('./routes/bangumi-sync'));   // round173e：Bang
 app.use('/api/player', require('./routes/player'));   // round173g：播放器增强（字幕扫描/VTT 转换）
 app.use('/api/bt', require('./routes/bt-search'));   // round173h：阶段4 BT 搜索 + 夸克离线任务（须在反代前）
 app.use('/api/jellyfin', require('./routes/jellyfin'));   // v6.5.0：Jellyfin 只读接入评估（须在反代前）
+app.use('/api/series', require('./routes/series-catalog'));   // v6.9.18：三页在线库存（MacCMS/TMDB 筛选 + 索引），须在 /:id 前
 app.use('/api/series', require('./routes/series-search'));   // v6.9.2：追番页在线番剧库搜索（须在主 router 的 /:id 前）
 app.use('/api/series', require('./routes/series'));   // round173：追番数据层（series/season/episode/follows/progress）
 app.use('/api/wiki', require('./routes/wiki'));       // v4：萌娘百科资料页（搜索/正文清洗/镜像降级）

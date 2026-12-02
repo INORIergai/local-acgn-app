@@ -96,6 +96,13 @@
         searchSeq: 0,
         searchKw: '',
         history: [],
+        /* 2026-12：在线库存筛选与分页 */
+        cat: { area: '全部', year: '全部', type: '全部', page: 1, items: [], hasMore: false, loading: false, total: 0, error: '' },
+        catSeq: 0,
+        catTimer: 0,
+        catFilters: null,
+        catIndexStarted: false,
+        catIndexTimer: 0,
     };
 
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
@@ -310,7 +317,10 @@
                     cover: it.cover,
                     score: it.score,
                     providerId: it.providerId,
+                    provider: it.provider || 'tmdb',
                     airDate: it.airDate,
+                    year: it.year,
+                    overview: it.overview || '',
                 }));
             } catch (e) {
                 S.rank = [];
@@ -346,6 +356,15 @@
         const el = q('#svHero');
         if (!el) return;
         if (S.heroTimer) { clearInterval(S.heroTimer); S.heroTimer = 0; }
+        /* 2026-12：追剧/追漫剧不做 Hero。此前这里会给 TMDB 条目建一张
+           「模糊背景大图」Banner，用户反馈列表上方一直挂着一层糊掉的图。
+           这两个页面直接走筛选条 + 库存网格，信息密度更高。 */
+        if (VIEW_TYPE !== 'cartoon') {
+            S.heroItems = [];
+            el.style.display = 'none';
+            el.innerHTML = '';
+            return;
+        }
         if (!S.heroItems.length) {
             const seen = new Set();
             const pool = S.calItems.filter((it) => it.cover && it.seriesId).filter((it) => {
@@ -429,9 +448,19 @@
         }
         box.innerHTML = items.slice(0, 40).map((it) => {
             const sid = Number(it.seriesId) || 0;
+            const pid = String(it.providerId || '');
             const following = it.followStatus === 'watching';
             const ep = it.episode != null ? '第 ' + it.episode + ' 集' : (it.totalEps ? '全 ' + it.totalEps + ' 集' : '');
-            return '<article class="svh-card' + (sid ? '' : ' disabled') + '"' + (sid ? ' data-act="detail" data-sid="' + sid + '" role="button" tabindex="0"' : '') + '>'
+            /* 2026-12：TMDB 周表条目没有 seriesId（还没入库），以前整张卡是 disabled，
+               点了完全没反应。现在把 TMDB id 带进 data-*，点击时先 upsert 再开详情。 */
+            const importAttrs = pid && !sid
+                ? ' data-act="import-open" data-provider="' + esc(it.provider || 'tmdb') + '"'
+                    + ' data-pid="' + esc(pid) + '" data-title="' + esc(it.title) + '"'
+                    + ' data-cover="' + esc(it.cover || '') + '" data-year="' + esc(it.year || '') + '"'
+                    + ' data-air="' + esc(it.airDate || '') + '" data-ov="' + esc(String(it.overview || '').slice(0, 220)) + '"'
+                : '';
+            const attrs = sid ? ' data-act="detail" data-sid="' + sid + '" role="button" tabindex="0"' : (importAttrs ? importAttrs + ' role="button" tabindex="0"' : '');
+            return '<article class="svh-card' + ((sid || importAttrs) ? '' : ' disabled') + '"' + attrs + '>'
                 + '<div class="svh-poster">'
                 + (it.cover
                     ? '<img src="' + esc(svCover(it.cover)) + '" alt="" loading="lazy" data-t="' + esc(it.title || '') + '"'
@@ -439,7 +468,9 @@
                     : '<div class="svh-poster-ph">' + esc((it.title || '').slice(0, 6)) + '</div>')
                 + '<span class="svh-rating" data-rating-sid="' + esc(sid) + '" style="display:none"></span>'
                 + (ep ? '<span class="svh-ep-badge">' + esc(ep) + '</span>' : '')
-                + (sid ? '<button class="svh-follow' + (following ? ' on' : '') + '" data-act="follow" data-sid="' + sid + '" data-title="' + esc(it.title) + '" data-status="watching">' + (following ? '✓' : T().addFollowShort) + '</button>' : '')
+                + (sid
+                    ? '<button class="svh-follow' + (following ? ' on' : '') + '" data-act="follow" data-sid="' + sid + '" data-title="' + esc(it.title) + '" data-status="watching">' + (following ? '✓' : T().addFollowShort) + '</button>'
+                    : (importAttrs ? '<button class="svh-follow" data-act="import-follow" data-provider="' + esc(it.provider || 'tmdb') + '" data-pid="' + esc(pid) + '" data-title="' + esc(it.title) + '" data-cover="' + esc(it.cover || '') + '" data-year="' + esc(it.year || '') + '" data-air="' + esc(it.airDate || '') + '" data-ov="' + esc(String(it.overview || '').slice(0, 220)) + '">' + T().addFollowShort + '</button>' : ''))
                 + '</div>'
                 + '<div class="svh-card-title" title="' + esc(it.title) + '">' + esc(it.title) + '</div>'
                 + '</article>';
@@ -461,7 +492,14 @@
                服务端代理带 DoH 兜底，能救回一部分；救不回来由 onerror 显示占位。 */
             const proxied = cover ? '/api/acg/cover?u=' + encodeURIComponent(cover) : '';
             const sc = it.score != null ? Number(it.score).toFixed(1) : '';
-            return '<button class="svh-rank-row" data-act="rank-open" data-title="' + esc(it.title) + '">'
+            const pid = String(it.providerId || '');
+            /* 追剧的 TMDB 榜条目没有 seriesId：点击先 upsert 再开详情 */
+            const attrs = (VIEW_TYPE !== 'cartoon' && pid)
+                ? ' data-act="import-open" data-provider="' + esc(it.provider || 'tmdb') + '" data-pid="' + esc(pid) + '"'
+                    + ' data-title="' + esc(it.title) + '" data-cover="' + esc(cover) + '" data-year="' + esc(it.year || '') + '"'
+                    + ' data-air="' + esc(it.airDate || '') + '" data-ov="' + esc(String(it.overview || '').slice(0, 220)) + '"'
+                : ' data-act="rank-open" data-title="' + esc(it.title) + '"';
+            return '<button class="svh-rank-row"' + attrs + '>'
                 + '<span class="svh-rank-no' + (i < 3 ? ' top' : '') + '">' + (it.rank || i + 1) + '</span>'
                 + '<span class="svh-rank-cover">' + (proxied ? '<img src="' + esc(proxied) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '') + '</span>'
                 + '<span class="svh-rank-main"><b title="' + esc(it.title) + '">' + esc(it.title) + '</b>'
@@ -510,10 +548,301 @@
         applyRatings();
     }
 
+    /**
+     * 把卡片上的元数据（TMDB / 库存源）落成 series 行。
+     * 追剧周表/榜单以前只有元数据、没有 seriesId，卡片被渲染成 disabled；
+     * 现在点一下先入库，再走既有的详情 → 选源 → 播放链路。
+     */
+    async function importCatalogItem(btn) {
+        const title = String(btn.getAttribute('data-title') || '').trim();
+        if (!title) throw new Error('缺少标题');
+        const provider = String(btn.getAttribute('data-provider') || 'tmdb');
+        const pid = String(btn.getAttribute('data-pid') || '').trim();
+        const r = await api('/api/series/upsert', {
+            method: 'POST',
+            body: JSON.stringify({
+                title,
+                provider,
+                providerId: pid || (title + '|' + VIEW_TYPE),
+                type: VIEW_TYPE,
+                posterPath: String(btn.getAttribute('data-cover') || ''),
+                airDate: String(btn.getAttribute('data-air') || btn.getAttribute('data-year') || ''),
+                overview: String(btn.getAttribute('data-ov') || ''),
+                status: 'ongoing',
+            }),
+        });
+        if (!r || r.code !== 0 || !r.data) throw new Error((r && r.msg) || '创建条目失败');
+        return r.data;
+    }
+
+    async function importAndOpen(btn) {
+        const old = btn.disabled;
+        btn.disabled = true;
+        try {
+            const row = await importCatalogItem(btn);
+            if (row) openDetail(row.id);
+        } catch (e) {
+            notify('打开失败', e.message || '网络异常');
+        } finally {
+            btn.disabled = old;
+        }
+    }
+
+    // ================================================================
+    // 2026-12：在线库存（地区 / 年份 / 类型 + 分页 + 本地索引）
+    // ================================================================
+    function catReset(view) {
+        S.cat = { view: view || VIEW_TYPE, area: '全部', year: '全部', type: '全部', page: 1, items: [], hasMore: false, loading: false, total: 0, error: '' };
+        S.catFilters = null;
+        S.catSeq++;
+    }
+
+    async function loadCatalogFilters() {
+        if (S.catFilters && S.catFilters.view === VIEW_TYPE) return S.catFilters;
+        let data = null;
+        try {
+            const r = await api('/api/series/catalog/filters?view=' + encodeURIComponent(VIEW_TYPE), { timeout: 15000 });
+            if (r && r.code === 0 && r.data) data = r.data;
+        } catch (e) { /* 降级为「全部」一个选项 */ }
+        if (!data || data.view !== VIEW_TYPE) {
+            data = { view: VIEW_TYPE, areas: ['全部'], years: ['全部'], types: ['全部'] };
+        }
+        S.catFilters = data;
+        return data;
+    }
+
+    function fillSelect(sel, values, current) {
+        if (!sel) return;
+        const list = Array.isArray(values) && values.length ? values : ['全部'];
+        const cur = list.includes(current) ? current : '全部';
+        sel.innerHTML = list.map((v) => '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+    }
+
+    async function initCatalog() {
+        const f = await loadCatalogFilters();
+        if (f.view !== VIEW_TYPE) return;         // 筛选还没回来就切走了
+        if (!f.areas.includes(S.cat.area)) S.cat.area = '全部';
+        if (!f.years.includes(S.cat.year)) S.cat.year = '全部';
+        if (!f.types.includes(S.cat.type)) S.cat.type = '全部';
+        fillSelect(q('#svFilterArea'), f.areas, S.cat.area);
+        fillSelect(q('#svFilterYear'), f.years, S.cat.year);
+        fillSelect(q('#svFilterType'), f.types, S.cat.type);
+        /* 追番走 TMDB 实时 discover，没有「本地全量索引」这一步 */
+        const syncBtn = q('#svCatalogSync');
+        if (syncBtn) syncBtn.hidden = VIEW_TYPE === 'cartoon';
+        const idxEl = q('#svCatalogIdx');
+        if (idxEl) { idxEl.hidden = VIEW_TYPE === 'cartoon'; if (VIEW_TYPE === 'cartoon') idxEl.textContent = ''; }
+        loadCatalog(true);
+        refreshCatalogIndexStatus();
+        ensureCatalogIndex();
+    }
+
+    function catalogCard(it) {
+        const cover = svCover(it.cover);
+        const isSrc = !!it.sourceId && it.sourceId !== 'tmdb';
+        const pid = String(it.providerId || it.itemId || '');
+        const attrs = ' data-act="catalog-open"'
+            + ' data-provider="' + esc(it.provider || (isSrc ? it.sourceId : 'tmdb')) + '"'
+            + ' data-pid="' + esc(pid) + '"'
+            + ' data-title="' + esc(it.name) + '"'
+            + ' data-cover="' + esc(it.cover || '') + '"'
+            + ' data-year="' + esc(it.year || '') + '"'
+            + ' data-air="' + esc(it.airDate || it.updatedAt || '') + '"'
+            + ' data-ov="' + esc(String(it.overview || '').slice(0, 220)) + '"'
+            + (isSrc
+                ? ' data-source-id="' + esc(it.sourceId) + '" data-source-name="' + esc(it.sourceName || '') + '"'
+                    + ' data-detail-url="' + esc(it.detailUrl || '') + '" data-entry-name="' + esc(it.name) + '"'
+                    + ' data-factory="' + esc(it.factory || 'maccms') + '"'
+                : '');
+        const meta = [it.typeName, it.year, it.area].filter(Boolean).join(' · ');
+        const badge = String(it.remarks || '').trim();
+        return '<article class="svh-card svh-cat-card"' + attrs + ' role="button" tabindex="0">'
+            + '<div class="svh-poster">'
+            + (cover
+                ? '<img src="' + esc(cover) + '" alt="" loading="lazy" data-t="' + esc(it.name) + '"'
+                    + ' onerror="this.style.display=\'none\';var p=document.createElement(\'div\');p.className=\'svh-poster-ph\';p.textContent=(this.dataset.t||\'\').slice(0,6);this.parentNode.insertBefore(p,this.parentNode.firstChild)">'
+                : '<div class="svh-poster-ph">' + esc(String(it.name || '').slice(0, 6)) + '</div>')
+            + (badge ? '<span class="svh-ep-badge">' + esc(badge) + '</span>' : '')
+            + (isSrc ? '<span class="svh-src-tag">' + esc(it.sourceName || '源') + '</span>' : '')
+            + '</div>'
+            + '<div class="svh-card-title" title="' + esc(it.name) + '">' + esc(it.name) + '</div>'
+            + '<div class="svh-card-sub">' + esc(meta || '在线库存') + '</div>'
+            + '</article>';
+    }
+
+    function renderCatalog() {
+        const box = q('#svCatalog');
+        if (!box) return;
+        if (!S.cat.items.length) {
+            if (S.cat.error) {
+                box.innerHTML = '<div class="sv-empty">库存加载失败：' + esc(S.cat.error)
+                    + '<br><button class="svh-more" id="svCatalogRetry" type="button">重试</button></div>';
+            } else {
+                box.innerHTML = '<div class="sv-empty-line">没有匹配的库存条目，换个筛选条件试试</div>';
+            }
+            return;
+        }
+        box.innerHTML = S.cat.items.map(catalogCard).join('');
+    }
+
+    function updateCatalogStat(data) {
+        const stat = q('#svCatalogStat');
+        if (!stat) return;
+        const d = data || {};
+        const okSrc = (d.sources || []).filter((s) => s.ok).length;
+        const parts = ['当前 ' + S.cat.items.length + ' 条'];
+        if (S.cat.total) parts.push('源站约 ' + S.cat.total + ' 部');
+        if (d.sources && d.sources.length) parts.push('可用源 ' + okSrc + '/' + d.sources.length);
+        if (d.fallback) parts.unshift('源站暂不可达，先显示本地索引');
+        stat.textContent = parts.join(' · ');
+    }
+
+    function queueCatalogLoad() {
+        clearTimeout(S.catTimer);
+        S.catTimer = setTimeout(() => {
+            S.catTimer = 0;
+            loadCatalog(true);
+        }, 350);
+    }
+
+    async function loadCatalog(reset) {
+        const box = q('#svCatalog');
+        if (!box) return;
+        const seq = ++S.catSeq;
+        const page = reset ? 1 : S.cat.page + 1;
+        S.cat.loading = true;
+        if (reset) {
+            S.cat.items = [];
+            S.cat.hasMore = false;
+            box.innerHTML = '<div class="sv-empty-line">正在从源站读取库存…</div>';
+        }
+        const more = q('#svCatalogMore');
+        if (more) { more.disabled = true; more.textContent = '加载中…'; }
+        const stat = q('#svCatalogStat');
+        if (reset && stat) stat.textContent = '正在读取…';
+        try {
+            const u = '/api/series/catalog?view=' + encodeURIComponent(VIEW_TYPE)
+                + '&area=' + encodeURIComponent(S.cat.area)
+                + '&year=' + encodeURIComponent(S.cat.year)
+                + '&type=' + encodeURIComponent(S.cat.type)
+                + '&page=' + page;
+            const r = await api(u, { timeout: 60000 });
+            if (seq !== S.catSeq) return;
+            if (!r || r.code !== 0) throw new Error((r && r.msg) || '库存加载失败');
+            const d = r.data || {};
+            const items = Array.isArray(d.items) ? d.items : [];
+            S.cat.items = reset ? items : S.cat.items.concat(items);
+            S.cat.page = page;
+            S.cat.hasMore = !!d.hasMore && items.length > 0;
+            S.cat.total = Number(d.total) || 0;
+            S.cat.error = d.error || '';
+            renderCatalog();
+            updateCatalogStat(d);
+        } catch (e) {
+            if (seq !== S.catSeq) return;
+            S.cat.error = e.message || '库存加载失败';
+            if (reset) renderCatalog();
+            else notify('加载更多失败', S.cat.error);
+        } finally {
+            if (seq === S.catSeq) {
+                S.cat.loading = false;
+                const m = q('#svCatalogMore');
+                if (m) { m.disabled = false; m.textContent = '加载更多'; m.hidden = !S.cat.hasMore; }
+            }
+        }
+    }
+
+    function catalogIndexTick() {
+        if (S.catIndexTimer) { clearInterval(S.catIndexTimer); S.catIndexTimer = 0; }
+        const view = VIEW_TYPE;
+        S.catIndexTimer = setInterval(async () => {
+            /* 切到别的入口后，旧视图的轮询必须自己停 —— 否则追番页会显示
+               「电影天堂 · 短剧」这种追剧索引的进度。 */
+            if (view !== VIEW_TYPE) { clearInterval(S.catIndexTimer); S.catIndexTimer = 0; return; }
+            const r0 = root();
+            if (!r0 || r0.style.display === 'none') return;
+            try {
+                const r = await api('/api/series/catalog/status?view=' + encodeURIComponent(view), { timeout: 12000 });
+                if (!r || r.code !== 0 || !r.data) return;
+                const s = r.data;
+                const stat = q('#svCatalogIdx');
+                if (stat) {
+                    stat.textContent = s.indexed
+                        ? ('已收录 ' + Number(s.indexed || 0).toLocaleString('zh-CN') + ' 部'
+                            + (s.running ? ' · 同步中 ' + (s.current || '…') : ''))
+                        : '';
+                    if (s.error) stat.textContent += ' · ' + s.error;
+                }
+                if (!s.running) { clearInterval(S.catIndexTimer); S.catIndexTimer = 0; }
+            } catch (e) { /* 状态查询失败不打扰用户 */ }
+        }, 5000);
+    }
+
+    /** 只读一次索引进度：显示「已收录 N 部」，不自动启动抓取。
+     *  后台全量抓取会和前台搜索/图片共用同一个代理出口，曾把追番库存的
+     *  TMDB 请求拖到 6 秒以上；改成用户点「同步库存」才跑。 */
+    async function refreshCatalogIndexStatus() {
+        if (VIEW_TYPE === 'cartoon') return;
+        try {
+            const r = await api('/api/series/catalog/status?view=' + encodeURIComponent(VIEW_TYPE), { timeout: 12000 });
+            if (!r || r.code !== 0 || !r.data) return;
+            const s = r.data;
+            const stat = q('#svCatalogIdx');
+            if (stat) {
+                stat.textContent = s.indexed
+                    ? ('已收录 ' + Number(s.indexed || 0).toLocaleString('zh-CN') + ' 部' + (s.running ? ' · 同步中' : ' · 可继续同步'))
+                    : '';
+            }
+            if (s.running) catalogIndexTick();
+        } catch (e) { /* 忽略 */ }
+    }
+
+    /** 页面空闲 15 秒后再补「全量库存索引」：用户先看到的永远是实时筛选结果，
+     *  后台抓取只补离线搜索的底子。手动点「同步库存」可立即开始。 */
+    function ensureCatalogIndex() {
+        if (VIEW_TYPE === 'cartoon') return;
+        if (S.catIndexStarted === VIEW_TYPE) return;
+        S.catIndexStarted = VIEW_TYPE;
+        const view = VIEW_TYPE;
+        setTimeout(() => {
+            if (view !== VIEW_TYPE) return;
+            api('/api/series/catalog/index', {
+                method: 'POST',
+                body: JSON.stringify({ view }),
+                timeout: 20000,
+            }).then((r) => {
+                if (r && r.code === 0 && r.data && r.data.running) catalogIndexTick();
+            }).catch(() => {});
+        }, 15000);
+    }
+
+    async function openCatalogCard(btn) {
+        const old = btn.disabled;
+        btn.disabled = true;
+        try {
+            const row = await importCatalogItem(btn);
+            const srcId = btn.getAttribute('data-source-id') || '';
+            const detailUrl = btn.getAttribute('data-detail-url') || '';
+            const preset = (srcId && detailUrl) ? {
+                sourceId: srcId,
+                sourceName: btn.getAttribute('data-source-name') || srcId,
+                detailUrl,
+                entryName: btn.getAttribute('data-entry-name') || btn.getAttribute('data-title') || '',
+                factory: btn.getAttribute('data-factory') || 'maccms',
+                score: 1,
+            } : null;
+            openDetail(row.id, preset);
+        } catch (e) {
+            notify('打开失败', e.message || '网络异常');
+        } finally {
+            btn.disabled = old;
+        }
+    }
+
     // ================================================================
     // 详情（源优先）
     // ================================================================
-    async function openDetail(seriesId) {
+    async function openDetail(seriesId, preset) {
         const sid = Number(seriesId);
         if (!sid) return;
         const host = ensureHost('svDetailHost');
@@ -540,7 +869,18 @@
         S.detail = d;
         renderDetail();
         ensureRatings([sid]);
-        searchSources(false);
+        /* 从「在线库存」点进来的条目已经知道具体源和详情页：
+           直接取这一源的剧集，不再花 20~40 秒并发搜全部源。
+           用户点「重新搜源」时仍可回到多源列表。 */
+        if (preset && preset.sourceId && preset.detailUrl) {
+            S.sources = [preset];
+            renderSources({ scanned: 1, states: {} }, { preset: true });
+            setTimeout(() => {
+                if (!S.season && S.detail === d) pickSource(preset, { auto: true });
+            }, 60);
+        } else {
+            searchSources(false);
+        }
     }
 
     function renderDetail() {
@@ -645,7 +985,8 @@
         }
     }
 
-    function renderSources(data) {
+    function renderSources(data, opts) {
+        const o = opts || {};
         const d = S.detail;
         const list = q('#svdSrcList');
         const stat = q('#svdSrcStat');
@@ -694,8 +1035,10 @@
                 : '')
                 + (S.sources.length ? '<button class="svd-btn" data-act="search-bt" data-title="' + esc(d.series.title) + '">🔍 搜 BT 兜底</button>' : '');
         }
-        /* 上次用过的源自动选中：Kazumi 也是这样，老用户点开就能接着看 */
-        if (!S.season && last) {
+        /* 上次用过的源自动选中：Kazumi 也是这样，老用户点开就能接着看。
+           preset 模式（从库存卡片进来）已经在 openDetail 里指定了源，
+           这里再自动选「上次」会把用户刚点的源顶掉。 */
+        if (!o.preset && !S.season && last) {
             const idx = S.sources.findIndex((x) => x.sourceId === last.sourceId);
             if (idx >= 0) setTimeout(() => { if (!S.season && S.detail === d) pickSource(S.sources[idx], { auto: true }); }, 300);
         }
@@ -1041,8 +1384,59 @@
         }
     }
 
+    /**
+     * 从历史/继续观看直接播放时，S.sources 是空的（没有走过详情页的搜源）。
+     * 以前解析失败 → playFromNextSource 找不到候选 → 直接 openDetail，
+     * 用户看到的就是「点了上次观看又跳回选源界面」。
+     * 这里静默补一次多源搜索，并把「上次用过的源」排到最前面。
+     */
+    let __srcResumeTask = null;
+    function ensureSourcesForPlay(seriesId, title) {
+        if ((S.sources || []).length) return Promise.resolve(S.sources);
+        if (__srcResumeTask) return __srcResumeTask;
+        const sid = Number(seriesId) || 0;
+        const kw = String(title || '').trim();
+        if (!sid || !kw) return Promise.resolve([]);
+        __srcResumeTask = (async () => {
+            try {
+                const r = await api('/api/series/sources', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                        seriesId: sid,
+                        keyword: kw,
+                        media: (VIEW_TYPE === 'drama' || VIEW_TYPE === 'comicdrama') ? 'drama' : 'anime',
+                    }),
+                    timeout: 75000,
+                });
+                if (r && r.code === 0) {
+                    const list = (r.data && r.data.sources) || [];
+                    const last = lastSource(sid);
+                    if (last) {
+                        const idx = list.findIndex((s) => s.sourceId === last.sourceId);
+                        if (idx > 0) list.unshift(list.splice(idx, 1)[0]);
+                    }
+                    S.sources = list;
+                }
+            } catch (e) { /* 搜源失败保持空，下面会走 openDetail */ }
+            finally { __srcResumeTask = null; }
+            return S.sources || [];
+        })();
+        return __srcResumeTask;
+    }
+
     async function playFromNextSource(epNo, tried) {
-        const cand = (S.sources || []).find((s) => !tried.includes(s.sourceId));
+        let cand = (S.sources || []).find((s) => !tried.includes(s.sourceId));
+        if (!cand) {
+            /* v6.9.18：历史观看直播失败时，先静默补搜一次源再决定要不要弹回详情 */
+            const sid = (S.season && S.season.seriesId)
+                || (S.detail && S.detail.series && S.detail.series.id) || 0;
+            const title = (S.season && S.season.title)
+                || (S.detail && S.detail.series && S.detail.series.title) || '';
+            if (sid && title) {
+                await ensureSourcesForPlay(sid, title);
+                cand = (S.sources || []).find((s) => !tried.includes(s.sourceId));
+            }
+        }
         if (!cand) {
             /* v6.9.2：源全挂了不能只弹一条 toast —— 播放器不会出现，用户只会觉得「点了没反应」。
                直接把详情页打开（里面会重新并发搜源 + 给 BT 兜底入口）。 */
@@ -1226,6 +1620,18 @@
             return;
         }
         if (act === 'detail') { openDetail(sid); return; }
+        if (act === 'catalog-open') { openCatalogCard(btn); return; }
+        if (act === 'import-open') { importAndOpen(btn); return; }
+        if (act === 'import-follow') {
+            if (btn.disabled) return;
+            btn.disabled = true;
+            importCatalogItem(btn).then((row) => {
+                if (row) return setFollow(row.id, 'watching', row.title);
+                return null;
+            }).catch((err) => notify('操作失败', err.message || '网络异常'))
+                .finally(() => { btn.disabled = false; });
+            return;
+        }
         /* v6.9.2：搜索面板与历史观看 */
         if (act === 'search-open') { closeSearch(); if (sid) openDetail(sid); return; }
         if (act === 'search-source') {
@@ -1260,8 +1666,24 @@
         }
         if (act === 'rank-open') {
             const title = btn.getAttribute('data-title') || '';
-            if (title && typeof window.openWatchWithSearch === 'function') window.openWatchWithSearch('watch-anime', title);
-            else notify('无法打开', '在线源模块未加载');
+            if (!title) return;
+            btn.disabled = true;
+            try {
+                /* 先本地库，再 Bangumi 在线番剧库（命中会顺手落库），最后才退回源直搜。
+                   以前直接跳「在线源搜索」页面，用户点排行榜等于离开追番页。 */
+                const lr = await api('/api/series/search?kw=' + encodeURIComponent(title) + '&limit=3', { timeout: 8000 });
+                const local = (lr && lr.code === 0 && Array.isArray(lr.data) && lr.data[0]) || null;
+                if (local) { openDetail(local.id); return; }
+                const r2 = await api('/api/series/search-online?kw=' + encodeURIComponent(title) + '&limit=3', { timeout: 16000 });
+                const online = (r2 && r2.data && r2.data[0]) || null;
+                if (online && online.seriesId) { openDetail(online.seriesId); return; }
+                if (typeof window.openWatchWithSearch === 'function') window.openWatchWithSearch('watch-anime', title);
+                else notify('未找到条目', '可以搜索后手动加入' + T().title);
+            } catch (e) {
+                notify('打开失败', e.message || '网络异常');
+            } finally {
+                btn.disabled = false;
+            }
             return;
         }
         if (act === 'rescan') { searchSources(true); return; }
@@ -1526,7 +1948,8 @@
 
     async function loadHistory() {
         try {
-            const r = await api('/api/series/history?limit=12', { timeout: 12000 });
+            /* 按当前入口过滤：追剧页不该出现追番的历史，反之亦然 */
+            const r = await api('/api/series/history?limit=12&type=' + encodeURIComponent(VIEW_TYPE), { timeout: 12000 });
             S.history = (r && r.code === 0 && Array.isArray(r.data)) ? r.data : [];
         } catch (e) {
             S.history = [];
@@ -1586,6 +2009,10 @@
             if (idx < 0) throw new Error('这一集已不在库里');
             const ep = eps[idx];
             S.detail = d;
+            /* 继续观看不走详情页的搜源，必须清掉上一部留下的源列表，
+               否则解析失败时会误用别的番的源。 */
+            S.sources = [];
+            S.srcPicked = '';
 
             if (ep.movieId) {
                 S.season = {
@@ -1677,6 +2104,27 @@
             + '</div>'
             + '<section class="svh-hero" id="svHero" style="display:none"></section>'
             + '<section class="sv-history" id="svHistory" hidden></section>'
+            /* 2026-12：在线库存（地区/年份/类型筛选 + 全量条目）
+               追剧/追漫剧来自 MacCMS 源站分类，追番来自 TMDB 动画库。
+               放在 Hero/继续观看之后、本周放送之前：既保证筛选条在第一屏
+               能看见（追剧/追漫剧没有 Hero），也不把追番的 Hero 埋到库存
+               网格下面几百张卡片之后。 */
+            + '<section class="svh-panel svh-catalog-panel" id="svCatalogPanel">'
+            + '<div class="svh-catalog-head">'
+            + '<div><h3>在线库存</h3><span class="svh-catalog-stat" id="svCatalogStat">正在读取筛选…</span></div>'
+            + '<div class="svh-catalog-actions">'
+            + '<span class="svh-catalog-idx" id="svCatalogIdx"></span>'
+            + '<button class="svh-sync" id="svCatalogSync" type="button" title="把链接站点的库存分页写入本地索引，供离线搜索">同步库存</button>'
+            + '</div></div>'
+            + '<div class="svh-filters" id="svFilters">'
+            + '<label class="svh-filter"><span>地区</span><select id="svFilterArea"></select></label>'
+            + '<label class="svh-filter"><span>年份</span><select id="svFilterYear"></select></label>'
+            + '<label class="svh-filter"><span>类型</span><select id="svFilterType"></select></label>'
+            + '<button class="svh-filter-reset" id="svFilterReset" type="button">重置</button>'
+            + '</div>'
+            + '<div class="svh-week-grid svh-catalog-grid" id="svCatalog"><div class="sv-empty-line">加载中…</div></div>'
+            + '<div class="svh-catalog-foot"><button class="svh-more" id="svCatalogMore" type="button" hidden>加载更多</button></div>'
+            + '</section>'
             + '<div class="svh-grid">'
             + '<section class="svh-panel svh-week">'
             + '<header class="svh-panel-head"><h3>本周放送</h3><div class="svh-days" id="svDays"></div></header>'
@@ -1688,10 +2136,10 @@
             + '</section>'
             + '</div>'
             + '<section class="svh-panel svh-mine">'
-            + '<header class="svh-panel-head"><h3>' + T().mine + ' <small id="svMineCount"></small></h3>'
+            + '<header class="svh-panel-head"><h3><span id="svMineTitle">' + T().mine + '</span> <small id="svMineCount"></small></h3>'
             + '<div class="sv-tabs" id="svTabs">'
             + '<button data-tab="" class="active">全部</button>'
-            + '<button data-tab="watching">' + T().followLabel + '</button>'
+            + '<button data-tab="watching" id="svTabWatching">' + T().followLabel + '</button>'
             + '<button data-tab="planned">计划看</button>'
             + '<button data-tab="onhold">搁置</button>'
             + '<button data-tab="completed">已完成</button>'
@@ -1742,18 +2190,76 @@
             if (inp) { inp.value = ''; inp.focus(); }
             closeSearch(true);
         });
+
+        /* 2026-12：库存筛选条 */
+        [['area', '#svFilterArea'], ['year', '#svFilterYear'], ['type', '#svFilterType']].forEach(([key, sel]) => {
+            const el = r.querySelector(sel);
+            if (!el) return;
+            el.addEventListener('change', () => {
+                S.cat[key] = el.value || '全部';
+                queueCatalogLoad();
+            });
+        });
+        const filterReset = r.querySelector('#svFilterReset');
+        if (filterReset) filterReset.addEventListener('click', () => {
+            S.cat.area = '全部'; S.cat.year = '全部'; S.cat.type = '全部';
+            fillSelect(r.querySelector('#svFilterArea'), (S.catFilters && S.catFilters.areas) || ['全部'], '全部');
+            fillSelect(r.querySelector('#svFilterYear'), (S.catFilters && S.catFilters.years) || ['全部'], '全部');
+            fillSelect(r.querySelector('#svFilterType'), (S.catFilters && S.catFilters.types) || ['全部'], '全部');
+            queueCatalogLoad();
+        });
+        const catMore = r.querySelector('#svCatalogMore');
+        if (catMore) catMore.addEventListener('click', () => { if (!S.cat.loading) loadCatalog(false); });
+        const catBox = r.querySelector('#svCatalog');
+        if (catBox) catBox.addEventListener('click', (e) => {
+            if (e.target && e.target.id === 'svCatalogRetry') loadCatalog(true);
+        });
+        const catSync = r.querySelector('#svCatalogSync');
+        if (catSync) catSync.addEventListener('click', () => {
+            catSync.disabled = true;
+            api('/api/series/catalog/index', {
+                method: 'POST', body: JSON.stringify({ view: VIEW_TYPE }), timeout: 20000,
+            }).then((resp) => {
+                if (resp && resp.code === 0) {
+                    catalogIndexTick();
+                    notify('库存同步已开始', '后台分页收录，不影响当前浏览');
+                } else {
+                    notify('库存同步失败', (resp && resp.msg) || '稍后再试');
+                }
+            }).catch((err) => notify('库存同步失败', err.message))
+                .finally(() => { catSync.disabled = false; });
+        });
+    }
+
+    /** 同一份 shell 在三种入口间复用：切换类型时把文案同步过来。
+     *  以前每类一个容器时文案随 buildShell 固定，现在必须显式刷新。 */
+    function applyCopy() {
+        const r = root();
+        if (!r) return;
+        const title = r.querySelector('.sv-head-title h2');
+        if (title) title.textContent = T().title;
+        const mine = r.querySelector('#svMineTitle');
+        if (mine) mine.textContent = T().mine;
+        const tab = r.querySelector('#svTabWatching');
+        if (tab) tab.textContent = T().followLabel;
+        const input = r.querySelector('#svSearchInput');
+        if (input) {
+            input.placeholder = T().searchPlaceholder;
+            input.setAttribute('aria-label', '搜索' + T().title);
+        }
     }
 
     function show(opts) {
-        /* v6.9.9：opts = { type:'cartoon'|'drama', rootId:'seriesView'|'dramaView' } */
+        /* v6.9.9：opts = { type:'cartoon'|'drama'|'comicdrama' }
+         * ★ 2026-12：三个入口共用**同一个物理容器** seriesView。
+         *   以前按 rootId 往 seriesView/dramaView/comicdramaView 各建一份 shell，
+         *   三份 DOM 的 id 全重复（#svCalendar/#svBoard/#svHero…），而所有渲染
+         *   都走 document.querySelector('#svCalendar')，永远命中 DOM 里第一个
+         *   （也就是隐藏的 seriesView）。结果：先看追番再切追剧，追剧页永远停在
+         *   「加载中…」；点周表海报也没反应。改成单容器后 id 唯一，渲染目标明确。 */
         if (opts && opts.type) VIEW_TYPE = (opts.type === 'drama' || opts.type === 'comicdrama') ? opts.type : 'cartoon';
-        if (opts && opts.rootId) ROOT_ID = String(opts.rootId);
-        else ROOT_ID = VIEW_TYPE === 'seriesView' ? 'seriesView'
-            : (VIEW_TYPE === 'cartoon' ? 'seriesView' : (VIEW_TYPE === 'drama' ? 'dramaView' : 'comicdramaView'));
-        /* 追番/追剧是两个独立容器、同一个视图实例：进哪个就先把另一个收起来，
-           否则从追番切到追剧会看到两块内容上下叠着。 */
-        ['seriesView', 'dramaView', 'comicdramaView'].forEach((id) => {
-            if (id === ROOT_ID) return;
+        ROOT_ID = 'seriesView';
+        ['dramaView', 'comicdramaView'].forEach((id) => {
             const el = document.getElementById(id);
             if (el) el.style.display = 'none';
         });
@@ -1761,6 +2267,7 @@
         if (!r) return;
         r.style.display = 'block';
         buildShell(r);
+        applyCopy();
         document.body.classList.add('sv-mode');
         if (!S.bound) {
             document.addEventListener('click', onClick);
@@ -1775,6 +2282,12 @@
         loadRank(false);
         loadHistory();
         refreshDownloadsBadge();
+        /* 2026-12：切换到另一个入口（追番/追剧/追漫剧）时，筛选与库存分页从头开始 */
+        if (!S.cat || S.cat.view !== VIEW_TYPE) {
+            if (S.catIndexTimer) { clearInterval(S.catIndexTimer); S.catIndexTimer = 0; }
+            catReset(VIEW_TYPE);
+        }
+        initCatalog();
         if (window.SeriesGraph && window.SeriesGraph.injectButton) window.SeriesGraph.injectButton();
         if (window.JellyfinPanel && window.JellyfinPanel.injectButton) window.JellyfinPanel.injectButton();
         autoRefreshSources();
@@ -1788,6 +2301,8 @@
         });
         document.body.classList.remove('sv-mode');
         if (S.heroTimer) { clearInterval(S.heroTimer); S.heroTimer = 0; }
+        if (S.catIndexTimer) { clearInterval(S.catIndexTimer); S.catIndexTimer = 0; }
+        S.catIndexStarted = '';
         closeDetail();
         closeDownloads();
         if (S.bound) {

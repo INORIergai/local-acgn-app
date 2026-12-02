@@ -15,7 +15,9 @@
 const config = require('./config');
 
 const TMDB_BASES = ['https://api.tmdb.org', 'https://api.themoviedb.org'];
-const IMG_BASE = 'https://image.tmdb.org/t/p/w500';
+/* 2026-12：w500 在 5 列海报墙上放大后发虚（用户反馈「列表上一层模糊」）。
+   统一用 w780，单张多 ~30KB，但对 2x 屏明显更锐。 */
+const IMG_BASE = 'https://image.tmdb.org/t/p/w780';
 const TIMEOUT = 15000;
 
 function tmdbKey() {
@@ -176,4 +178,4 @@ function isoDaysAgo(n) {
     return new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 }
 
-module.exports = { calendar, rank, search, detail, tmdbKey };
+module.exports = { calendar, rank, search, detail, tmdbKey, tmdbGet };

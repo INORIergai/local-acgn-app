@@ -411,11 +411,12 @@ function clearEpisodeProgress(episodeId) {
  * 在线集走 episode_progress；本地集（episodes.movieId）走 playback_progress，
  * 两条链路的 position/duration/updatedAt 在这里合并，取较新的一条。
  */
-function getRecentEpisodes(limit = 20) {
+function getRecentEpisodes(limit = 20, type = '') {
   const want = Math.min(50, Math.max(1, Number(limit) || 20));
+  const tp = String(type || '');
   // 多取几倍再按 seriesId 去重：一部番可能刚连看三集
   const rows = db.prepare(`
-    SELECT s.id AS seriesId, s.title, s.posterPath,
+    SELECT s.id AS seriesId, s.title, s.posterPath, s.type,
            e.id AS episodeId, e.episodeNo, e.movieId,
            e.sourceId, e.sourceName, e.sourceUrl,
            COALESCE(ep.position, 0)   AS epPosition,
@@ -429,11 +430,12 @@ function getRecentEpisodes(limit = 20) {
     JOIN series s ON s.id = e.seriesId
     LEFT JOIN episode_progress ep ON ep.episodeId = e.id
     LEFT JOIN playback_progress pp ON pp.movieId = e.movieId
-    WHERE (ep.episodeId IS NOT NULL AND (ep.position > 10 OR ep.watched = 1))
-       OR (pp.movieId IS NOT NULL AND pp.position > 10)
+    WHERE ((ep.episodeId IS NOT NULL AND (ep.position > 10 OR ep.watched = 1))
+       OR (pp.movieId IS NOT NULL AND pp.position > 10))
+      AND (? = '' OR s.type = ?)
     ORDER BY MAX(COALESCE(ep.updatedAt, 0), COALESCE(pp.updatedAt, 0)) DESC
     LIMIT ?
-  `).all(want * 3);
+  `).all(tp, tp, want * 3);
 
   const seen = new Set();
   const out = [];

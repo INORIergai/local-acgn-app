@@ -402,6 +402,11 @@ function clearCooldown(sourceId) {
 /**
  * 抓一个 URL，返回 { ok, status, buf, text, headers, error }。
  * 代理配了就先走代理；代理层炸了（拒连 / 502 / 超时 / SSL 被掐）立刻直连补一发。
+ *
+ * ★ 2026-12 修：以前只要 fetch 没抛异常就直接 return，哪怕代理返回 403/404。
+ *   实测 MacCMS 的 m3u8 CDN：本机代理返回 403、直连 200；而另一个采集站正好相反
+ *   （直连超时、只有代理通）。所以「拿到响应」不等于「路径可用」——4xx/5xx 也要
+ *   继续尝试下一条路径，最后再把最有用的一条结果返回给调用方。
  */
 async function grab(url, opts = {}) {
     const timeout = opts.timeout || 15000;
@@ -413,20 +418,35 @@ async function grab(url, opts = {}) {
     if (opts.body !== undefined) init.body = opts.body;
 
     let lastErr = null;
+    let lastResult = null;          // 最近一次「拿到了响应但状态不 OK」
     const attempts = [];
     const px = proxyDispatcher();
     if (px) attempts.push({ ...init, dispatcher: px });
     attempts.push(init);
 
+    const remember = async (r) => {
+        const ctype = r.headers.get('content-type') || '';
+        if (opts.stream) {
+            if (r.status < 400) {
+                return { ok: true, status: r.status, body: r.body, ctype, headers: r.headers };
+            }
+            /* 流式请求失败时把 body 丢掉，避免连接泄漏；继续试下一条路径 */
+            try { await r.body?.cancel(); } catch (e) { /* ignore */ }
+            lastResult = { ok: false, status: r.status, body: null, ctype, headers: r.headers };
+            return null;
+        }
+        const buf = Buffer.from(await r.arrayBuffer());
+        const res = { ok: r.status < 400, status: r.status, buf, ctype, text: decode(buf, ctype), headers: r.headers };
+        if (res.ok) return res;
+        lastResult = res;
+        return null;
+    };
+
     for (const a of attempts) {
         try {
             const r = await fetch(url, a);
-            if (opts.stream) {
-                return { ok: r.status < 400, status: r.status, body: r.body, ctype: r.headers.get('content-type') || '', headers: r.headers };
-            }
-            const buf = Buffer.from(await r.arrayBuffer());
-            const ctype = r.headers.get('content-type') || '';
-            return { ok: r.status < 400, status: r.status, buf, ctype, text: decode(buf, ctype), headers: r.headers };
+            const out = await remember(r);
+            if (out) return out;
         } catch (e) {
             lastErr = e;
         }
@@ -463,12 +483,8 @@ async function grab(url, opts = {}) {
                     const dispatcher = new Agent({ connect: { lookup } });
                     try {
                         const r = await fetch(url, { ...init, dispatcher });
-                        if (opts.stream) {
-                            return { ok: r.status < 400, status: r.status, body: r.body, ctype: r.headers.get('content-type') || '', headers: r.headers };
-                        }
-                        const buf = Buffer.from(await r.arrayBuffer());
-                        const ctype = r.headers.get('content-type') || '';
-                        return { ok: r.status < 400, status: r.status, buf, ctype, text: decode(buf, ctype), headers: r.headers };
+                        const out = await remember(r);
+                        if (out) return out;
                     } finally {
                         dispatcher.close();
                     }
@@ -476,6 +492,8 @@ async function grab(url, opts = {}) {
             }
         } catch (e) { lastErr = e; /* DoH 兜底失败不影响返回原错误 */ }
     }
+    /* 所有路径都没拿到 2xx/3xx：返回最近一次真实响应（403/404 比「fetch failed」更有诊断价值） */
+    if (lastResult) return lastResult;
     return { ok: false, status: 0, buf: null, ctype: '', text: '', error: describeNetError(lastErr) };
 }
 
@@ -1222,6 +1240,23 @@ async function episodesOfApi(source, detailUrl, opts = {}) {    const sc = sourc
 // 解析真流地址
 // ==================================================================
 async function resolveVideo(source, episodeUrl, opts = {}) {
+    /* v6.9.18：MacCMS 的 vod_play_url 大多直接就是 m3u8/mp4 直链。
+       以前这里仍当成「播放页」去请求，然后拿站点规则里的地址正则去 HTML 里抠 ——
+       MacCMS 源没有 matchVideo 规则，于是永远返回「该源没有配置地址正则」，
+       追剧页所有集数点到都解析失败 → 自动换源 → 最后被弹回选源列表。
+       直链不需要解析，直接带着 Referer/UA 交给流代理即可。 */
+    const mc = require('./maccms');
+    if (mc.isDirectVideo(episodeUrl)) {
+        const args = (source.def && source.def.arguments) || {};
+        return {
+            url: episodeUrl,
+            via: 'direct',
+            headers: {
+                'User-Agent': UA,
+                Referer: String(args.detail || args.api || ''),
+            },
+        };
+    }
     if (source.factoryId === 'json-api') return resolveVideoApi(source, episodeUrl, opts);
     if (source.factoryId === 'kazumi') {
         // Kazumi 规则不产出流地址，播放页交给浏览器嗅探（与 Kazumi 的 WebView 方案等价）

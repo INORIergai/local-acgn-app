@@ -65,6 +65,26 @@ html body .content > .toolbar #toolbarTitle {
     color: var(--text);
 }
 
+/* ★ 2026-12：`body.sv-mode #toolbarTitle{display:none}` 只有 (1,1,1)，
+   会被上面这条 (1,2,3) 的 display:flex 反压 —— 结果追番/追剧/追漫剧页
+   顶部同时出现「📺 追番」大标题和视图自己的页头，既重复又白占 68px。
+   reader/wiki/galgame 等模式同样中招，这里统一按模式提高一级选择器。 */
+/* 追番/追剧/追漫剧：视图自己的页头已经包含全部操作，整条工具栏没有内容可放，
+   直接收起，省掉 68px 空白 + 一条分隔线。其它模式（阅读/资料）的工具栏右侧
+   还有各自的按钮，只隐藏标题、保留工具条。 */
+html body.sv-mode .content > .toolbar {
+    display: none;
+}
+
+html body.sv-mode .content > .toolbar #toolbarTitle,
+html body.rw-mode .content > .toolbar #toolbarTitle,
+html body.rr-mode .content > .toolbar #toolbarTitle,
+html body.wk-mode .content > .toolbar #toolbarTitle,
+html body.gk-mode .content > .toolbar #toolbarTitle,
+html body.gal-mode .content > .toolbar #toolbarTitle {
+    display: none;
+}
+
 /* ---------- 大字必须压墨 ----------
    「每页辨识色」原来是给 19px 小标题配的，整套色（#FCD34D / #FACC15 / #FFE08A…）
    都是按深底挑的亮色。放到 34px 大字上、底色是日场纸 #F1EEE6 时，

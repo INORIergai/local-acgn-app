@@ -563,3 +563,58 @@ body.sv-detail-open { overflow: hidden; }
     .sv-search-panel { max-height: 58vh; }
     .svh-cw-card { flex-basis: 168px; }
 }
+
+/* ============================================================
+   2026-12 · 在线库存（筛选条 + 分页网格）
+   放在搜索下方：用户要的是「随时找随时看」，不是只在一周放送里碰运气。
+   ============================================================ */
+.svh-catalog-panel { margin-bottom: 18px; }
+.svh-catalog-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.svh-catalog-head h3 { margin: 0; font-size: 15.5px; font-weight: 600; }
+.svh-catalog-stat { font-size: 11.5px; color: var(--text-muted); margin-left: 10px; }
+.svh-catalog-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.svh-catalog-idx { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.svh-sync {
+    border: 1px dashed var(--border); background: transparent; color: var(--text-muted);
+    border-radius: 9px; padding: 5px 12px; font-size: 12px; cursor: pointer;
+    transition: color .16s ease, border-color .16s ease;
+}
+.svh-sync:hover { color: var(--primary); border-color: var(--primary); }
+.svh-sync:disabled { opacity: .6; cursor: default; }
+.svh-filters { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.svh-filter { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--text-muted); }
+.svh-filter select {
+    appearance: none; -webkit-appearance: none;
+    border: 1px solid var(--border); background: var(--bg-elevated, rgba(127,127,127,.06));
+    color: var(--text); border-radius: 8px; padding: 6px 26px 6px 10px; font-size: 12px; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
+    background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+}
+.svh-filter select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.svh-filter-reset {
+    border: 1px solid transparent; background: transparent; color: var(--text-muted);
+    font-size: 11.5px; cursor: pointer; padding: 5px 8px; border-radius: 8px;
+}
+.svh-filter-reset:hover { color: var(--primary); border-color: var(--border); }
+.svh-catalog-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.svh-catalog-foot { display: flex; justify-content: center; margin-top: 14px; }
+.svh-more {
+    border: 1px solid var(--border); background: transparent; color: var(--text);
+    border-radius: 10px; padding: 8px 22px; font-size: 12.5px; cursor: pointer;
+    transition: border-color .16s ease, color .16s ease;
+}
+.svh-more:hover { border-color: var(--primary); color: var(--primary); }
+.svh-more[hidden] { display: none; }
+.svh-cat-card .svh-src-tag {
+    position: absolute; left: 7px; top: 7px; z-index: 2;
+    background: rgba(10,12,16,.66); color: rgba(255,255,255,.86);
+    border-radius: 6px; padding: 1px 7px; font-size: 10px; line-height: 1.6;
+    max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    backdrop-filter: blur(4px);
+}
+.svh-cat-card .svh-card-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+    .svh-catalog-grid { grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); gap: 10px; }
+    .svh-catalog-stat { margin-left: 0; width: 100%; }
+}

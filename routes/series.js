@@ -105,7 +105,7 @@ router.get('/follows', (req, res) => {
  * 纯读库，不发网络请求；放在裸 /:id 之前，避免被参数路由吞掉。 */
 router.get('/history', (req, res) => {
   try {
-    res.json({ code: 0, data: sdb.getRecentEpisodes(req.query.limit) });
+    res.json({ code: 0, data: sdb.getRecentEpisodes(req.query.limit, String(req.query.type || '')) });
   } catch (e) { res.json({ code: -1, msg: e.message }); }
 });
 

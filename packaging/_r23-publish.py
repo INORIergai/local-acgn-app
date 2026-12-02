@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.17'
+TAG = 'v6.9.18'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,14 +35,15 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.17：修播放冻结 + 音量增强到 200%
+COMMIT_MSG = """v6.9.18：追剧/追漫剧/追番全量库存 + 播放修复
 
-- 超分帧回调 tick 包 try，异常降级而非让循环死掉
-- 新增心跳自愈：5s 无帧回调且视频在走 → 重启循环，两次失败关超分
-- 缓存迁移每 20 项让出 80ms，避免占满磁盘 IO 拖垮播放
-- 音量滑块 0–200%：>100% 走 Web Audio 增益 + 限幅器，跨源自动退回原生
+- 追剧/追漫剧/追番新增地区/年份/类型筛选，在线库存可点可播
+- 三个入口共用 #seriesView 单容器，修复重复 id 导致页面卡在加载中
+- MacCMS 直链 m3u8 直接解析；grab 遇 403 继续试直连
+- 继续观看解析失败先静默补源，不再跳回选源界面
+- 历史观看按库过滤；追剧/追漫剧移除 Hero 模糊层，TMDB 封面升 w780
 
-版本：6.9.17"""
+版本：6.9.18"""
 
 
 def get_token():
