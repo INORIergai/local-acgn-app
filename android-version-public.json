@@ -1,9 +1,9 @@
 {
-  "versionCode": 13,
-  "versionName": "5.7.0",
-  "apkSha256": "caea80efcc80bb7a6f060e895832f32a8de29b3b4c47e4687a96c0c4c3473ea2",
-  "apkSize": 19051598,
-  "apkFileName": "CinemaVault-v5.7.0-Android.apk",
+  "versionCode": 14,
+  "versionName": "5.8.0",
+  "apkSha256": "83d6983ab7560d1c4c2dd4d63e3007a3312e1b4a283af0ec7d74eb3754411573",
+  "apkSize": 19056226,
+  "apkFileName": "CinemaVault-v5.8.0-Android.apk",
   "minSdk": 24,
-  "changelog": "在线优先 M2.1+M3：在线阅读器（漫画/小说源直读）+ 源库管理（在线源启用/禁用）"
+  "changelog": "首页发现重构：追更中心（追番/追剧/追漫剧）+ 热播区三段 + 剧集/漫剧热播榜"
 }
