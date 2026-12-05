@@ -216,6 +216,73 @@ router.post('/episode/skip', (req, res) => {
   } catch (e) { res.json({ code: -1, msg: e.message }); }
 });
 
+// D5.1：读某集自评打分 + 短评
+router.get('/episode/rating', (req, res) => {
+  try {
+    const episodeId = Number(req.query.episodeId);
+    if (!episodeId) return res.json({ code: -1, msg: '缺少 episodeId' });
+    const p = sdb.getEpisodeProgress(episodeId);
+    res.json({
+      code: 0,
+      data: {
+        rating: Number(p && p.rating) || 0,
+        shortComment: (p && p.shortComment) || '',
+        ratedAt: Number(p && p.ratedAt) || 0
+      }
+    });
+  } catch (e) { res.json({ code: -1, msg: e.message }); }
+});
+
+// D5.1：写某集自评打分 + 短评（rating 0~10，0=清除；shortComment ≤200 字）
+router.post('/episode/rating', (req, res) => {
+  try {
+    const episodeId = Number(req.body.episodeId);
+    if (!episodeId) return res.json({ code: -1, msg: '缺少 episodeId' });
+    const p = sdb.setEpisodeRating(episodeId, {
+      rating: req.body.rating,
+      shortComment: req.body.shortComment
+    });
+    res.json({
+      code: 0,
+      data: {
+        rating: Number(p && p.rating) || 0,
+        shortComment: (p && p.shortComment) || '',
+        ratedAt: Number(p && p.ratedAt) || 0
+      }
+    });
+  } catch (e) { res.json({ code: -1, msg: e.message }); }
+});
+
+// D5.1：某部番全部已评分的集 + 整部番自评（详情页「我的评价」）
+// 注意：/ratings 已被 Bangumi 批量评分占用（?ids=），这里用 /my-ratings 避免撞名。
+router.get('/my-ratings', (req, res) => {
+  try {
+    const seriesId = Number(req.query.seriesId);
+    if (!seriesId) return res.json({ code: -1, msg: '缺少 seriesId' });
+    res.json({
+      code: 0,
+      data: {
+        my: sdb.getSeriesMyRating(seriesId),
+        episodes: sdb.getSeriesRatings(seriesId)
+      }
+    });
+  } catch (e) { res.json({ code: -1, msg: e.message }); }
+});
+
+// D5.1：写整部番的自评打分 + 短评（rating 0~10，0=清除；shortComment ≤200 字）
+router.post('/my-rating', (req, res) => {
+  try {
+    const seriesId = Number(req.body.seriesId);
+    if (!seriesId) return res.json({ code: -1, msg: '缺少 seriesId' });
+    const out = sdb.setSeriesMyRating(seriesId, {
+      rating: req.body.rating,
+      shortComment: req.body.shortComment
+    });
+    if (!out) return res.json({ code: -1, msg: '番剧不存在' });
+    res.json({ code: 0, data: out });
+  } catch (e) { res.json({ code: -1, msg: e.message }); }
+});
+
 router.post('/episode/link', (req, res) => {
   try {
     const ok = sdb.linkEpisodeMovie(req.body.episodeId, req.body.movieId);
@@ -234,10 +301,13 @@ router.post('/:id/backfill-episodes', async (req, res) => {
 });
 
 // v6.5.0 第三档①：系列关系图数据（节点=series，边=标题相似的续作/同系列）
-router.get('/graph', (req, res) => {
+// D5.2：叠加 AniList 官方 relations —— 标题启发式分不清「续作/前传/番外/改编」，
+//       AniList 有权威 relationType；库里没有 anilist id 时按中文标题搜（实测可命中）。
+//       AniList 不可达或搜不到时静默降级回原启发式，前端零感知。
+router.get('/graph', async (req, res) => {
   try {
     const { db } = require('../utils/db');
-    const list = db.prepare('SELECT id, title, originalTitle, provider, type, episodeCount, airDate, posterPath, status FROM series').all();
+    const list = db.prepare('SELECT id, title, originalTitle, provider, providerId, type, episodeCount, airDate, posterPath, status FROM series').all();
     const norm = (s) => String(s || '').toLowerCase()
       .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
       .replace(/第?\s*\d+\s*[季话集部篇]/g, ' ')
@@ -249,6 +319,7 @@ router.get('/graph', (req, res) => {
       id: s.id, title: s.title, posterPath: s.posterPath || '',
       eps: Number(s.episodeCount) || 0, type: s.type || '',
       status: s.status || '', airDate: s.airDate || '',
+      provider: s.provider || '', providerId: s.providerId || '',
       key: keys[i]
     }));
     const edges = [];
@@ -258,9 +329,64 @@ router.get('/graph', (req, res) => {
         if (!a.key || !b.key || a.key.length < 3 || b.key.length < 3) continue;
         // 严格互含（续作/同名不同季）——避免短标题误连
         const related = (a.key === b.key) || (a.key.length >= 4 && b.key.length >= 4 && (a.key.includes(b.key) || b.key.includes(a.key)));
-        if (related) edges.push({ source: a.id, target: b.id, kind: a.key === b.key ? 'same' : 'sequel' });
+        if (related) edges.push({ source: a.id, target: b.id, kind: a.key === b.key ? 'same' : 'sequel', by: 'title' });
       }
     }
+
+    /* ---- D5.2 AniList 权威关系边 ----
+       只对「标题启发式没连上」的番补 AniList 边，避免同一对番两条边打架。
+       AniList id 来源：series.provider==='anilist' 直接用；否则按中文标题搜（6h 缓存）。
+       限流保护：最多查 ANILIST_MAX 部（默认 12），并串行 + 每部间隔 250ms。
+       任何失败（AniList 不可达 / 搜不到）都静默跳过，不影响原启发式结果。 */
+    const wantAnilist = req.query.anilist !== '0';
+    const anilistMax = Math.min(30, Math.max(0, Number(req.query.anilistMax) || 12));
+    const anilistStats = { tried: 0, resolved: 0, edgesAdded: 0, failed: 0 };
+    if (wantAnilist && anilistMax > 0) {
+      const anilist = require('../utils/anilist');
+      const alreadyLinked = new Set(edges.flatMap(e => [e.source, e.target]));
+      const byAnilistId = new Map();     // anilistId → 本地 series id
+      const candidates = nodes
+        .filter(n => !alreadyLinked.has(n.id))
+        .sort((a, b) => b.eps - a.eps)
+        .slice(0, anilistMax);
+
+      for (const n of candidates) {
+        anilistStats.tried++;
+        try {
+          const aid = n.provider === 'anilist' && /^\d+$/.test(String(n.providerId))
+            ? Number(n.providerId)
+            : await anilist.resolveId(n.title);
+          if (!aid) continue;
+          anilistStats.resolved++;
+          byAnilistId.set(aid, n.id);
+          n.anilistId = aid;
+        } catch (e) { anilistStats.failed++; }
+        await new Promise(r => setTimeout(r, 250));
+      }
+
+      // 双向匹配：本地两部番各自的 AniList 关系里出现对方 → 建权威边
+      const seenEdge = new Set(edges.map(e => `${Math.min(e.source, e.target)}|${Math.max(e.source, e.target)}`));
+      for (const [aid, localId] of byAnilistId) {
+        let rel;
+        try { rel = await anilist.getRelations(aid); }
+        catch (e) { anilistStats.failed++; continue; }
+        for (const r of rel.relations) {
+          const otherLocal = byAnilistId.get(Number(r.id));
+          if (!otherLocal || otherLocal === localId) continue;
+          const k = `${Math.min(localId, otherLocal)}|${Math.max(localId, otherLocal)}`;
+          if (seenEdge.has(k)) continue;
+          seenEdge.add(k);
+          edges.push({
+            source: localId, target: otherLocal,
+            kind: String(r.relationType).toLowerCase(),
+            label: r.label, by: 'anilist'
+          });
+          anilistStats.edgesAdded++;
+        }
+        await new Promise(r => setTimeout(r, 250));
+      }
+    }
+
     // 度数，便于前端定节点大小/过滤孤立点
     const deg = {}; edges.forEach(e => { deg[e.source] = (deg[e.source] || 0) + 1; deg[e.target] = (deg[e.target] || 0) + 1; });
     nodes.forEach(n => { n.degree = deg[n.id] || 0; });
@@ -272,7 +398,27 @@ router.get('/graph', (req, res) => {
     if (room > 0) keep = keep.concat(nodes.filter(n => !withLinks.has(n.id)).sort((a, b) => b.eps - a.eps).slice(0, room));
     const keepIds = new Set(keep.map(n => n.id));
     res.json({ code: 0, data: { nodes: keep, edges: edges.filter(e => keepIds.has(e.source) && keepIds.has(e.target)),
-      stats: { series: total, shown: keep.length, links: totalLinks } } });
+      stats: { series: total, shown: keep.length, links: totalLinks, anilist: anilistStats } } });
+  } catch (e) { res.json({ code: -1, msg: e.message }); }
+});
+
+// D5.2：单部番的 AniList 关系链（详情页「相关作品」入口；库里没有 → 搜不到就返回空数组）
+router.get('/relations', async (req, res) => {
+  try {
+    const seriesId = Number(req.query.seriesId);
+    if (!seriesId) return res.json({ code: -1, msg: '缺少 seriesId' });
+    const s = sdb.getSeriesById(seriesId);
+    if (!s) return res.json({ code: -1, msg: '番剧不存在' });
+
+    const anilist = require('../utils/anilist');
+    let aid = (s.provider === 'anilist' && /^\d+$/.test(String(s.providerId)))
+      ? Number(s.providerId) : null;
+    if (!aid) aid = await anilist.resolveId(s.title);
+    if (!aid) {
+      return res.json({ code: 0, data: { seriesId, anilistId: null, title: s.title, relations: [], reason: 'AniList 未搜到该作品' } });
+    }
+    const rel = await anilist.getRelations(aid, { force: req.query.force === '1' });
+    res.json({ code: 0, data: { seriesId, anilistId: rel.id, title: rel.title, relations: rel.relations } });
   } catch (e) { res.json({ code: -1, msg: e.message }); }
 });
 

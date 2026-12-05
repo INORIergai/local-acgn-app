@@ -420,7 +420,7 @@
     cursor: pointer; transition: border-color var(--mv2-d1, .15s) var(--mv2-snap, ease), background var(--mv2-d1, .15s) var(--mv2-snap, ease);
 }
 .cal-tab:hover { border-color: var(--accent); }
-.cal-tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.cal-tab.active { background: var(--primary); border-color: var(--primary); color: var(--on-primary, #fff); }
 .cal-tab-n { font-size: 10.5px; opacity: .75; }
 .cal-list {
     display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px;
@@ -439,12 +439,23 @@
 .cal-item-title {
     font-size: 13px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.cal-item-meta { display: flex; gap: 6px; margin-top: 4px; }
+.cal-item-meta { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
 .cal-chip {
     font-size: 10.5px; padding: 1px 8px; border-radius: 12px;
     border: 1px solid var(--border); color: var(--text-muted);
 }
 .cal-chip-time { color: var(--primary); border-color: var(--primary); }
+/* D4.2：本地时区倒计时芯片 —— 文案形如「12-06 周六 23:00 · 5 小时 20 分后」，宽度不固定 */
+.cal-chip[data-airing-at] { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cal-chip[data-airing-at]:empty { display: none; }
+/* 今日高亮：左侧主色竖条（不与 active 页签抢权重，active 仍是实心主色） */
+.cal-item.is-today { border-left: 3px solid var(--primary); padding-left: 8px; }
+.cal-tab.is-today { border-color: var(--primary); }
+.cal-tab.is-today::before {
+    content: ''; width: 5px; height: 5px; border-radius: 50%;
+    background: var(--primary); flex: none;
+}
+.cal-tab.is-today.active::before { background: currentColor; }
 .home-rank-sub { font-size: 11.5px; color: var(--text-muted); margin-left: 8px; }
 
 /* ---- 搜索筛选控件 ---- */
@@ -469,3 +480,36 @@
     .search-filter { display: none; }
     .search-filter-year { display: none; }
 }
+
+/* ---- D4.1 全站搜索框联想 / 热搜 ---- */
+.cv-ss-box {
+    position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 60;
+    background: var(--bg-elevated); border: 1px solid var(--border);
+    border-radius: var(--radius-card, 12px); box-shadow: var(--shadow-2);
+    padding: 6px; max-height: 340px; overflow: auto;
+}
+.cv-ss-box[hidden] { display: none; }
+.cv-ss-head {
+    font-size: 11px; color: var(--text-faint); padding: 4px 8px 6px;
+    letter-spacing: .04em;
+}
+.cv-ss-head[hidden] { display: none; }
+.cv-ss-list { list-style: none; margin: 0; padding: 0; }
+.cv-ss-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 10px; border-radius: 8px; cursor: pointer;
+    transition: background var(--dur-micro, 120ms) var(--ease-out, ease);
+}
+.cv-ss-item:hover,
+.cv-ss-item.is-active { background: var(--primary-soft); }
+.cv-ss-text {
+    flex: 1; min-width: 0; font-size: 13px; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cv-ss-tag {
+    flex: none; font-size: 10px; padding: 1px 7px; border-radius: 10px;
+    border: 1px solid var(--border); color: var(--text-faint);
+}
+.cv-ss-tag:empty { display: none; }
+.cv-ss-tag-history, .cv-ss-tag-search { color: var(--primary); border-color: var(--primary); }
+@media (prefers-reduced-motion: reduce) { .cv-ss-item { transition: none; } }

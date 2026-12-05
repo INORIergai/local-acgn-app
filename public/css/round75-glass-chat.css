@@ -47,7 +47,10 @@
     border-radius: 50% !important;
     background: linear-gradient(135deg, var(--primary-strong, var(--primary)), var(--primary)) !important;
     box-shadow: 0 8px 20px -6px var(--primary-soft), 0 4px 12px -4px rgba(60, 38, 8, 0.35) !important;
-    color: #fff !important;
+    /* 本文件加载在 round-motion-extras.css 之后，这条 !important 会盖掉那里的 --on-primary。
+       实心主色上的字统一走 --on-primary：whale/amis/matinee/ink 主色都是亮色，
+       压白字实测对比度只有 1.57~2.91（4 套皮肤全部不达标）。 */
+    color: var(--on-primary, #fff) !important;
 }
 
 /* 气泡：AI = 磨砂白玻璃；用户 = 半透明主题色 */

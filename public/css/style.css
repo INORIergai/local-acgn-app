@@ -775,7 +775,9 @@ kbd {
     background: var(--primary);
     border: 1px solid var(--primary);
     border-radius: var(--radius);
-    color: #131110;
+    /* 文字色跟随皮肤的 --on-primary：纸皮肤主色深→白字，深色皮肤主色亮→深字。
+       原来硬编码 #131110，在纸皮肤下是「深字压深底」看不见。 */
+    color: var(--on-primary, #131110);
     font-size: 13px;
     font-weight: 600;
     font-family: var(--font-body);
@@ -783,7 +785,7 @@ kbd {
     white-space: nowrap;
     transition: background var(--mv2-d1, 0.15s) var(--mv2-snap, ease), border-color var(--mv2-d1, 0.15s) var(--mv2-snap, ease), transform var(--mv2-dpress, 0.1s) var(--mv2-snap, ease);
 }
-.btn:hover { background: var(--primary-strong); border-color: var(--primary-strong); }
+.btn:hover { background: var(--primary-strong); border-color: var(--primary-strong); color: var(--on-primary-strong, var(--on-primary, #131110)); }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: 0.45; cursor: default; }
 

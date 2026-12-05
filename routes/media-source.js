@@ -54,7 +54,8 @@ router.get('/sources', async (req, res) => {
     const withStatus = req.query.status === '1';
     let st = {};
     if (withStatus) {
-        const arr = await engine.statusMap(req.query.force === '1');
+        /* level=2 → 额外跑一次真实搜索验证（按需，不自动轮询，遵守限频红线） */
+        const arr = await engine.statusMap(req.query.force === '1', Number(req.query.level) || 1);
         arr.forEach((x) => { st[x.id] = x; });
     }
     res.json({
@@ -115,8 +116,26 @@ router.post('/prefs', (req, res) => {
 });
 
 router.get('/status', async (req, res) => {
-    const arr = await engine.statusMap(req.query.force === '1');
+    const arr = await engine.statusMap(req.query.force === '1', Number(req.query.level) || 1);
     res.json({ code: 0, data: arr });
+});
+
+/* 一键恢复：清掉某个源（或全部）的阶梯停用记录，让它重新参与搜索。
+   body: { id: 'web/t0/xxx' } 或 { all: true } */
+router.post('/health/clear', (req, res) => {
+    try {
+        const body = req.body || {};
+        if (body.all) {
+            engine.clearCooldown();
+            return res.json({ code: 0, data: { cleared: 'all' } });
+        }
+        const id = String(body.id || '').trim();
+        if (!id) return res.json({ code: -1, msg: '缺少 id（传 all:true 可全部恢复）' });
+        engine.clearCooldown(id);
+        res.json({ code: 0, data: { cleared: id } });
+    } catch (e) {
+        res.json({ code: -1, msg: String((e && e.message) || e) });
+    }
 });
 
 // ==================================================================
@@ -131,6 +150,20 @@ router.get('/search', async (req, res) => {
     const timeout = Math.min(30000, Math.max(5000, Number(req.query.timeout) || 15000));
     let list = engine.loadSources().filter((s) => s.kind === 'web' && !excluded.has(s.id) && engine.isSourceEnabled(s.id));
     if (only.length) list = list.filter((s) => only.includes(s.id));
+
+    /* 阶梯停用：冷却中/永久停用的源不参与并发，避免死源拖慢整批搜索。
+       显式指定 sources= 时不过滤（用户点名要试的源照常试）。 */
+    if (!only.length) {
+        const skipped = [];
+        list = list.filter((s) => {
+            const cd = engine.cooldownOf(s.id);
+            if (cd.cooling) { skipped.push(s.id); return false; }
+            return true;
+        });
+        if (skipped.length) {
+            res.set('X-CV-Skipped-Sources', String(skipped.length));
+        }
+    }
 
     const results = await pool(list, 6, async (s) => {
         const r = await engine.searchOn(s, q, { timeout });
@@ -260,6 +293,7 @@ router.get('/episodes', async (req, res) => {
     const s = engine.getSource(id);
     if (!s) return res.json({ code: -1, msg: '未知源：' + id });
     if (!/^https?:\/\//i.test(url)) return res.json({ code: -1, msg: '地址不合法' });
+    if (hostBlocked(url)) return res.json({ code: -1, msg: '地址不合法（内网/保留地址）' });
     const r = await engine.episodesOf(s, url, { timeout: 15000 });
     res.json({ code: 0, data: { sourceId: id, sourceName: s.name, url, episodes: r.episodes, error: r.error || '' } });
 });
@@ -274,6 +308,7 @@ router.get('/resolve', async (req, res) => {
         const s = engine.getSource(id);
         if (!s) return res.json({ code: -1, msg: '未知源：' + id });
         if (!/^https?:\/\//i.test(url)) return res.json({ code: -1, msg: '地址不合法' });
+        if (hostBlocked(url)) return res.json({ code: -1, msg: '地址不合法（内网/保留地址）' });
 
         // browser=0 → 只用静态正则（快，但多数现代站点抽不到）；默认失败时开浏览器兜底
         const r = await engine.resolveVideo(s, url, {
@@ -316,59 +351,14 @@ router.get('/resolve', async (req, res) => {
 // ==================================================================
 // 流代理
 // ==================================================================
-function hostBlocked(u) {
-    let host = '';
-    try { host = new URL(u).hostname; } catch (e) { return true; }
-    if (!host) return true;
-    const h = host.toLowerCase();
-    if (h === 'localhost' || h === '::1' || h === '[::1]') return true;
-    if (/^127\./.test(h)) return true;
-    if (/^10\./.test(h)) return true;
-    if (/^192\.168\./.test(h)) return true;
-    if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
-    if (/^169\.254\./.test(h)) return true;   // link-local / 云元数据
-    if (/^0\./.test(h)) return true;
-    if (/\.local$/.test(h) || /\.internal$/.test(h)) return true;
-    return false;
-}
-
-/** 代理入口的统一白名单校验：仅 http/https，且拒绝本机/私网/保留地址。
- *  返回规范化后的 URL；任何不合法输入直接抛错（调用方转 400）。 */
-function assertSafeProxyUrl(raw) {
-    let parsed;
-    try { parsed = new URL(String(raw || '')); } catch (e) { throw new Error('地址不合法'); }
-    if (!/^https?:$/.test(parsed.protocol)) throw new Error('仅允许 http/https');
-    if (hostBlocked(parsed.href)) throw new Error('拒绝代理内网地址');
-    return parsed.href;
-}
+/* SSRF 守卫已抽到 utils/net-guard.js（S6.2：引擎层的 AList 源也要复用同一份，
+   两处各写一份必然漂移）。这里 re-export，保持本文件内原有调用点零改动。 */
+const { hostBlocked, assertSafeProxyUrl } = require('../utils/net-guard');
 
 
-/** m3u8：把分片和 KEY/MAP 的地址全部改写成走 /seg 的同源地址 */
-function rewriteHlsPlaylist(text, baseUrl, token) {
-    const abs = (line) => {
-        try { return new URL(line, baseUrl).href; } catch (e) { return line; }
-    };
-    /* 输出的是播放列表文本，不是 HTML；URL 仍走完整百分号编码并额外转义双引号，
-       避免任何来自上游的字符闭合 URI 属性。 */
-    const DQ = String.fromCharCode(34);
-    const proxied = (absUrl) => {
-        const enc = encodeURIComponent(String(absUrl)).replace(/"/g, '%22');
-        /* ★ 子播放列表走 /stream（会继续改写里面的分片地址）；分片/密钥走 /seg。
-         *   早先一律走 /seg，导致二级 m3u8 里的相对 .ts 被 hls.js 解析成
-         *   /<hash>.ts（404），表现为播放器一直转圈。 */
-        const ep = /\.m3u8(?:$|[?#])/i.test(String(absUrl)) ? '/api/media-source/stream' : '/api/media-source/seg';
-        return ep + '?token=' + encodeURIComponent(String(token || '')) + '&u=' + enc;
-    };
-    return String(text || '').split(/\r?\n/).map((line) => {
-        const t = line.trim();
-        if (!t) return line;
-        if (t.startsWith('#')) {
-            // #EXT-X-KEY / #EXT-X-MAP / #EXT-X-SESSION-KEY / #EXT-X-MEDIA 里的 URI 属性
-            return t.replace(/URI=(["'])([^"']+)\1/g, (m, q, uri) => 'URI=' + q + proxied(abs(uri)) + q);
-        }
-        return proxied(abs(t));
-    }).join('\n');
-}
+/* m3u8 播放列表的纯函数层已抽到 utils/media-sources/hls.js（可被单元测试直接 require）。
+   这里只做 re-export，供 /stream 路由以依赖注入方式使用。 */
+const { rewriteHlsPlaylist, looksLikeM3u8 } = require('../utils/media-sources/hls');
 
 /* 封面图缓存：源站图床大多在境外，单张 1~8 秒。目录每次只变几分钟，
    把图片按「URL + Referer」缓在内存里，翻回书墙 / 切源 / 刷新都不用再等一轮。
@@ -554,9 +544,22 @@ router.get('/seg', async (req, res) => {
 // 订阅刷新
 // ==================================================================
 router.post('/refresh', async (req, res) => {
-    const r = await engine.refreshSubscription();
+    const r = await engine.refreshSubscription({ noSnapshot: req.body && req.body.noSnapshot === true });
     if (r.error) return res.json({ code: -1, msg: r.error, data: r });
-    res.json({ code: 0, msg: `已刷新 ${r.updated} 份源定义${r.failed ? `（${r.failed} 份失败）` : ''}`, data: r });
+    const notes = [];
+    if (r.failed) notes.push(`${r.failed} 份失败`);
+    if (r.skippedFields) notes.push(`${r.skippedFields} 份字段残缺已跳过`);
+    if (r.skippedSchema) notes.push(`${r.skippedSchema} 份版本过高已跳过`);
+    if (r.rolledBack) notes.push('源数减少已自动回滚');
+    const msg = `已刷新 ${r.updated} 份源定义` + (notes.length ? `（${notes.join('，')}）` : '');
+    res.json({ code: 0, msg, data: r });
+});
+
+/** S6.1：手动回滚到上一次刷新前的快照（刷新后才发现源大面积不可用时用） */
+router.post('/rollback', (req, res) => {
+    const r = engine.rollbackOverride();
+    if (!r.ok) return res.json({ code: -1, msg: r.error || '回滚失败' });
+    res.json({ code: 0, msg: '已回滚到上一次快照', data: r });
 });
 
 /** round182 P0-3：订阅新鲜度（前端进追番页时检查，过期自动刷新） */
@@ -841,7 +844,9 @@ router.post('/reading/cache-clear', (req, res) => {
 
 /* HLS 主播放列表代理（/stream）单独成文件：只做 m3u8 拉取 + 地址重写，
    输出走临时文件 sendFile，避免远程文本被当作文档回显。 */
-router.use(require('./media-source-stream')({ engine, ctxOf, assertSafeProxyUrl, rewriteHlsPlaylist }));
+router.use(require('./media-source-stream')({
+    engine, ctxOf, assertSafeProxyUrl, rewriteHlsPlaylist, looksLikeM3u8
+}));
 
 module.exports = router;
 

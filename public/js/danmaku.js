@@ -45,15 +45,21 @@
     }
 
     // ---- 加载弹幕 ----
-    async function load(matchKey) {
+    // S6.3：opts.episodeNo / opts.hash 传给后端走更准的匹配档位
+    // （多季同名番只靠文件名会错配到第一季）
+    async function load(matchKey, opts) {
         comments = []; cursor = 0;
         if (!matchKey || !prefs.on) return false;
         if (!(await ensureStatus())) return false;
+        const o = opts || {};
         try {
+            const body = { fileName: matchKey };
+            if (o.episodeNo) body.episodeNo = Number(o.episodeNo) || 0;
+            if (o.hash) body.hash = String(o.hash);
             const m = await fetch('/api/danmaku/match', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ fileName: matchKey }),
+                body: JSON.stringify(body),
             }).then((r) => r.json());
             if (m.code !== 0 || !m.data) return false;
             const c = await fetch(`/api/danmaku/comments?episodeId=${m.data.episodeId}`).then((r) => r.json());
@@ -133,13 +139,13 @@
     }
 
     // ---- 生命周期 ----
-    async function start(matchKey, videoEl) {
+    async function start(matchKey, videoEl, opts) {
         stop();
         video = videoEl || document.getElementById('videoPlayer');
         layer = document.getElementById('danmakuLayer');
         if (!video || !layer) return;
         setBtn(true);
-        const ok = await load(matchKey);
+        const ok = await load(matchKey, opts);
         setBtn(ok ? 'on' : 'empty');
         if (!ok) return;
         lanes = new Array(Math.max(4, laneCount())).fill(0);

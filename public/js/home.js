@@ -789,11 +789,15 @@
     // ---------- 本周放送（round36 P0-2） ----------
     const calState = { data: null, day: 0 };
 
-    function calItemHtml(it) {
-        const time = it.airingAt ? new Date(it.airingAt) : null;
-        const timeStr = time ? `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}` : '';
+    function calItemHtml(it, dayDate) {
+        // airingAt 是 UTC 毫秒；展示层统一交给 AirCountdown（D4.2）换算成本地时区 + 倒计时。
+        // Bangumi 备源 airingAt 为 null → 不渲染时间芯片。
+        const ms = Number(it.airingAt) > 0 ? Number(it.airingAt) : 0;
+        // 「今天」按放送日（days[i].date）判定，不靠 airingAt 反推：
+        // cycanime 约四成条目 remarks 为空没有时间，且 25:35 这类深夜档会跨到次日。
+        const today = isSameLocalDay(dayDate, new Date()) ? '1' : '0';
         return `
-        <div class="cal-item" data-title="${esc(it.title)}" title="在应用内搜索并观看">
+        <div class="cal-item" data-title="${esc(it.title)}" data-air-today="${today}" title="在应用内搜索并观看">
             ${it.cover ? `<img class="cal-cover" src="${coverProxy(it.cover)}" loading="lazy" alt="">` : '<div class="cal-cover cal-cover-empty">📺</div>'}
             <div class="cal-item-body">
                 <div class="cal-item-title">${esc(it.title)}</div>
@@ -801,17 +805,27 @@
                     ${it.episode ? `<span class="cal-chip">第 ${it.episode} 集</span>` : ''}
                     ${it.totalEps ? `<span class="cal-chip">共 ${it.totalEps} 集</span>` : ''}
                     ${it.score ? `<span class="cal-chip cal-chip-time">★ ${it.score}</span>` : ''}
-                    ${timeStr ? `<span class="cal-chip cal-chip-time">${timeStr}</span>` : ''}
+                    ${ms ? `<span class="cal-chip cal-chip-time" data-airing-at="${ms}"></span>` : ''}
                 </div>
             </div>
         </div>`;
     }
 
+    /** 'YYYY-MM-DD' 与本地今天是否同一天（不解析时间戳，直接比日期三元组） */
+    function isSameLocalDay(dateStr, ref) {
+        const parts = String(dateStr || '').split('-');
+        if (parts.length !== 3) return false;
+        return Number(parts[0]) === ref.getFullYear() &&
+            Number(parts[1]) === ref.getMonth() + 1 &&
+            Number(parts[2]) === ref.getDate();
+    }
+
     function renderCalTabs() {
         const tabs = document.getElementById('homeCalTabs');
         if (!tabs || !calState.data) return;
+        // days[0] 恒为「今天」（后端按服务端当天起算），补 is-today 让今日页签有视觉锚点
         tabs.innerHTML = calState.data.days.map((d, i) => `
-            <button class="cal-tab ${i === calState.day ? 'active' : ''}" data-i="${i}">
+            <button class="cal-tab ${i === calState.day ? 'active' : ''}${i === 0 ? ' is-today' : ''}" data-i="${i}">
                 ${esc(d.label)}<span class="cal-tab-n">${d.items.length}</span>
             </button>`).join('');
         tabs.querySelectorAll('.cal-tab').forEach(b =>
@@ -821,12 +835,16 @@
     function renderCalList() {
         const box = document.getElementById('homeCalList');
         if (!box || !calState.data) return;
-        const items = (calState.data.days[calState.day] || {}).items || [];
+        const day = calState.data.days[calState.day] || {};
+        const items = day.items || [];
         if (!items.length) {
             box.innerHTML = '<div class="rank-error">这一天没有排播</div>';
+            if (window.AirCountdown) window.AirCountdown.stop();
             return;
         }
-        box.innerHTML = items.map(calItemHtml).join('');
+        box.innerHTML = items.map((it) => calItemHtml(it, day.date)).join('');
+        // D4.2：本地时区倒计时 + 今日高亮。start() 自带 30s 刷新，切天/切页时自动重置。
+        if (window.AirCountdown) window.AirCountdown.start(box);
         box.querySelectorAll('.cal-item').forEach(el =>
             el.addEventListener('click', () => {
                 if (typeof window.openWatchWithSearch === 'function') {

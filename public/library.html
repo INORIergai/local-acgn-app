@@ -905,6 +905,17 @@
                 <canvas id="playerSrCanvas" class="sr-canvas" aria-hidden="true"></canvas>
                 <!-- 暂停时的中央播放键（点击穿透到舞台） -->
                 <div class="player-bigplay" id="playerBigPlay" aria-hidden="true">▶</div>
+                <!-- P2.2：缓冲指示器。延迟 300ms 才显示，避免瞬时卡顿闪烁；pointer-events:none 不挡操作 -->
+                <div class="player-buffering" id="playerBuffering" aria-hidden="true"></div>
+                <!-- P2.2：播放失败面板（重试耗尽后才出现，给人性化文案 + 重试/换源） -->
+                <div class="player-error" id="playerError" hidden>
+                    <div class="pe-title" id="playerErrorTitle">这个源暂时连不上</div>
+                    <div class="pe-msg" id="playerErrorMsg">可能是源站临时维护或被限流</div>
+                    <div class="pe-actions">
+                        <button type="button" class="btn btn-sm btn-secondary" id="playerErrorRetry">重试</button>
+                        <button type="button" class="btn btn-sm" id="playerErrorSwitch">换源</button>
+                    </div>
+                </div>
                 <!-- 长按渐进快进 / 单次快进的屏幕反馈 -->
                 <div class="player-osd" id="playerOsd" aria-live="polite"></div>
                 <!-- round36：弹幕层 -->
@@ -1203,11 +1214,27 @@
                     <div class="sc-list" style="display:flex;flex-direction:column;gap:9px;font-size:12.5px;">
                         <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
                             <span style="color:var(--text-muted);">播放 / 暂停</span>
-                            <span class="sc-keys"><kbd>Space</kbd></span>
+                            <span class="sc-keys"><kbd>Space</kbd> <kbd>K</kbd></span>
                         </div>
                         <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
                             <span style="color:var(--text-muted);">快退 / 快进 5秒</span>
                             <span class="sc-keys"><kbd>←</kbd> <kbd>→</kbd></span>
+                        </div>
+                        <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
+                            <span style="color:var(--text-muted);">快退 / 快进 10秒</span>
+                            <span class="sc-keys"><kbd>J</kbd> <kbd>L</kbd></span>
+                        </div>
+                        <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
+                            <span style="color:var(--text-muted);">字幕菜单</span>
+                            <span class="sc-keys"><kbd>C</kbd></span>
+                        </div>
+                        <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
+                            <span style="color:var(--text-muted);">剧场模式 ↔ 浮窗</span>
+                            <span class="sc-keys"><kbd>T</kbd></span>
+                        </div>
+                        <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
+                            <span style="color:var(--text-muted);">播放器内呼出本指南</span>
+                            <span class="sc-keys"><kbd>Shift</kbd> + <kbd>?</kbd></span>
                         </div>
                         <div class="sc-item" style="display:flex;justify-content:space-between;align-items:center;">
                             <span style="color:var(--text-muted);">长按渐进快进（5s→10s→50s→5min→10min）</span>
@@ -1460,9 +1487,13 @@
     <script src="js/features.js"></script>
     <!-- ★ 2026-11-28：入库日历 / 隐私观看记录 / 四大功能页改版（依赖 app.js 的全局函数，置于其后） -->
     <script src="js/ingest-calendar.js"></script>
+    <!-- D4.2：追番日历本地时区倒计时（home.js renderCalList 调用） -->
+    <script src="js/air-countdown.js"></script>
     <script src="js/privacy-history.js"></script>
     <script src="js/insights-v2.js"></script>
     <script src="js/home.js"></script>
+    <!-- D4.1：全站搜索框联想 / 热搜（挂 #searchInput） -->
+    <script src="js/search-suggest.js"></script>
     <script src="js/title-match.js"></script>
     <script src="js/media-source.js"></script>
     <script src="js/series-ui.js"></script>

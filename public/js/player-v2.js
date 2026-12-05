@@ -70,6 +70,12 @@
             video: $('videoPlayer'),
             playBtn: $('playerPlayBtn'),
             bigPlay: $('playerBigPlay'),
+            buffering: $('playerBuffering'),
+            errorBox: $('playerError'),
+            errorTitle: $('playerErrorTitle'),
+            errorMsg: $('playerErrorMsg'),
+            errorRetry: $('playerErrorRetry'),
+            errorSwitch: $('playerErrorSwitch'),
             muteBtn: $('playerMuteBtn'),
             vol: $('playerVolume'),
             fsBtn: $('playerFullscreenBtn'),
@@ -85,6 +91,76 @@
             resize: $('playerResize'),
         };
         return els;
+    }
+
+    // ----------------------------------------------------------------
+    // P2.2 缓冲指示器：延迟 300ms 才显示，避免瞬时卡顿闪一下
+    // ----------------------------------------------------------------
+    const BUFFER_DELAY_MS = 300;
+    let bufferTimer = 0;
+
+    function showBuffering() {
+        clearTimeout(bufferTimer);
+        bufferTimer = setTimeout(() => {
+            const e = cache();
+            if (e.buffering) e.buffering.classList.add('show');
+        }, BUFFER_DELAY_MS);
+    }
+    function hideBuffering() {
+        clearTimeout(bufferTimer);
+        bufferTimer = 0;
+        const e = cache();
+        if (e.buffering) e.buffering.classList.remove('show');
+    }
+
+    /** 播放失败面板：只给人性化文案，不暴露引擎错误码 */
+    function showError(title, msg) {
+        const e = cache();
+        if (!e.errorBox) return;
+        if (e.errorTitle) e.errorTitle.textContent = String(title || '这个源暂时连不上');
+        if (e.errorMsg) e.errorMsg.textContent = String(msg || '可能是源站临时维护或被限流');
+        e.errorBox.hidden = false;
+        hideBuffering();
+    }
+    function hideError() {
+        const e = cache();
+        if (e.errorBox) e.errorBox.hidden = true;
+    }
+
+    // ----------------------------------------------------------------
+    // P2.3 控制栏自动渐隐 + 字幕避让（mpv dynamic_margins 思路）
+    // ----------------------------------------------------------------
+    const CONTROLS_HIDE_MS = 3000;
+    let controlsTimer = 0;
+
+    function revealControls() {
+        const e = cache();
+        if (!e.modal) return;
+        e.modal.classList.remove('controls-hidden');
+        e.modal.classList.add('controls-visible');
+        clearTimeout(controlsTimer);
+        const v = e.video;
+        /* 暂停/未起播时保持可见（用户要看控制条）；播放中才 3s 后隐藏 */
+        if (v && !v.paused && v.readyState >= 2) {
+            controlsTimer = setTimeout(hideControls, CONTROLS_HIDE_MS);
+        }
+    }
+    function hideControls() {
+        const e = cache();
+        if (!e.modal) return;
+        clearTimeout(controlsTimer);
+        const v = e.video;
+        if (v && v.paused) return;            // 暂停态不隐藏
+        e.modal.classList.add('controls-hidden');
+        e.modal.classList.remove('controls-visible');
+    }
+    function resetControls() {
+        clearTimeout(controlsTimer);
+        const e = cache();
+        if (e.modal) {
+            e.modal.classList.remove('controls-hidden');
+            e.modal.classList.remove('controls-visible');
+        }
     }
 
     function syncPlay() {
@@ -499,6 +575,10 @@
     function onOpen() {
         cache();
         if (!els || !els.video) return;
+        /* P2.2/P2.3：新片开始，清掉上一片的缓冲圈/失败面板/渐隐状态 */
+        hideBuffering();
+        hideError();
+        resetControls();
         syncPlay();
         syncVolume();
         syncTime();
@@ -530,6 +610,10 @@
         document.body.classList.remove('player-float');
         clearTimeout(clickTimer);
         clickTimer = 0;
+        /* P2.2/P2.3：关闭时清干净，否则定时器会带着状态进下一部片 */
+        hideBuffering();
+        hideError();
+        resetControls();
         if (window.PlayerSR && window.PlayerSR.onClose) window.PlayerSR.onClose();
     }
 
@@ -609,6 +693,63 @@
             video.addEventListener('volumechange', syncVolume);
             video.addEventListener('loadedmetadata', () => { syncTime(); syncPlay(); });
             video.addEventListener('timeupdate', syncTime);
+
+            /* P2.2：缓冲指示器（延迟 300ms，瞬时卡顿不闪） */
+            video.addEventListener('waiting', showBuffering);
+            video.addEventListener('playing', hideBuffering);
+            video.addEventListener('canplay', hideBuffering);
+            video.addEventListener('seeking', showBuffering);
+            video.addEventListener('seeked', hideBuffering);
+            video.addEventListener('error', hideBuffering);
+
+            /* P2.3：控制栏渐隐 —— 播放时 3s 无操作隐藏，任何交互立即唤出 */
+            video.addEventListener('play', revealControls);
+            video.addEventListener('pause', revealControls);
+            video.addEventListener('playing', revealControls);
+        }
+
+        /* 鼠标移动/键盘操作都算「有操作」，重新计时 */
+        const wake = () => { if (isOpen()) revealControls(); };
+        modal && modal.addEventListener('pointermove', wake);
+        modal && modal.addEventListener('pointerdown', wake);
+        modal && modal.addEventListener('keydown', wake, true);
+        modal && modal.addEventListener('pointerleave', () => {
+            const v = cache().video;
+            if (v && !v.paused) hideControls();
+        });
+
+        /* P2.2：失败面板的两个按钮 */
+        if (els.errorRetry) {
+            els.errorRetry.addEventListener('click', (e) => {
+                e.stopPropagation();
+                hideError();
+                const v = cache().video;
+                if (!v) return;
+                const t = v.currentTime;
+                /* 重新加载当前地址并回到原进度 */
+                const src = v.currentSrc || window.__cvStream && window.__cvStream.url;
+                if (src) {
+                    v.src = src;
+                    v.addEventListener('loadedmetadata', () => { try { v.currentTime = t; } catch (err) { /* */ } }, { once: true });
+                    v.play().catch(() => {});
+                }
+            });
+        }
+        if (els.errorSwitch) {
+            els.errorSwitch.addEventListener('click', (e) => {
+                e.stopPropagation();
+                hideError();
+                /* 交给在线播放链路换源（追番 SeriesView / 番剧解析 MediaSource） */
+                const sv = window.__svSeason;
+                if (sv && window.SeriesView && typeof window.SeriesView.onPlaybackFatal === 'function') {
+                    window.SeriesView.onPlaybackFatal('network');
+                } else if (window.currentOnlinePlayback && window.MediaSource
+                    && typeof window.MediaSource.onPlaybackFatal === 'function') {
+                    window.MediaSource.onPlaybackFatal('network');
+                } else if (typeof window.showNotification === 'function') {
+                    window.showNotification('无法自动换源', '这是本地文件或没有备用源，请手动选择', 'info');
+                }
+            });
         }
 
         // 抽屉换源：始终按“当前这一集”换，保持观看位置
@@ -635,5 +776,11 @@
         closeDrawer,
         setFloat: (on) => setFloat(!!on, true),
         isFloat: () => floatMode,
+        /* P2.2：供 app.js 的 hls fatal 处理在重试耗尽后弹失败面板 */
+        showError,
+        hideError,
+        /* P2.3：控制栏渐隐的外部入口（切集/换源后重新计时） */
+        revealControls,
+        resetControls,
     };
 })();

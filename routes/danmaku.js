@@ -16,7 +16,10 @@ router.post('/match', async (req, res) => {
         }
         const fileName = String(req.body?.fileName || '').trim();
         if (!fileName) return res.json({ code: -1, msg: 'fileName 不能为空' });
-        const result = await danmaku.matchEpisode(fileName);
+        // S6.3：可选的 hash / episodeNo —— 有则走更准的匹配档位
+        const hash = String(req.body?.hash || '').trim();
+        const episodeNo = Number(req.body?.episodeNo) || 0;
+        const result = await danmaku.matchEpisode(fileName, { hash, episodeNo });
         res.json({ code: 0, data: result });
     } catch (e) {
         res.json({ code: -1, msg: e.message });

@@ -355,8 +355,11 @@ function hostCookieInfo(host) {
         };
     } catch (e) { return { has: false, count: 0, expiresAt: 0 }; }
 }
+/* 阶梯停用（对标 LibreTV）：一次抖动不该把好源拉黑一整天。
+ *   fails=1 → 冷却 30 分钟；fails=2 → 冷却 24 小时；fails>=3 → 永久停用（可一键恢复）。 */
 const FAIL_LIMIT = 3;
 const COOLDOWN_MS = 24 * 3600 * 1000;
+const COOLDOWN_SHORT_MS = 30 * 60 * 1000;
 
 function loadBlacklist() {
     try { return JSON.parse(fs.readFileSync(BLACKLIST_FILE, 'utf8')) || {}; } catch (e) { return {}; }
@@ -376,7 +379,14 @@ function noteFailure(sourceId, state) {
     rec.fails = (rec.fails || 0) + 1;
     rec.at = Date.now();
     rec.reason = state;
-    if (rec.fails >= FAIL_LIMIT) rec.until = Date.now() + COOLDOWN_MS;
+    if (rec.fails >= FAIL_LIMIT) {
+        rec.permanent = true;
+        rec.until = 0;                       // 永久停用不靠时间戳，靠 permanent 标记
+    } else if (rec.fails === 1) {
+        rec.until = Date.now() + COOLDOWN_SHORT_MS;
+    } else {
+        rec.until = Date.now() + COOLDOWN_MS;
+    }
     all[sourceId] = rec;
     saveBlacklist(all);
 }
@@ -385,12 +395,19 @@ function noteSuccess(sourceId) {
     const all = loadBlacklist();
     if (all[sourceId]) { delete all[sourceId]; saveBlacklist(all); }
 }
-/** 是否在冷却期。返回 { cooling, until, fails, reason } */
+/** 是否在冷却期。返回 { cooling, until, fails, reason, permanent } */
 function cooldownOf(sourceId) {
     const rec = loadBlacklist()[sourceId];
-    if (!rec) return { cooling: false, until: 0, fails: 0, reason: '' };
-    const cooling = rec.until && rec.until > Date.now();
-    return { cooling, until: rec.until || 0, fails: rec.fails || 0, reason: rec.reason || '' };
+    if (!rec) return { cooling: false, until: 0, fails: 0, reason: '', permanent: false };
+    const permanent = !!rec.permanent;
+    const cooling = permanent || (rec.until && rec.until > Date.now());
+    return {
+        cooling,
+        until: rec.until || 0,
+        fails: rec.fails || 0,
+        reason: rec.reason || '',
+        permanent
+    };
 }
 function clearCooldown(sourceId) {
     const all = loadBlacklist();
@@ -662,6 +679,10 @@ async function searchOn(source, keyword, opts = {}) {
     /* v6.9.9：MacCMS（苹果CMS）JSON 源 —— 追剧页的主力源类型。
        协议见 utils/media-sources/maccms.js 顶部注释。 */
     if (source.factoryId === 'maccms') return searchOnMacCms(source, keyword, opts);
+    /* S6.2：AList 私有源 —— 用户自建网盘列表服务。
+       搜索语义与公网源不同：AList 没有全文搜索，这里按关键词过滤目录/文件名
+       （大小写不敏感），命中才返回，所以「搜不到」是常态而不是故障。 */
+    if (source.factoryId === 'alist') return searchOnAlist(source, keyword, opts);
     if (source.factoryId === 'kazumi') {
         // Kazumi 原生规则：XPath 或 JSON API，规则形态由 source.def 顶层字段决定
         const kz = require('./kazumi');
@@ -762,6 +783,152 @@ async function searchOnMacCms(source, keyword, opts = {}) {
         state: items.length ? 'success' : 'noResult',
         page: parsed.page,
         pageCount: parsed.pageCount,
+    };
+}
+
+/* ==================================================================
+ * S6.2 AList 私有源
+ * ------------------------------------------------------------------
+ * AList（https://alist.nn.ci）是自建网盘列表服务，把用户自己的资源库挂成
+ * 可浏览的 HTTP 目录树。把它做成源 factory 的意义：私有资源也能进追番/追剧搜索。
+ *
+ * 与公网源的关键差别：
+ *   · AList **没有全文搜索** —— 只能列目录后按文件名过滤，所以「搜不到」是常态。
+ *   · 走 POST + JSON（v3 协议），不是 GET。
+ *   · base 常是用户内网地址，但订阅是外部可控内容 → 仍必须过 hostBlocked。
+ *   · token 只进 Authorization 头，不拼 URL（避免落日志/Referer）。
+ * ================================================================== */
+
+/** 取 AList 源的有效配置（过 hostBlocked 校验）；非法返回 { error } */
+function alistConf(source) {
+    const al = require('./alist');
+    const { hostBlocked } = require('../net-guard');
+    const args = (source.def && source.def.arguments) || {};
+    const chk = al.checkBase(args.base, hostBlocked);
+    if (!chk.ok) return { error: chk.reason, al };
+    return {
+        al,
+        base: chk.base,
+        root: al.normalizePath(args.root || '/') || '/',
+        token: String(args.token || ''),
+        password: String(args.password || ''),
+        depth: Math.min(3, Math.max(0, Number(args.depth) || 1)),
+        error: ''
+    };
+}
+
+/** 调 AList 的一个 POST 接口；失败返回 { ok:false, error } */
+async function alistPost(conf, apiPath, body, timeout) {
+    const target = conf.base + apiPath;
+    const r = await grab(target, {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: conf.al.buildHeaders(conf.token),
+        timeout: timeout || 15000,
+        doh: false            // AList 多在内网/自建域名，DoH 兜底没有意义
+    });
+    if (!r.ok) {
+        const cls = classifyHttp(r);
+        return { ok: false, error: cls.error, state: cls.state };
+    }
+    let json = null;
+    try { json = JSON.parse(r.text); }
+    catch (e) { return { ok: false, error: 'AList 返回的不是 JSON（检查地址/版本）', state: 'error' }; }
+    return { ok: true, json, error: '', state: 'success' };
+}
+
+/** 递归列目录（最多 conf.depth 层），把视频/目录收集成扁平列表 */
+async function alistWalk(conf, dir, depth, timeout, acc) {
+    const al = conf.al;
+    const r = await alistPost(conf, '/api/fs/list', al.buildListBody(dir, {
+        password: conf.password, perPage: 500
+    }), timeout);
+    if (!r.ok) return r;
+    const parsed = al.parseList(r.json, dir);
+    if (!parsed.ok) return { ok: false, error: parsed.error, state: 'error' };
+    for (const it of parsed.items) {
+        acc.push(it);
+        if (it.isDir && depth > 0) {
+            const sub = await alistWalk(conf, it.path, depth - 1, timeout, acc);
+            if (!sub.ok) return sub;      // 子目录失败整体失败（避免半截结果）
+        }
+    }
+    return { ok: true, error: '', state: 'success' };
+}
+
+async function searchOnAlist(source, keyword, opts = {}) {
+    const conf = alistConf(source);
+    if (conf.error) return { items: [], error: conf.error, state: 'error' };
+    const kw = String(keyword || '').trim().toLowerCase();
+    if (!kw) return { items: [], error: '缺少关键词', state: 'error' };
+
+    const acc = [];
+    const w = await alistWalk(conf, conf.root, conf.depth, opts.timeout || 15000, acc);
+    if (!w.ok) return { items: [], error: w.error, state: w.state };
+
+    // AList 无搜索接口 → 按文件名/目录名大小写不敏感过滤
+    const hit = acc.filter((it) => String(it.name || '').toLowerCase().includes(kw));
+    const items = conf.al.toSearchItems(hit, conf.base, { id: source.id }).map((it) => Object.assign(it, {
+        sourceId: source.id,
+        sourceName: source.name,
+        tier: source.tier,
+        kind: it.kind === 'dir' ? 'dir' : 'web'
+    }));
+    return {
+        items,
+        error: '',
+        state: items.length ? 'success' : 'noResult'
+    };
+}
+
+async function episodesOfAlist(source, detailUrl, opts = {}) {
+    const conf = alistConf(source);
+    if (conf.error) return { episodes: [], error: conf.error, state: 'error' };
+    const dir = conf.al.normalizePath(detailUrl);
+    if (!dir) return { episodes: [], error: '路径非法', state: 'error' };
+
+    const r = await alistPost(conf, '/api/fs/list', conf.al.buildListBody(dir, {
+        password: conf.password, perPage: 500
+    }), opts.timeout || 15000);
+    if (!r.ok) return { episodes: [], error: r.error, state: r.state };
+    const parsed = conf.al.parseList(r.json, dir);
+    if (!parsed.ok) return { episodes: [], error: parsed.error, state: 'error' };
+
+    const eps = conf.al.toEpisodes(parsed.items, conf.base, { id: source.id }).map((e) => ({
+        name: e.name,
+        sort: e.episodeNo,
+        url: e.path,               // 路径交给 resolveVideoAlist 换成直链
+        channel: source.name,
+        channelTier: source.tier,
+        size: e.size
+    }));
+    return {
+        episodes: eps,
+        error: eps.length ? '' : '该目录下没有可播放的视频',
+        state: eps.length ? 'success' : 'noResult'
+    };
+}
+
+async function resolveVideoAlist(source, episodeUrl, opts = {}) {
+    const conf = alistConf(source);
+    if (conf.error) return { url: '', error: conf.error };
+    const p = conf.al.normalizePath(episodeUrl);
+    if (!p) return { url: '', error: '路径非法' };
+
+    const r = await alistPost(conf, '/api/fs/get', conf.al.buildGetBody(p, {
+        password: conf.password
+    }), opts.timeout || 15000);
+    if (!r.ok) return { url: '', error: r.error };
+    const g = conf.al.parseGet(r.json, conf.base, p, conf.token);
+    if (!g.ok) return { url: '', error: g.error };
+    return {
+        url: g.url,
+        name: g.name,
+        // 直链需要 Authorization 才能取（token 不进 URL），交给播放层带 header；
+        // 这里把 header 一起返回，由调用方决定怎么用
+        headers: conf.token ? { Authorization: conf.token } : {},
+        referer: conf.base + '/',
+        error: ''
     };
 }
 
@@ -944,6 +1111,7 @@ async function episodesOf(source, detailUrl, opts = {}) {
     if (source.factoryId === 'json-api') return episodesOfApi(source, detailUrl, opts);
     /* v6.9.9：MacCMS 分集 —— 从详情接口的 vod_play_url 解析（$$$ 线路 / # 分集 / $ 名称） */
     if (source.factoryId === 'maccms') return episodesOfMacCms(source, detailUrl, opts);
+    if (source.factoryId === 'alist') return episodesOfAlist(source, detailUrl, opts);
     if (source.factoryId === 'kazumi') {
         const kz = require('./kazumi');
         const r = await kz.episodes(source.def, detailUrl, { grab, timeout: opts.timeout || 15000 });
@@ -1240,6 +1408,11 @@ async function episodesOfApi(source, detailUrl, opts = {}) {    const sc = sourc
 // 解析真流地址
 // ==================================================================
 async function resolveVideo(source, episodeUrl, opts = {}) {
+    /* S6.2：AList 必须**最先**判。
+       AList 的 episodeUrl 是**服务端路径**（如 `/anime/xxx/S01E02.mkv`），不是 http 直链；
+       但它长得像视频直链，若不先分流，会被下面的 isDirectVideo 短路成
+       「直接把这个路径当流地址」→ 播放器拿到一个相对路径必然失败（实测踩过）。 */
+    if (source.factoryId === 'alist') return resolveVideoAlist(source, episodeUrl, opts);
     /* v6.9.18：MacCMS 的 vod_play_url 大多直接就是 m3u8/mp4 直链。
        以前这里仍当成「播放页」去请求，然后拿站点规则里的地址正则去 HTML 里抠 ——
        MacCMS 源没有 matchVideo 规则，于是永远返回「该源没有配置地址正则」，
@@ -1423,32 +1596,109 @@ async function resolveVideoApi(source, episodeUrl, opts = {}) {
 // ==================================================================
 // 源状态灯 + 订阅刷新
 // ==================================================================
-const statusCache = new Map();     // id -> { ok, ms, at, error }
+const statusCache = new Map();     // id -> { ok, ms, at, error, level, searchOk }
 const STATUS_TTL = 10 * 60 * 1000;
+/* L2 探测用的测试词：用一个大陆用户普遍能搜到的词，避免「搜不到」被误判成源挂了 */
+const PROBE_KEYWORD = '斗罗大陆';
 
-async function probeSource(source, force) {
+/**
+ * 源健康探测。
+ *   level=1：只 GET 源 base 地址（连通性）——MacCMS 源 GET API base 永远 200，
+ *            所以「全绿点但其实搜不到」就是这个原因。
+ *   level=2：真实跑一次搜索（searchOn），只有 state==='success' 且有结果才算活。
+ * 修订 B：L2 只在显式请求（force 或 level>=2）时执行，不做自动轮询，避免对源站造成压力。
+ */
+async function probeSource(source, force, level) {
+    const wantLevel = Math.max(1, Math.min(2, Number(level) || 1));
     const hit = statusCache.get(source.id);
-    if (!force && hit && Date.now() - hit.at < STATUS_TTL) return hit;
+    if (!force && hit && Date.now() - hit.at < STATUS_TTL && (hit.level || 1) >= wantLevel) return hit;
+
     const t0 = Date.now();
     const sc0 = source.def.arguments.searchConfig || {};
     const base = source.searchUrl ? (source.searchUrl.split('?')[0] || source.searchUrl)
         : String((sc0.search && sc0.search.request && sc0.search.request.url) || '').replace(/^([^:]+:\/\/[^/]+).*$/, '$1');
     let res;
-    if (!base) res = { ok: false, ms: 0, error: '无搜索地址' };
+    if (!base) res = { ok: false, ms: 0, error: '无搜索地址', level: 1, searchOk: false };
     else {
-        const r = await grab(base, { timeout: 10000 });
-        res = { ok: r.ok, ms: Date.now() - t0, error: r.ok ? '' : (r.error || ('HTTP ' + r.status)) };
+        // 探测是「批量并发 + 整体要快」，单源给 6s 足够判断连通性（grab 内部还有多路径兜底）
+        const r = await grab(base, { timeout: 6000 });
+        res = {
+            ok: r.ok, ms: Date.now() - t0, level: 1, searchOk: false,
+            error: r.ok ? '' : (r.error || ('HTTP ' + r.status))
+        };
     }
+
+    // L2：L1 通过后才值得再花一次请求做搜索级验证
+    if (wantLevel >= 2 && res.ok) {
+        const t1 = Date.now();
+        try {
+            const sr = await searchOn(source, PROBE_KEYWORD, { timeout: 15000 });
+            const items = Array.isArray(sr.items) ? sr.items : [];
+            res.searchOk = sr.state === 'success' && items.length > 0;
+            res.level = 2;
+            res.searchMs = Date.now() - t1;
+            res.searchState = sr.state || '';
+            res.searchCount = items.length;
+            // L1 绿但搜索挂了：整体判为不健康，并把原因暴露给前端
+            if (!res.searchOk) {
+                res.ok = false;
+                res.error = sr.error || (items.length ? '搜索无结果' : '搜索无结果（源站可能改版或限流）');
+            }
+        } catch (e) {
+            res.searchOk = false;
+            res.level = 2;
+            res.error = '搜索探测异常：' + String((e && e.message) || e);
+            res.ok = false;
+        }
+    }
+
     res.at = Date.now();
     statusCache.set(source.id, res);
     return res;
 }
 
-function statusMap(force) {
-    return Promise.all(loadSources().map(async (s) => {
-        const st = await probeSource(s, force);
-        return { id: s.id, ok: !!st.ok, ms: st.ms || 0, error: st.error || '' };
-    }));
+/** 批量探测。必须限并发：46+ 个源若全部同时发请求会把连接池和源站都打满；
+ *  串行又会慢到前端超时，所以固定 8 并发。 */
+const STATUS_CONCURRENCY = 8;
+function statusMap(force, level) {
+    const all = loadSources();
+    const out = new Array(all.length);
+    let cursor = 0;
+    async function worker() {
+        while (cursor < all.length) {
+            const i = cursor++;
+            const s = all[i];
+            try {
+                const st = await probeSource(s, force, level);
+                const cd = cooldownOf(s.id);
+                out[i] = {
+                    id: s.id,
+                    ok: !!st.ok,
+                    ms: st.ms || 0,
+                    error: st.error || '',
+                    level: st.level || 1,
+                    searchOk: !!st.searchOk,
+                    searchState: st.searchState || '',
+                    searchCount: st.searchCount || 0,
+                    cooling: !!cd.cooling,
+                    coolingUntil: cd.until || 0,
+                    fails: cd.fails || 0,
+                    permanent: !!cd.permanent,
+                    reason: cd.reason || ''
+                };
+            } catch (e) {
+                out[i] = {
+                    id: s.id, ok: false, ms: 0,
+                    error: '探测异常：' + String((e && e.message) || e),
+                    level: 1, searchOk: false, searchState: '', searchCount: 0,
+                    cooling: false, coolingUntil: 0, fails: 0, permanent: false, reason: ''
+                };
+            }
+        }
+    }
+    const workers = [];
+    for (let i = 0; i < Math.min(STATUS_CONCURRENCY, all.length); i++) workers.push(worker());
+    return Promise.all(workers).then(() => out.filter(Boolean));
 }
 
 const SUB_REPO_API = 'https://api.github.com/repos/creamycake-anime/animeko-subs/git/trees/main?recursive=1';
@@ -1472,10 +1722,98 @@ function schemaSupported(def) {
 }
 
 /**
+ * S6.1 按 factoryId 的必填字段门禁。
+ * 光有 schemaVersion 不够：订阅仓库里一份「语法合法但字段残缺」的定义会把
+ * 现在能用的源覆盖成废源（例如 maccms 少了 api 就永远搜不到东西）。
+ * 规则按 factory 分列，路径全部是**写死的字面量**，不拼任何外部输入。
+ * @returns {string} '' = 通过；否则是给用户看的原因
+ */
+const REQUIRED_FIELDS = Object.freeze({
+    maccms: ['arguments.api'],
+    'json-api': ['arguments.searchConfig.baseUrl'],
+    rss: ['arguments.searchConfig.searchUrl'],
+    'web-selector': ['arguments.searchConfig.searchUrl'],
+    alist: ['arguments.base']
+});
+const REQUIRED_FIELDS_KAZUMI = Object.freeze(['name', 'baseURL']);   // 搜索字段二选一，见 requiredFieldsError
+
+function requiredFieldsError(def) {
+    if (!def || typeof def !== 'object') return '定义不是对象';
+    const factory = String(def.factoryId || def.factory || '');
+    if (!factory) return '缺少 factoryId';
+    if (factory === 'kazumi') {
+        // kazumi 是扁平结构（没有 arguments），字段直接在顶层。
+        // 搜索有两种模式：网页（searchURL）或 API（searchApiConfig）—— 实测 47 个内置源里
+        // 有 7 个是 searchMode:"api"、searchURL 为空串，只查 searchURL 会把它们全误伤。
+        for (const f of ['name', 'baseURL']) {
+            if (!def[f] || !String(def[f]).trim()) return 'kazumi 缺少必填字段 ' + f;
+        }
+        const hasUrl = !!String(def.searchURL || '').trim();
+        const hasApi = !!(def.searchApiConfig && typeof def.searchApiConfig === 'object'
+            && Object.keys(def.searchApiConfig).length);
+        if (!hasUrl && !hasApi) return 'kazumi 缺少必填字段 searchURL 或 searchApiConfig';
+        return '';
+    }
+    const need = REQUIRED_FIELDS[factory];
+    if (!need) return '';                       // 未知 factory 交由加载器判定，不在这里拦
+    for (const f of need) {
+        const seg = f.split('.');
+        let cur = def;
+        for (const s of seg) {
+            cur = cur && typeof cur === 'object' ? cur[s] : undefined;
+        }
+        if (cur == null || !String(cur).trim()) return factory + ' 缺少必填字段 ' + f;
+    }
+    return '';
+}
+
+/** 把 override 目录整体快照到 subs.bak（刷新前调用；失败不阻塞刷新，只记日志） */
+function snapshotOverride() {
+    const bak = OVERRIDE_DIR + '.bak';
+    try {
+        if (fs.existsSync(bak)) fs.rmSync(bak, { recursive: true, force: true });
+        if (!fs.existsSync(OVERRIDE_DIR)) return { ok: true, files: 0 };
+        fs.cpSync(OVERRIDE_DIR, bak, { recursive: true });
+        let n = 0;
+        const walk = (d) => {
+            for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+                const full = path.join(d, e.name);
+                if (e.isDirectory()) walk(full);
+                else if (e.isFile() && /\.json$/i.test(e.name)) n++;
+            }
+        };
+        walk(bak);
+        return { ok: true, files: n };
+    } catch (e) {
+        console.log('[订阅刷新] 快照失败（继续刷新）:', e.message);
+        return { ok: false, files: 0, error: e.message };
+    }
+}
+
+/** 把 subs.bak 拷回 override 目录（刷新后源大面积不可用时回滚） */
+function rollbackOverride() {
+    const bak = OVERRIDE_DIR + '.bak';
+    try {
+        if (!fs.existsSync(bak)) return { ok: false, error: '没有可用快照' };
+        fs.rmSync(OVERRIDE_DIR, { recursive: true, force: true });
+        fs.cpSync(bak, OVERRIDE_DIR, { recursive: true });
+        loadSources(true);
+        return { ok: true };
+    } catch (e) {
+        return { ok: false, error: e.message };
+    }
+}
+
+/**
  * 订阅刷新：把最新的源定义抓到 override 目录。
  * 站点改版往往只是选择器变了，刷新订阅就能救回来，不必等应用发版。
+ *
+ * S6.1 加固：
+ *   1) 刷新前整体快照到 subs.bak；
+ *   2) 每个定义过「必填字段门禁」，残缺定义不覆盖现有可用源；
+ *   3) 刷新后若源数量比刷新前少（把好的覆盖坏了），自动回滚。
  */
-async function refreshSubscription() {
+async function refreshSubscription(opts = {}) {
     const tree = await grab(SUB_REPO_API, { timeout: 20000 });
     let paths = [];
     if (tree.ok && tree.text) {
@@ -1486,8 +1824,12 @@ async function refreshSubscription() {
     }
     if (!paths.length) return { updated: 0, error: '拿不到订阅仓库文件列表（GitHub 不可达或被限流）' };
 
+    const before = Array.isArray(_sources) ? _sources.length : 0;
+    const snap = opts.noSnapshot ? { ok: false, files: 0 } : snapshotOverride();
+
     fs.mkdirSync(OVERRIDE_DIR, { recursive: true });
-    let updated = 0, failed = 0, skippedSchema = 0;
+    let updated = 0, failed = 0, skippedSchema = 0, skippedFields = 0;
+    const fieldReasons = [];
     for (const p of paths) {
         const r = await grab(SUB_REPO_RAW + p, { timeout: 20000 });
         if (!r.ok || !r.text) { failed++; continue; }
@@ -1497,6 +1839,13 @@ async function refreshSubscription() {
         } catch (e) { failed++; continue; }
         // schemaVersion 门禁：高于本 engine 支持上限的定义跳过，不覆盖可用源
         if (!schemaSupported(def)) { skippedSchema++; continue; }
+        // S6.1 必填字段门禁：语法合法但字段残缺的定义同样不覆盖
+        const why = requiredFieldsError(def);
+        if (why) {
+            skippedFields++;
+            if (fieldReasons.length < 5) fieldReasons.push(p + ' → ' + why);
+            continue;
+        }
         // 路径边界：订阅相对路径必须落在 OVERRIDE_DIR 内，拒绝 ../ 等越界
         const rel = p.replace(/^subs\//, '');
         if (!rel || rel.startsWith('/') || /^[A-Za-z]:/.test(rel) || rel.split('/').includes('..')) { failed++; continue; }
@@ -1508,7 +1857,21 @@ async function refreshSubscription() {
         updated++;
     }
     loadSources(true);
-    return { updated, failed, skippedSchema, error: '' };
+
+    const after = Array.isArray(_sources) ? _sources.length : 0;
+    let rolledBack = false;
+    // 源变少了说明这次刷新把可用源弄坏了 —— 回滚，宁可用旧的
+    if (before > 0 && after > 0 && after < before && snap.ok) {
+        const rb = rollbackOverride();
+        rolledBack = !!rb.ok;
+        console.log(`[订阅刷新] 源数 ${before} → ${after}，已回滚=${rolledBack}`);
+    }
+
+    return {
+        updated, failed, skippedSchema, skippedFields, fieldReasons,
+        before, after, rolledBack, snapshot: snap.ok,
+        error: ''
+    };
 }
 
 /* ==================================================================
@@ -1644,6 +2007,9 @@ module.exports = {
     probeSource,
     statusMap,
     refreshSubscription,
+    requiredFieldsError,
+    snapshotOverride,
+    rollbackOverride,
     grab,
     absUrl,
     // round185：json-api 底座 + 失败五态 + 源黑名单

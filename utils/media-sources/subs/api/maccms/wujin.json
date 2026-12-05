@@ -1,0 +1,24 @@
+{
+    "factoryId": "maccms",
+    "version": 1,
+    "arguments": {
+        "name": "无尽资源",
+        "description": "苹果CMS JSON 接口（实测通过：code=1 + 列表非空 + wjm3u8 线路可解析）",
+        "tier": 6,
+        "media": "drama",
+        "api": "https://api.wujinapi.com/api.php/provide/vod",
+        "detail": "https://www.wujinapi.com/",
+        "preferM3u8": true,
+        "categories": [
+            "国产剧",
+            "港剧",
+            "台剧",
+            "日剧",
+            "韩剧",
+            "欧美剧",
+            "泰剧",
+            "短剧",
+            "国产动漫"
+        ]
+    }
+}

@@ -17327,10 +17327,41 @@ if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return
     switch (e.key) {
         case ' ':          // 空格：播放/暂停（preventDefault 顺带防住焦点按钮被空格误触发）
         case 'Spacebar':
+        case 'k':          // K：YouTube 惯例的播放/暂停
+        case 'K':
             e.preventDefault();
             if (vid.paused) { vid.play().catch(() => {}); playerOsd('▶ 继续播放'); }
             else { vid.pause(); playerOsd('⏸ 已暂停'); }
             return;
+        case 'j': case 'J':   // J：快退 10s（YouTube 惯例；左右键是 5s）
+        case 'l': case 'L': { // L：快进 10s
+            e.preventDefault();
+            if (!isFinite(vid.duration) || vid.duration <= 0) return;
+            const d = e.key.toLowerCase() === 'l' ? 10 : -10;
+            vid.currentTime = Math.max(0, Math.min(vid.duration, vid.currentTime + d));
+            playerOsd((d > 0 ? '快进 ' : '回退 ') + Math.abs(d) + 's');
+            return;
+        }
+        case 'c': case 'C': { // C：字幕菜单（YouTube 惯例）
+            e.preventDefault();
+            /* PlayerEnhance 未导出 toggleSubtitleMenu，直接点它的按钮（id 已核实） */
+            const subBtn = document.getElementById('playerSubtitleBtn');
+            if (subBtn) subBtn.click();
+            else playerOsd('这个视频没有字幕菜单');
+            return;
+        }
+        case 't': case 'T': { // T：剧场模式 ↔ 浮窗（YouTube 惯例）
+            e.preventDefault();
+            const fb = document.getElementById('playerFloatBtn');
+            if (fb) fb.click();
+            else if (window.PlayerV2 && typeof window.PlayerV2.toggleFloat === 'function') window.PlayerV2.toggleFloat();
+            return;
+        }
+        case '?': {         // Shift+?：播放器内快捷键帮助
+            e.preventDefault();
+            if (typeof toggleShortcutsModal === 'function') toggleShortcutsModal();
+            return;
+        }
         case 'ArrowUp':    // 音量
         case 'ArrowDown': {
             e.preventDefault();
@@ -17614,17 +17645,63 @@ function showVideoPlayer(videoUrl, title = '视频播放', kind = '', startAt = 
             if (window.Hls && window.Hls.isSupported()) {
                 hlsInstance = new window.Hls({ maxBufferLength: 30 });
                 /* 2026-11：追番播放排障 —— hls.js 的错误以前完全没人接，
-                   源失效时用户只看到一直转圈。这里把 fatal 错误翻成人话并尝试恢复。 */
+                   源失效时用户只看到一直转圈。这里把 fatal 错误翻成人话并尝试恢复。
+                   ★ 2026-12（S1.4）：有限重试，耗尽后交给 MediaSource 自动换源。
+                   以前 startLoad/recoverMediaError 无限重试，「能解析但流已死」的源
+                   会让用户一直转圈且永远不换源。 */
+                let netRetries = 0, mediaRetries = 0;
+                const MAX_NET_RETRIES = 2, MAX_MEDIA_RETRIES = 1;
+                /* 按链路分发：追番/追剧走 SeriesView，番剧解析走 MediaSource。
+                   两条链路各有自己的换源状态机（已试源集合 / 失败线路集合），不能混用。 */
+                const escalate = function (reason) {
+                    const sv = window.__svSeason;
+                    /* P2.2：先弹失败面板（重试 / 换源），让用户有选择，
+                       而不是被静默自动换源。面板的「换源」按钮才真正触发换源。 */
+                    const title = reason === 'media' ? '这个源的画面无法解码' : '这个源暂时连不上';
+                    const msg = reason === 'media'
+                        ? '可以先重试一次，或换一个来源'
+                        : '可能是源站临时维护或被限流，可以重试或换一个来源';
+                    if (window.PlayerV2 && typeof window.PlayerV2.showError === 'function') {
+                        window.PlayerV2.showError(title, msg);
+                        return true;
+                    }
+                    try {
+                        if (sv && window.SeriesView && typeof window.SeriesView.onPlaybackFatal === 'function') {
+                            window.SeriesView.onPlaybackFatal(reason);
+                            return true;
+                        }
+                        if (window.currentOnlinePlayback && window.MediaSource
+                            && typeof window.MediaSource.onPlaybackFatal === 'function') {
+                            window.MediaSource.onPlaybackFatal(reason);
+                            return true;
+                        }
+                    } catch (e) { /* 换源本身出错就退回原提示 */ }
+                    return false;
+                };
                 hlsInstance.on(window.Hls.Events.ERROR, function (_evt, data) {
                     if (!data || !data.fatal || seq !== playerSeq) return;
                     if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
-                        if (typeof showNotification === 'function') showNotification('播放源连接失败', '该源可能已失效，正在重试；若持续失败请换一个来源', 'warn');
-                        try { hlsInstance.startLoad(); } catch (e) { /* ignore */ }
+                        if (netRetries < MAX_NET_RETRIES) {
+                            netRetries++;
+                            if (typeof showNotification === 'function') showNotification('播放源连接失败', '该源可能已失效，正在重试（' + netRetries + '/' + MAX_NET_RETRIES + '）', 'warn');
+                            try { hlsInstance.startLoad(); } catch (e) { /* ignore */ }
+                            return;
+                        }
+                        if (!escalate('network')) {
+                            if (typeof showNotification === 'function') showNotification('播放源连接失败', '这个源暂时连不上，可能是源站临时维护或被限流', 'error');
+                        }
                     } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
-                        if (typeof showNotification === 'function') showNotification('视频解码失败', '正在尝试恢复，若持续黑屏请换源', 'warn');
-                        try { hlsInstance.recoverMediaError(); } catch (e) { /* ignore */ }
-                    } else if (typeof showNotification === 'function') {
-                        showNotification('播放失败', '该源无法播放，换一个来源试试', 'warn');
+                        if (mediaRetries < MAX_MEDIA_RETRIES) {
+                            mediaRetries++;
+                            if (typeof showNotification === 'function') showNotification('视频解码失败', '正在尝试恢复（' + mediaRetries + '/' + MAX_MEDIA_RETRIES + '）', 'warn');
+                            try { hlsInstance.recoverMediaError(); } catch (e) { /* ignore */ }
+                            return;
+                        }
+                        if (!escalate('media')) {
+                            if (typeof showNotification === 'function') showNotification('视频解码失败', '这个源的画面无法解码，请换一个来源', 'error');
+                        }
+                    } else if (!escalate('other')) {
+                        if (typeof showNotification === 'function') showNotification('播放失败', '该源无法播放，换一个来源试试', 'warn');
                     }
                 });
                 /* 12 秒还没起播：提示一次，避免“永远加载中” */
@@ -17658,8 +17735,16 @@ function showVideoPlayer(videoUrl, title = '视频播放', kind = '', startAt = 
 
     // round36：弹幕（网络流按标题匹配）
     // round185 A4：传清洗后的匹配串，别把「· 第1集」这种展示用装饰喂给弹弹play 的文件名解析
+    // S6.3：额外把集号单独传过去 —— 多季同名番只靠文件名会错配到第一季
     const matchTitle = cleanMediaTitle(title);
-    if (window.Danmaku) window.Danmaku.start(matchTitle || title, video);
+    const dmEpNo = (function () {
+        const s = window.__svSeason;
+        const n = Number(s && s.episodeNo) || 0;
+        if (n > 0) return n;
+        const m = String(title || '').match(/第\s*(\d{1,3})\s*[话話集]/);
+        return m ? Number(m[1]) : 0;
+    })();
+    if (window.Danmaku) window.Danmaku.start(matchTitle || title, video, { episodeNo: dmEpNo });
 
     // round173g：播放器增强（外挂字幕 / 跳过 OP-ED / 缓冲条 / 画中画）
     if (window.PlayerEnhance) window.PlayerEnhance.onPlay(videoUrl, title, matchTitle || title);

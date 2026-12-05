@@ -43,9 +43,14 @@
 #sourcePickerHost .sp-row {
     display: flex; align-items: center; gap: 10px;
     padding: 9px 10px; border-radius: 9px;
-    cursor: pointer;
 }
 #sourcePickerHost .sp-row:hover { background: rgba(0,0,0,.04); }
+/* 勾选区仍是 label：点名称/域名都能勾，但右侧徽标与「恢复」按钮不触发勾选 */
+#sourcePickerHost .sp-row-main {
+    flex: 1; min-width: 0;
+    display: flex; align-items: center; gap: 10px;
+    cursor: pointer;
+}
 #sourcePickerHost .sp-check { width: 16px; height: 16px; accent-color: var(--primary, #a8762c); cursor: pointer; }
 #sourcePickerHost .sp-name { flex: 0 0 auto; min-width: 130px; font-size: 13.5px; font-weight: 600; }
 #sourcePickerHost .sp-tag {
@@ -58,6 +63,37 @@
     font-size: 11.5px; color: var(--text-muted, #8b8377);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* 源健康徽标：四种真实状态一眼可辨 */
+#sourcePickerHost .sp-hp {
+    flex: 0 0 auto;
+    font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    white-space: nowrap;
+    border: 1px solid transparent;
+}
+#sourcePickerHost .sp-hp-idle { color: var(--text-muted, #8b8377); opacity: .5; padding: 2px 4px; }
+#sourcePickerHost .sp-hp-ok {
+    color: #2e7d4f; background: rgba(46, 125, 79, .12); border-color: rgba(46, 125, 79, .25);
+}
+#sourcePickerHost .sp-hp-warn {
+    color: #b26a00; background: rgba(178, 106, 0, .12); border-color: rgba(178, 106, 0, .28);
+}
+#sourcePickerHost .sp-hp-cool {
+    color: #8a6d1f; background: rgba(138, 109, 31, .12); border-color: rgba(138, 109, 31, .3);
+}
+#sourcePickerHost .sp-hp-dead {
+    color: #a33; background: rgba(170, 51, 51, .1); border-color: rgba(170, 51, 51, .28);
+}
+#sourcePickerHost .sp-recover {
+    flex: 0 0 auto;
+    padding: 3px 9px; font-size: 11.5px;
+    color: var(--primary, #a8762c); border-color: currentColor;
+}
+#sourcePickerHost .sp-recover:hover { background: rgba(168, 118, 44, .1); }
+body.night-mode #sourcePickerHost .sp-hp-ok { color: #6fc796; background: rgba(111, 199, 150, .12); border-color: rgba(111, 199, 150, .28); }
+body.night-mode #sourcePickerHost .sp-hp-warn { color: #e0a64a; background: rgba(224, 166, 74, .12); border-color: rgba(224, 166, 74, .3); }
+body.night-mode #sourcePickerHost .sp-hp-cool { color: #d4b65e; background: rgba(212, 182, 94, .12); border-color: rgba(212, 182, 94, .3); }
+body.night-mode #sourcePickerHost .sp-hp-dead { color: #e07a7a; background: rgba(224, 122, 122, .1); border-color: rgba(224, 122, 122, .28); }
 #sourcePickerHost .sp-empty { padding: 28px 12px; text-align: center; font-size: 13px; color: var(--text-muted, #8b8377); }
 #sourcePickerHost .sp-foot {
     display: flex; align-items: center; justify-content: space-between;

@@ -20,11 +20,15 @@
         'kazumi': 'Kazumi 规则',
         'web-selector': '网页规则',
         'json-api': 'JSON 接口',
+        'maccms': '苹果CMS',
         'rss': 'BT/RSS',
+        'alist': 'AList 私有源',
     };
 
     let host = null;
     let cache = null;
+    let health = {};          // id -> { ok, level, searchOk, cooling, permanent, fails, error }
+    let healthLoading = false;
     let filterQ = '';
     let filterFac = '';
     let freshness = null;
@@ -55,16 +59,59 @@
         return r.json();
     }
 
+    /** 健康检测专用：L2 要真跑搜索，46+ 个源 8 并发可能几十秒，不能用默认超时 */
+    async function apiLong(path, timeoutMs) {
+        const ctl = new AbortController();
+        const t = setTimeout(() => ctl.abort(), timeoutMs);
+        try {
+            const r = await fetch(path, { credentials: 'same-origin', signal: ctl.signal });
+            return await r.json();
+        } finally {
+            clearTimeout(t);
+        }
+    }
+
+    /** 健康徽标：区分「连通」「搜索可用」「已冷却」「已停用」四种真实状态 */
+    function healthBadge(s) {
+        const h = health[s.id];
+        if (!h) return '<span class="sp-hp sp-hp-idle" title="尚未检测">·</span>';
+        if (h.permanent) {
+            return '<span class="sp-hp sp-hp-dead" title="连续失败已被停用：' + esc(h.reason || 'error')
+                + '">已停用</span>';
+        }
+        if (h.cooling) {
+            const left = h.coolingUntil ? Math.max(1, Math.round((h.coolingUntil - Date.now()) / 60000)) : 0;
+            return '<span class="sp-hp sp-hp-cool" title="失败 ' + esc(h.fails) + ' 次，冷却中'
+                + (left ? '（约 ' + left + ' 分钟后自动恢复）' : '') + '">冷却' + (left ? ' ' + left + 'm' : '') + '</span>';
+        }
+        if (h.level >= 2) {
+            return h.searchOk
+                ? '<span class="sp-hp sp-hp-ok" title="搜索实测可用（' + esc(h.searchCount) + ' 条）">搜索可用</span>'
+                : '<span class="sp-hp sp-hp-warn" title="能连但搜索无结果：' + esc(h.error || '') + '">搜不到</span>';
+        }
+        return h.ok
+            ? '<span class="sp-hp sp-hp-ok" title="连通正常（仅连通性检测）">连通</span>'
+            : '<span class="sp-hp sp-hp-warn" title="' + esc(h.error || '连不上') + '">连不上</span>';
+    }
+
     function rowHtml(s) {
         const tier = TIER_LABEL[s.tier] || ('T' + s.tier);
         const fac = FACTORY_LABEL[s.factory] || s.factory || '';
-        return '<label class="sp-row" data-id="' + esc(s.id) + '">'
+        const h = health[s.id];
+        const needRecover = h && (h.cooling || h.permanent);
+        return '<div class="sp-row" data-id="' + esc(s.id) + '">'
+            + '<label class="sp-row-main">'
             + '<input type="checkbox" class="sp-check" data-id="' + esc(s.id) + '"' + (s.enabled ? ' checked' : '') + '>'
             + '<span class="sp-name">' + esc(s.name) + '</span>'
             + '<span class="sp-tag">' + esc(tier) + '</span>'
             + (fac ? '<span class="sp-fac">' + esc(fac) + '</span>' : '')
             + '<span class="sp-host">' + esc(s.host || '') + '</span>'
-            + '</label>';
+            + '</label>'
+            + healthBadge(s)
+            + (needRecover
+                ? '<button class="sp-btn sp-recover" data-recover="' + esc(s.id) + '" title="清除失败记录，立即恢复参与搜索">恢复</button>'
+                : '')
+            + '</div>';
     }
 
     async function render() {
@@ -72,6 +119,7 @@
         h.innerHTML = '<div class="sp-mask"><div class="sp-panel" role="dialog" aria-modal="true">'
             + '<div class="sp-head"><h3>🧩 插件商店</h3>'
             + '<div class="sp-actions"><button class="sp-btn" data-sp="refresh-rules">↻ 检查规则更新</button>'
+            + '<button class="sp-btn" id="spDeepCheck" data-sp="deep">🔍 深度检测</button>'
             + '<button class="sp-btn" data-sp="all">全选</button>'
             + '<button class="sp-btn" data-sp="none">全不选</button>'
             + '<button class="sp-close" data-sp="close">✕</button></div></div>'
@@ -89,7 +137,9 @@
         });
         h.querySelector('[data-sp="all"]').onclick = () => toggleAll(true);
         h.querySelector('[data-sp="none"]').onclick = () => toggleAll(false);
-        h.querySelector('[data-sp="reload"]').onclick = () => { cache = null; render(); };
+        h.querySelector('[data-sp="reload"]').onclick = () => { cache = null; health = {}; render(); };
+        const deepBtn = h.querySelector('#spDeepCheck');
+        if (deepBtn) deepBtn.onclick = () => { if (!healthLoading) loadHealth(2); };
         const search = h.querySelector('#spSearch');
         if (search) {
             search.value = filterQ;
@@ -136,9 +186,61 @@
             cache = (r.data && r.data.sources) || [];
             freshness = (fresh && fresh.code === 0 && fresh.data) ? fresh.data : null;
             paint();
+            loadHealth(1);          // 异步补健康状态，不阻塞首屏
         } catch (e) {
             const body = document.getElementById('spBody');
             if (body) body.innerHTML = '<div class="sp-empty">读取失败：' + esc(e.message) + '</div>';
+        }
+    }
+
+    /** 拉健康状态。level=2 会真实跑一次搜索（按需触发，遵守限频）。 */
+    async function loadHealth(level) {
+        const btn = document.getElementById('spDeepCheck');
+        healthLoading = true;
+        if (btn) { btn.disabled = true; btn.textContent = level >= 2 ? '深度检测中…' : '检测中…'; }
+        try {
+            const deep = level >= 2;
+            const r = await apiLong('/api/media-source/sources?status=1&level=' + (deep ? 2 : 1)
+                + (deep ? '&force=1' : ''), deep ? 180000 : 60000);
+            if (r && r.code === 0 && Array.isArray(r.data)) {
+                const next = {};
+                r.data.forEach((s) => {
+                    const st = s.status || {};
+                    next[s.id] = {
+                        ok: !!st.ok,
+                        level: st.level || 1,
+                        searchOk: !!st.searchOk,
+                        searchCount: st.searchCount || 0,
+                        cooling: !!st.cooling,
+                        coolingUntil: st.coolingUntil || 0,
+                        permanent: !!st.permanent,
+                        fails: st.fails || 0,
+                        reason: st.reason || '',
+                        error: st.error || ''
+                    };
+                });
+                health = next;
+                paint();
+            }
+        } catch (e) {
+            if (window.showNotification) window.showNotification('源健康检测失败', e.message);
+        } finally {
+            healthLoading = false;
+            const b2 = document.getElementById('spDeepCheck');
+            if (b2) { b2.disabled = false; b2.textContent = '🔍 深度检测'; }
+        }
+    }
+
+    async function recoverSource(id) {
+        try {
+            const r = await api('/api/media-source/health/clear', {
+                method: 'POST', body: JSON.stringify(id ? { id } : { all: true }),
+            });
+            if (!r || r.code !== 0) throw new Error((r && r.msg) || '恢复失败');
+            if (window.showNotification) window.showNotification('已恢复', id ? '该源已重新参与搜索' : '全部源已恢复');
+            await loadHealth(1);
+        } catch (e) {
+            if (window.showNotification) window.showNotification('恢复失败', e.message);
         }
     }
 
@@ -197,6 +299,13 @@
                     updateCount();
                     if (window.showNotification) window.showNotification('保存失败', e.message);
                 }
+            });
+        });
+        body.querySelectorAll('[data-recover]').forEach((b) => {
+            b.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                recoverSource(b.getAttribute('data-recover'));
             });
         });
         updateCount();

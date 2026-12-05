@@ -238,6 +238,67 @@ function getProgressRow(movieId, kind) {
 }
 
 /**
+ * D5.1 自评打分 + 短评（漫画/小说）。
+ * rating：1~10 整数，0 = 未评（清除）；shortComment：≤200 字。
+ * 没读过也能评 ⇒ upsert，DO UPDATE 只碰 rating/shortComment/ratedAt/updatedAt，
+ * 不动 cursor/percent/state（评分不该把阅读位置清零）。
+ * rating 传 null/undefined 表示「不改」，传 0 表示「清除评分」。
+ */
+const MAX_COMMENT_LEN = 200;
+
+function setRating(movieId, kind, { rating, shortComment } = {}) {
+  const k = normKind(kind);
+  const id = parseInt(movieId, 10);
+  if (!Number.isFinite(id) || id <= 0) throw new Error('movieId 非法');
+
+  const r = (rating === null || rating === undefined || rating === '')
+    ? null
+    : Math.min(10, Math.max(0, Math.round(Number(rating)) || 0));
+  const c = (shortComment === null || shortComment === undefined)
+    ? null
+    : String(shortComment).replace(/\s+/g, ' ').trim().slice(0, MAX_COMMENT_LEN);
+
+  if (r === null && c === null) {
+    return getRating(id, k);
+  }
+
+  const now = Date.now();
+  // ⚠️ INSERT VALUES 与 ON CONFLICT DO UPDATE 必须用同一套 @name 占位符（见 setManualState 注释）
+  db.prepare(`
+    INSERT INTO media_progress (movieId, kind, page, chapter, position, total, percent, state, manual, startedAt, finishedAt, rating, shortComment, ratedAt, updatedAt)
+    VALUES (@movieId, @kind, 0, 0, 0, 0, 0, 'reading', 0, @now, 0, @rating, @shortComment, @ratedAt, @now)
+    ON CONFLICT(movieId, kind) DO UPDATE SET
+      rating=@rating, shortComment=@shortComment, ratedAt=@ratedAt, updatedAt=@now
+  `).run({
+    movieId: id, kind: k,
+    now,
+    rating: r === null ? 0 : r,
+    shortComment: c === null ? '' : c,
+    ratedAt: (r !== null && r > 0) ? now : 0,
+  });
+
+  return getRating(id, k);
+}
+
+/** 读单本评分；无行返回空对象（不抛） */
+function getRating(movieId, kind) {
+  const k = normKind(kind);
+  const id = parseInt(movieId, 10);
+  const empty = { rating: 0, shortComment: '', ratedAt: 0 };
+  if (!Number.isFinite(id) || id <= 0) return empty;
+  try {
+    const r = db.prepare('SELECT rating, shortComment, ratedAt FROM media_progress WHERE movieId=? AND kind=?')
+      .get(id, k);
+    if (!r) return empty;
+    return {
+      rating: Number(r.rating) || 0,
+      shortComment: r.shortComment || '',
+      ratedAt: Number(r.ratedAt) || 0,
+    };
+  } catch (e) { return empty; }
+}
+
+/**
  * ★ round74：今日/近 N 日聚合（首页看板 + 统计中心共用）
  *
  * 读时长来自 reading_history（duration 秒 + readDate 毫秒），
@@ -382,6 +443,8 @@ module.exports = {
     saveMediaProgress,
     getProgressRow,
     setManualState,
+    setRating,
+    getRating,
     clearProgress,
     batchSetState,
     getProgressMap,

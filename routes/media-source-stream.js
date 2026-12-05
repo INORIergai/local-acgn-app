@@ -51,7 +51,7 @@ function sweepOld() {
     }
 }
 
-module.exports = function makeStreamRouter({ engine, ctxOf, assertSafeProxyUrl, rewriteHlsPlaylist }) {
+module.exports = function makeStreamRouter({ engine, ctxOf, assertSafeProxyUrl, rewriteHlsPlaylist, looksLikeM3u8 }) {
     const router = express.Router();
 
     router.get('/stream', async (req, res) => {
@@ -69,6 +69,18 @@ module.exports = function makeStreamRouter({ engine, ctxOf, assertSafeProxyUrl, 
             return res.status(502).json({ code: -1, msg: '拉取 m3u8 失败：' + (r.error || ('HTTP ' + r.status)) });
         }
 
+        /* 上游回的不是播放列表（WAF 拦截页 / XML / 错误页）时必须拒绝。
+           否则会把垃圾当列表改写，播放器一直转圈且没有任何可读报错。 */
+        const isList = typeof looksLikeM3u8 === 'function'
+            ? looksLikeM3u8(r.text)
+            : String(r.text || '').replace(/^\uFEFF/, '').trimStart().startsWith('#EXTM3U');
+        if (!isList) {
+            return res.status(502).json({
+                code: -1,
+                msg: '响应不是 m3u8 播放列表（源站可能返回了拦截页或已改版）'
+            });
+        }
+
         const out = rewriteHlsPlaylist(r.text, u, String(req.query.token || ''));
         let file;
         try { file = playlistFile(out); }
@@ -77,6 +89,8 @@ module.exports = function makeStreamRouter({ engine, ctxOf, assertSafeProxyUrl, 
         if (requests % 20 === 0) sweepOld();
 
         res.status(200);
+        /* 显式声明类型，不依赖 sendFile 按 .m3u8 后缀推断（不同平台 mime 表不一致）。 */
+        res.set('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
         res.set('Cache-Control', 'no-cache');
         res.set('X-Content-Type-Options', 'nosniff');
         return res.sendFile(file);

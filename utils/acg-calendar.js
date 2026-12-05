@@ -20,6 +20,43 @@ const WEEK_CN = ['周日', '周一', '周二', '周三', '周四', '周五', '�
 
 function pad(n) { return n < 10 ? '0' + n : '' + n; }
 
+/* ---------------------------------------------------------------------------
+   cycanime `remarks` 解析（D4.2）
+   实测 93 条样本，remarks 形态：
+     "06|周一22:35后"          ← 集号 | 星期 + HH:mm（最常见，46/93）
+     "09|周六25:35后"          ← 深夜档：25:35 表示次日 01:35
+     "10|周五"                 ← 只有星期，无时刻
+     "本周停更|09|周六21:05后"  ← 前缀状态，取最后一段
+     ""                        ← 37/93 为空，无法推出 airingAt
+   `weekday` 分组已由调用方映射到具体日期，所以这里只需把 HH:mm 挂到给定日期上。
+   返回 { episode, airingAt(ms) }；解析不出时间时 airingAt = null。
+   --------------------------------------------------------------------------- */
+function parseCycRemarks(remarks, dayDate) {
+    const raw = String(remarks || '').trim();
+    if (!raw) return { episode: null, airingAt: null };
+    const seg = raw.split('|').map((s) => s.trim()).filter(Boolean);
+    // 集号：第一个「整段纯数字」的分段（"06|周一22:35后" → 6；"本周停更|09|周六…" → 9）
+    let episode = null;
+    for (const s of seg) {
+        if (/^\d{1,3}$/.test(s)) { episode = Number(s); break; }
+    }
+    // 时刻：任一分段里的 HH:mm，允许 24~29 小时的深夜档
+    let tm = null;
+    for (const s of seg) {
+        const hit = s.match(/(\d{1,2}):(\d{2})/);
+        if (hit) { tm = hit; break; }
+    }
+    if (!tm) return { episode, airingAt: null };
+    const hh = Number(tm[1]);
+    const mm = Number(tm[2]);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm) || mm > 59 || hh > 29) {
+        return { episode, airingAt: null };
+    }
+    const d = new Date(dayDate.getFullYear(), dayDate.getMonth(), dayDate.getDate(), 0, 0, 0, 0);
+    d.setMinutes(hh * 60 + mm);   // setMinutes 自动把 25:35 推到次日 01:35
+    return { episode, airingAt: d.getTime() };
+}
+
 // 代理/直连双路（danmaku.js 同构：配置的代理可能已关，代理失效时直连补一发）
 let _proxyAgent = null;
 function candidateDispatchers() {
@@ -186,17 +223,27 @@ async function fetchCycanimeWeek() {
     for (let i = 0; i < 7; i++) {
         const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
         const wd = d.getDay() === 0 ? 7 : d.getDay(); // cycanime 周一=1 … 周日=7
-        const items = (byWeekday.get(wd) || []).map((v) => ({
-            title: (v && v.title) || '(未命名)',
-            episode: null,
-            airingAt: null,
-            cover: (v && v.cover_url) || '',
-            source: 'cycanime',
-            score: (v && v.score) || null,
-            totalEps: (v && v.total) || null,
-            cycId: (v && v.video_id) || null,
-        }));
+        const items = (byWeekday.get(wd) || []).map((v) => {
+            // D4.2：remarks 带「集号|周X HH:mm」，解析出 airingAt 让前端能做本地时区倒计时
+            const parsed = parseCycRemarks(v && v.remarks, d);
+            return {
+                title: (v && v.title) || '(未命名)',
+                episode: parsed.episode,
+                airingAt: parsed.airingAt,
+                cover: (v && v.cover_url) || '',
+                source: 'cycanime',
+                score: (v && v.score) || null,
+                totalEps: (v && v.total) || null,
+                cycId: (v && v.video_id) || null,
+            };
+        });
         total += items.length;
+        // 有 airingAt 的按时间升序（和 AniList 备源一致），无时间的沉到当天末尾
+        items.sort((a, b) => {
+            const ta = a.airingAt == null ? Number.MAX_SAFE_INTEGER : a.airingAt;
+            const tb = b.airingAt == null ? Number.MAX_SAFE_INTEGER : b.airingAt;
+            return ta - tb;
+        });
         days.push({
             date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
             label: `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${WEEK_CN[d.getDay()]}${i === 0 ? ' · 今天' : ''}`,
@@ -333,4 +380,4 @@ async function getCalendar(force = false) {
     return data;
 }
 
-module.exports = { getCalendar };
+module.exports = { getCalendar, parseCycRemarks };

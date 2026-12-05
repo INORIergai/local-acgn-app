@@ -542,15 +542,72 @@ function migrate() {
     CREATE INDEX IF NOT EXISTS idx_reading_notes_movie ON reading_notes(movieId, kind, createdAt DESC);
   `);
   // 给历史行补 startedAt / finishedAt（SQLite ADD COLUMN 有 DEFAULT 限制，老表用 ALTER）
-  const mpCols = db.prepare('PRAGMA table_info(media_progress)').all().map(c => c.name);
-  for (const [name, def] of [['startedAt', 'INTEGER DEFAULT 0'], ['finishedAt', 'INTEGER DEFAULT 0']]) {
-    if (!mpCols.includes(name)) {
-      try {
-        db.exec(`ALTER TABLE media_progress ADD COLUMN ${name} ${def}`);
-        console.log(`[数据库迁移] media_progress 表新增字段: ${name}`);
-      } catch (e) { /* 表还没建（首次 migrate 顺序）则忽略 */ }
+  try {
+    const mpCols = db.prepare('PRAGMA table_info(media_progress)').all().map(c => c.name);
+    if (!mpCols.includes('startedAt')) {
+      db.exec('ALTER TABLE media_progress ADD COLUMN startedAt INTEGER DEFAULT 0');
+      console.log('[数据库迁移] media_progress 表新增字段: startedAt');
     }
-  }
+    if (!mpCols.includes('finishedAt')) {
+      db.exec('ALTER TABLE media_progress ADD COLUMN finishedAt INTEGER DEFAULT 0');
+      console.log('[数据库迁移] media_progress 表新增字段: finishedAt');
+    }
+  } catch (e) { /* 表还没建（首次 migrate 顺序）则忽略 */ }
+
+  /* D5.1 自评打分 + 短评。
+     rating：1~10 的整数，0 = 未评；shortComment：≤200 字的自评短评。
+     漫画/小说（media_progress）与追番集数（episode_progress）各存一份。
+     列名是写死的字面量，不接受任何外部输入参与 DDL。 */
+  try {
+    const mp2 = db.prepare('PRAGMA table_info(media_progress)').all().map(c => c.name);
+    if (!mp2.includes('rating')) {
+      db.exec('ALTER TABLE media_progress ADD COLUMN rating INTEGER DEFAULT 0');
+      console.log('[数据库迁移] media_progress 表新增字段: rating');
+    }
+    if (!mp2.includes('shortComment')) {
+      db.exec('ALTER TABLE media_progress ADD COLUMN shortComment TEXT DEFAULT ""');
+      console.log('[数据库迁移] media_progress 表新增字段: shortComment');
+    }
+    if (!mp2.includes('ratedAt')) {
+      db.exec('ALTER TABLE media_progress ADD COLUMN ratedAt INTEGER DEFAULT 0');
+      console.log('[数据库迁移] media_progress 表新增字段: ratedAt');
+    }
+  } catch (e) { /* 表未建时忽略 */ }
+  try {
+    const ep4 = db.prepare('PRAGMA table_info(episode_progress)').all().map(c => c.name);
+    if (!ep4.includes('rating')) {
+      db.exec('ALTER TABLE episode_progress ADD COLUMN rating INTEGER DEFAULT 0');
+      console.log('[数据库迁移] episode_progress 表新增字段: rating');
+    }
+    if (!ep4.includes('shortComment')) {
+      db.exec('ALTER TABLE episode_progress ADD COLUMN shortComment TEXT DEFAULT ""');
+      console.log('[数据库迁移] episode_progress 表新增字段: shortComment');
+    }
+    if (!ep4.includes('ratedAt')) {
+      db.exec('ALTER TABLE episode_progress ADD COLUMN ratedAt INTEGER DEFAULT 0');
+      console.log('[数据库迁移] episode_progress 表新增字段: ratedAt');
+    }
+  } catch (e) { /* 表未建时忽略 */ }
+
+  /* D5.1 整部番的自评打分 + 短评（series 表从未做过 ALTER 迁移，这是第一组）。
+     集数级评分在 episode_progress；整部番的「我给几分」必须单独存，
+     不能借用第一集（否则用户评的是番、读回来的却是某一集）。
+     列名写死字面量，不接受外部输入参与 DDL。 */
+  try {
+    const srCols = db.prepare('PRAGMA table_info(series)').all().map(c => c.name);
+    if (!srCols.includes('myRating')) {
+      db.exec('ALTER TABLE series ADD COLUMN myRating INTEGER DEFAULT 0');
+      console.log('[数据库迁移] series 表新增字段: myRating');
+    }
+    if (!srCols.includes('myComment')) {
+      db.exec('ALTER TABLE series ADD COLUMN myComment TEXT DEFAULT ""');
+      console.log('[数据库迁移] series 表新增字段: myComment');
+    }
+    if (!srCols.includes('myRatedAt')) {
+      db.exec('ALTER TABLE series ADD COLUMN myRatedAt INTEGER DEFAULT 0');
+      console.log('[数据库迁移] series 表新增字段: myRatedAt');
+    }
+  } catch (e) { /* 表未建时忽略 */ }
 
   // 刮削失败记录（供一键重刮）
   db.exec(`

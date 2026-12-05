@@ -1028,7 +1028,9 @@ body.fx-avtree-off .avt-arrow { transition: none; }
   transition: transform var(--mv2-d3, 0.45s) cubic-bezier(0.34, 1.56, 0.64, 1), width var(--mv2-d3, 0.45s) cubic-bezier(0.34, 1.56, 0.64, 1);
   box-shadow: 0 4px 14px color-mix(in srgb, var(--primary, #F59E0B) 40%, transparent);
 }
-.nvx-tab-slider ~ .btn:not(.btn-secondary) { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+/* 标签滑块旁的按钮：文字压在滑块（主色）上，用 --on-primary 而非硬编码白字。
+   原来写死 #fff，一旦按钮背景被别处改成浅色/透明，就成了「白字浅底」看不见。 */
+.nvx-tab-slider ~ .btn:not(.btn-secondary) { color: var(--on-primary, #fff); text-shadow: 0 1px 2px rgba(0,0,0,.25); }
 body.fx-favtab-off .nvx-tab-slider { display: none; }
 
 /* C skiper71/104 → 海报墙揭示级联（IO 触发加类，会话内每张一次） */
@@ -1408,7 +1410,9 @@ body.fx-reveal-off img.movie-poster.nvx-reveal-in { animation: none; }
   align-items: center !important;
   justify-content: center !important;
   background: linear-gradient(135deg, var(--primary, #F59E0B), #F97316) !important;
-  color: #fff !important;
+  /* 实心主色上的字必须走 --on-primary：whale/amis 主色是亮色，压白字实测对比度只有 1.6~2.0。
+     whale 皮肤在 round157-whale-v2.css 里已改成深字，但被这条 !important 覆盖回去。 */
+  color: var(--on-primary, #fff) !important;
   font-size: 17px !important;
   box-shadow: 0 4px 14px color-mix(in srgb, var(--primary, #F59E0B) 40%, transparent) !important;
   transition: transform var(--mv2-d2, 0.2s) cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow var(--mv2-d2, 0.2s) var(--mv2-snap, ease) !important;

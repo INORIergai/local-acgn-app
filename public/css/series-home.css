@@ -60,16 +60,19 @@ body.sv-mode .toolbar-right { margin-left: auto; }
     -webkit-backdrop-filter: blur(8px);
 }
 .svh-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+/* Hero 按钮家族：设计上压在 Hero 的深色遮罩上用白字。
+   但遮罩/背景图可能缺失（海报未加载、按钮被复用到 Hero 之外），此时纯透明底 + 白字
+   在浅色皮肤下会完全看不见。所以给一层深色半透明底兜底，保证任何情况下都可读。 */
 .svh-btn {
-    border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.08); color: #fff;
+    border: 1px solid rgba(255,255,255,.28); background: rgba(10, 12, 16, .58); color: #fff;
     border-radius: 10px; padding: 9px 18px; font-size: 13px; cursor: pointer; backdrop-filter: blur(6px);
     transition: background .16s ease, transform .16s ease;
 }
-.svh-btn:hover { background: rgba(255,255,255,.16); }
+.svh-btn:hover { background: rgba(10, 12, 16, .74); }
 .svh-btn:active { transform: scale(.98); }
-.svh-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.svh-btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary, #fff); font-weight: 600; }
 .svh-btn.primary:hover { filter: brightness(1.06); }
-.svh-btn.ghost { border-color: rgba(255,255,255,.2); background: transparent; color: rgba(255,255,255,.8); }
+.svh-btn.ghost { border-color: rgba(255,255,255,.2); background: rgba(10, 12, 16, .42); color: rgba(255,255,255,.86); }
 .svh-hero-dots { position: absolute; z-index: 3; right: 22px; bottom: 18px; display: flex; gap: 7px; }
 .svh-hero-dot {
     width: 8px; height: 8px; border-radius: 999px; border: 0; padding: 0; cursor: pointer;
@@ -98,7 +101,7 @@ body.sv-mode .toolbar-right { margin-left: auto; }
 .svh-day b { font-size: 12px; font-weight: 600; }
 .svh-day small { font-size: 10px; opacity: .72; }
 .svh-day:hover { border-color: var(--border); color: var(--text); }
-.svh-day.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.svh-day.active { background: var(--primary); border-color: var(--primary); color: var(--on-primary, #fff); }
 .svh-day.active small { opacity: .85; }
 
 /* ---------------- 海报卡片（周表 / 追番墙共用） ---------------- */
@@ -262,10 +265,54 @@ body.sv-detail-open { overflow: hidden; }
     transition: border-color .16s ease, color .16s ease, background .16s ease;
 }
 .svd-btn:hover { border-color: var(--primary); color: var(--primary); background: rgba(127,127,127,.06); }
-.svd-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
-.svd-btn.primary:hover { filter: brightness(1.06); color: #fff; }
+.svd-btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary, #fff); font-weight: 600; }
+.svd-btn.primary:hover { filter: brightness(1.06); color: var(--on-primary, #fff); }
 .svd-btn.big { padding: 10px 20px; font-size: 13.5px; }
 .svd-btn:disabled { opacity: .5; cursor: wait; }
+
+/* ---- D5.1 我的评价 ---- */
+.svd-rating-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.svd-stars { display: inline-flex; gap: 2px; }
+.svd-star {
+    border: 0; background: transparent; padding: 2px 3px; font-size: 19px; line-height: 1;
+    color: var(--border-strong); cursor: pointer;
+    transition: color var(--dur-micro, 120ms) var(--ease-out, ease), transform var(--dur-micro, 120ms) var(--ease-out, ease);
+}
+.svd-star:hover { color: var(--primary); transform: scale(1.15); }
+.svd-star.on { color: var(--primary); }
+.svd-star:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.svd-comment {
+    width: 100%; box-sizing: border-box; resize: vertical; min-height: 52px;
+    border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+    background: var(--bg-elevated, var(--card-bg)); color: var(--text);
+    font: inherit; font-size: 13px; line-height: 1.5;
+}
+.svd-comment:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.svd-rating-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; margin-top: 8px;
+}
+
+/* ---- D5.2 相关作品（AniList 关系链） ---- */
+.svd-rel-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.svd-rel-item {
+    display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+    border: 1px solid var(--border); border-radius: 10px; background: var(--card-bg);
+    min-width: 0;
+}
+.svd-rel-tag {
+    flex: none; font-size: 10.5px; padding: 1px 7px; border-radius: 10px;
+    border: 1px solid var(--border); color: var(--text-muted);
+}
+.svd-rel-tag.svd-rel-sequel,
+.svd-rel-tag.svd-rel-prequel,
+.svd-rel-tag.svd-rel-parent { color: var(--primary); border-color: var(--primary); }
+.svd-rel-title {
+    flex: 1; min-width: 0; font-size: 12.5px; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.svd-rel-meta { flex: none; font-size: 10.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .svd-star { transition: none; } .svd-star:hover { transform: none; } }
 .svd-follow {
     border: 1px solid var(--border); background: var(--bg-elevated, transparent); color: var(--text);
     border-radius: 10px; padding: 8px 10px; font-size: 12.5px; cursor: pointer; outline: none;

@@ -560,8 +560,11 @@ html[data-v4skin="amis"] body.dark {
   --skin-accent: var(--accent);
 }
 
-/* ---- 对比度桥：实心主色上的文字统一走 --on-primary ---- */
-html[data-v4skin] .btn,
+/* ---- 对比度桥：实心主色上的文字统一走 --on-primary ----
+   只作用于「实心主色」按钮。次要/危险按钮有各自的语义色（--text / --danger），
+   背景是 --bg-elevated / --danger-soft 这类浅底，若也压 --on-primary（纸皮肤下是白字）
+   就会变成「白字浅底」看不见 —— 这正是浅色主题按钮看不见字的根因。 */
+html[data-v4skin] .btn:not(.btn-secondary):not(.btn-danger),
 html[data-v4skin] .shell-primary-action,
 html[data-v4skin] .shell-task-primary {
     color: var(--on-primary);

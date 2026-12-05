@@ -390,6 +390,89 @@ function setEpisodeSkip(episodeId, { skipOp = 0, skipEd = 0 } = {}) {
   return getEpisodeProgress(eid);
 }
 
+/* ---------- D5.1 集数级自评打分 + 短评 ----------
+   rating：1~10 整数，0 = 未评（清除）；shortComment：≤200 字。
+   行不存在时先建空进度行（watched=-1 不改其它字段），与 setEpisodeSkip 同范式。
+   rating 传 null/undefined 表示「不改」，传 0 表示「清除评分」。 */
+const MAX_COMMENT_LEN = 200;
+
+function normalizeRating(v) {
+  if (v === null || v === undefined || v === '') return null;      // 不改
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n)) return null;
+  return Math.min(10, Math.max(0, n));
+}
+
+function normalizeComment(v) {
+  if (v === null || v === undefined) return null;                   // 不改
+  return String(v).replace(/\s+/g, ' ').trim().slice(0, MAX_COMMENT_LEN);
+}
+
+function setEpisodeRating(episodeId, { rating, shortComment } = {}) {
+  const eid = Number(episodeId);
+  if (!eid) return null;
+  const r = normalizeRating(rating);
+  const c = normalizeComment(shortComment);
+  if (r === null && c === null) return getEpisodeProgress(eid);     // 什么都没传
+  setEpisodeProgressStmt.run({ episodeId: eid, position: 0, duration: 0, watched: -1, updatedAt: now() });
+  if (r !== null) {
+    db.prepare('UPDATE episode_progress SET rating = ?, ratedAt = ?, updatedAt = ? WHERE episodeId = ?')
+      .run(r, r > 0 ? now() : 0, now(), eid);
+  }
+  if (c !== null) {
+    db.prepare('UPDATE episode_progress SET shortComment = ?, updatedAt = ? WHERE episodeId = ?')
+      .run(c, now(), eid);
+  }
+  return getEpisodeProgress(eid);
+}
+
+/** 某部番所有已评分的集（详情页「我的评价」列表） */
+function getSeriesRatings(seriesId) {
+  return db.prepare(`
+    SELECT e.id AS episodeId, e.episodeNo, e.title AS episodeTitle,
+           p.rating, p.shortComment, p.ratedAt
+    FROM episode_progress p JOIN episodes e ON e.id = p.episodeId
+    WHERE e.seriesId = ? AND (p.rating > 0 OR p.shortComment != '')
+    ORDER BY e.episodeNo ASC
+  `).all(Number(seriesId));
+}
+
+/* ---------- D5.1 整部番的自评打分 + 短评（存 series.myRating/myComment） ----------
+   与集数级同一套归一化规则：rating 1~10（0=清除），shortComment ≤200 字；
+   传 null/undefined 表示「不改」。 */
+function getSeriesMyRating(seriesId) {
+  const id = Number(seriesId);
+  const empty = { rating: 0, shortComment: '', ratedAt: 0 };
+  if (!id) return empty;
+  const r = db.prepare('SELECT myRating, myComment, myRatedAt FROM series WHERE id = ?').get(id);
+  if (!r) return empty;
+  return {
+    rating: Number(r.myRating) || 0,
+    shortComment: r.myComment || '',
+    ratedAt: Number(r.myRatedAt) || 0
+  };
+}
+
+function setSeriesMyRating(seriesId, { rating, shortComment } = {}) {
+  const id = Number(seriesId);
+  if (!id) return null;
+  const exists = db.prepare('SELECT id FROM series WHERE id = ?').get(id);
+  if (!exists) return null;
+  const r = normalizeRating(rating);
+  const c = normalizeComment(shortComment);
+  if (r === null && c === null) return getSeriesMyRating(id);
+  const t = now();
+  if (r !== null) {
+    db.prepare('UPDATE series SET myRating = ?, myRatedAt = ?, updatedAt = ? WHERE id = ?')
+      .run(r, r > 0 ? t : 0, t, id);
+  }
+  if (c !== null) {
+    db.prepare('UPDATE series SET myComment = ?, updatedAt = ? WHERE id = ?')
+      .run(c, t, id);
+  }
+  return getSeriesMyRating(id);
+}
+
 function getEpisodeProgressMap(seriesId) {
   const rows = db.prepare(`
     SELECT p.episodeId, p.position, p.duration, p.watched, p.updatedAt
@@ -552,6 +635,10 @@ module.exports = {
   getFollowBoard,
   setEpisodeProgress,
   setEpisodeSkip,
+  setEpisodeRating,
+  getSeriesRatings,
+  getSeriesMyRating,
+  setSeriesMyRating,
   restoreBangumiProgress,
   getEpisodeProgress,
   getEpisodeProgressMap,

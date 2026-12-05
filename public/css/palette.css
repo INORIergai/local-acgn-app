@@ -20,6 +20,8 @@ html:not([data-v4skin]) {
     --primary: #8A5A12;
     --primary-strong: #6E460B;
     --primary-soft: rgba(138, 90, 18, .09);
+    /* 主色上的文字色。纸皮肤主色是深棕 → 压白字；其余四套主色是亮色 → 压深字。
+       修「浅色主题下按钮背景透明/浅但字是白的看不见」：.btn 不再硬编码 #131110。 */
     --accent: #8A5A12;
     --accent-soft: rgba(138, 90, 18, .09);
     --danger: #A33A2A;
@@ -140,6 +142,7 @@ html[data-v4skin="whale"] body.dark {
     --primary-strong: #A9D2F5;
     --primary-soft: rgba(127, 182, 232, .14);
     --accent: #7FB6E8;
+    --accent: #7FB6E8;
     --accent-soft: rgba(127, 182, 232, .14);
     --danger: #E0785C;
     --danger-soft: rgba(224, 120, 92, .14);
@@ -200,6 +203,7 @@ html[data-v4skin="ink"] body.dark {
     --primary-strong: #E15A50;
     --primary-soft: rgba(200, 68, 60, .14);
     --accent: #C8443C;
+    --accent: #C8443C;
     --accent-soft: rgba(200, 68, 60, .12);
     --danger: #E15A50;
     --danger-soft: rgba(225, 90, 80, .14);
@@ -259,6 +263,7 @@ html[data-v4skin="amis"] body.dark {
     --primary: #E8A2B2;
     --primary-strong: #F4C4D0;
     --primary-soft: rgba(232, 162, 178, .13);
+    --accent: #E8A2B2;
     --accent: #D9B26E;
     --accent-soft: rgba(217, 178, 110, .13);
     --danger: #E0785C;
@@ -303,3 +308,63 @@ html[data-v4skin="amis"] .shell-ai-action { color: var(--text); border-color: va
 html[data-v4skin="amis"] .shell-ai-action:hover { background: var(--primary-soft); border-color: var(--primary); }
 html[data-v4skin="amis"] .facet-group .f-pill { color: var(--text-muted); }
 html[data-v4skin="amis"] .facet-group .f-pill.active { background: var(--primary-soft) !important; color: var(--primary) !important; border-color: var(--border); }
+
+/* ============================================================================
+   共享派生令牌（v3 视觉轮）
+   ----------------------------------------------------------------------------
+   全部用 color-mix 从各皮肤已有的 --bg / --card-bg / --border / --primary 派生，
+   所以只写一份、5 套皮肤自动适配，不需要在每个皮肤块里重复。
+
+   动效令牌不重造：项目已有 --mv2-snap / --mv2-settle / --mv2-d1..d3
+   （round113-motion.css），这里只提供语义别名让新代码能按用途取用。
+   ========================================================================== */
+html {
+    /* —— 玻璃材质：只用于顶栏 / 播放器控制层 / 详情页 hero 浮层，三处封顶 —— */
+    --glass-bg: color-mix(in srgb, var(--card-bg) 72%, transparent);
+    --glass-blur: 16px;
+    --glass-border: color-mix(in srgb, var(--border) 60%, transparent);
+    --glass-highlight: color-mix(in srgb, #fff 6%, transparent);
+
+    /* —— 遮罩：详情页/弹层压暗、海报底部信息浮层 —— */
+    --scrim: color-mix(in srgb, var(--bg) 70%, #000);
+    --overlay-strong: color-mix(in srgb, var(--bg) 88%, #000);
+
+    /* —— 骨架屏：结构必须与终态一致，底色取卡片与背景之间 —— */
+    --skeleton-base: color-mix(in srgb, var(--card-bg-hover) 80%, var(--bg));
+    --skeleton-shine: color-mix(in srgb, var(--card-bg-hover) 55%, var(--bg-elevated));
+
+    /* —— 环境光：库页/详情页 hero 的氛围光斑，随皮肤主色变化 —— */
+    --ambient-1: color-mix(in srgb, var(--primary) 12%, transparent);
+    --ambient-2: color-mix(in srgb, var(--accent) 8%, transparent);
+
+    /* —— 圆角体系 —— */
+    --radius-poster: 8px;
+    --radius-card: 12px;
+    --radius-modal: 16px;
+    --radius-pill: 999px;
+
+    /* —— 动效语义别名（真实值来自 --mv2-*，未加载令牌层时回退到规范值）—— */
+    --ease-out: var(--mv2-snap, cubic-bezier(.2, .8, .2, 1));        /* 入场：减速落地 */
+    --ease-in: cubic-bezier(.4, 0, 1, 1);                             /* 离场：加速撤出 */
+    --ease-standard: var(--mv2-settle, cubic-bezier(.32, .72, 0, 1)); /* 位移/共享元素 */
+    --dur-micro: 120ms;
+    --dur-short: var(--mv2-d1, 140ms);
+    --dur-medium: var(--mv2-d2, 260ms);
+    --dur-long: var(--mv2-d3, 460ms);
+}
+
+/* 浅色皮肤（纸）下玻璃高光要更淡，否则米白底上会发灰 */
+html[data-v4skin="classic"],
+html:not([data-v4skin]) {
+    --glass-highlight: color-mix(in srgb, #000 4%, transparent);
+}
+
+/* 尊重「减少动态效果」：时长压到不可感知，只保留状态切换 */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        --dur-micro: 1ms;
+        --dur-short: 1ms;
+        --dur-medium: 1ms;
+        --dur-long: 1ms;
+    }
+}

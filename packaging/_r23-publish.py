@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.18'
+TAG = 'v6.9.19'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,15 +35,19 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.18：追剧/追漫剧/追番全量库存 + 播放修复
+COMMIT_MSG = """v6.9.19：在线播放体验优化（8 轮迭代）
 
-- 追剧/追漫剧/追番新增地区/年份/类型筛选，在线库存可点可播
-- 三个入口共用 #seriesView 单容器，修复重复 id 导致页面卡在加载中
-- MacCMS 直链 m3u8 直接解析；grab 遇 403 继续试直连
-- 继续观看解析失败先静默补源，不再跳回选源界面
-- 历史观看按库过滤；追剧/追漫剧移除 Hero 模糊层，TMDB 封面升 w780
+- 安全：/episodes 与 /resolve 补 SSRF 守卫（拒内网/保留地址）
+- 继续观看：四账本合流为五账本 + 回访预测排序（未完成/有下一集/近期活跃）
+- 在线源：阶梯停用（30min→24h→永久）+ L2 真实搜索深检 + 8 并发；播放失败自动换源
+- m3u8 代理：拒绝非 #EXTM3U 响应、显式 Content-Type、BOM 剥离
+- 播放器：K/J/L/C/T/Shift+? 键位、缓冲圈、失败面板、控制栏渐隐、字幕避让
+- 界面：共享派生令牌（玻璃/遮罩/骨架/动效）；五皮肤低对比度按钮 135 → 0
+- 发现：搜索联想 + 热搜、追番日历本地时区倒计时
+- 个性化：自评打分 + 短评、AniList 关系链、追番到点提醒（2h 定时）
+- 源运维：订阅刷新必填字段门禁 + 快照回滚 + 24h 定时；AList 私有源；弹幕三段降级匹配
 
-版本：6.9.18"""
+版本：6.9.19"""
 
 
 def get_token():

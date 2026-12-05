@@ -97,26 +97,113 @@ async function ddpFetch(path, options = {}) {
     throw new Error(lastErr || '请求失败');
 }
 
+/* ==================================================================
+   S6.3 匹配精度
+   ------------------------------------------------------------------
+   原来只发一次 `matchMode: 'fileNameOnly'` 拿 matches[0] 就完事，问题：
+     · 多季同名番（第二季/第三季）经常匹配到第一季；
+     · 标题里带「第01话」时，弹弹play 的文件名解析未必认中文集号；
+     · 匹配不到就彻底没弹幕，没有降级。
+   现在做三段：
+     ① 带 hash（调用方有文件哈希时最准）
+     ② 纯文件名（现状）
+     ③ 文件名去掉集号后缀再试（很多文件名带发布组/分辨率尾巴，干扰解析）
+   并在拿到多个 matches 时，用**集号**从 matches 里挑最接近的那一条，
+   而不是无脑取 [0]。
+   ================================================================== */
+
+/** 从标题/文件名里提取集号（1 起）；提取不到返回 0 */
+function extractEpisodeNo(text) {
+    const s = String(text || '');
+    let m = s.match(/[Ss]\d{1,2}[\s._-]*[Ee](\d{1,3})/);
+    if (m) return Number(m[1]);
+    m = s.match(/第\s*(\d{1,3})\s*[话話集]/);
+    if (m) return Number(m[1]);
+    m = s.match(/(?:^|[\s._-])[Ee][Pp]?[\s._-]?(\d{1,3})(?:[\s._-]|$)/);
+    if (m) return Number(m[1]);
+    m = s.match(/\[(\d{1,3})\]/);
+    if (m) return Number(m[1]);
+    return 0;
+}
+
 /**
- * 按文件名匹配剧集
- * @returns {{episodeId:number, animeTitle:string, episodeTitle:string}|null}
+ * 从 matches 里挑最合适的一条。
+ * 有目标集号时优先挑集号相等的；都没有相等的就挑集号最接近的；
+ * 完全没集号信息时退回 matches[0]。
  */
-async function matchEpisode(fileName) {
+function pickBestMatch(matches, wantEp) {
+    if (!Array.isArray(matches) || !matches.length) return null;
+    if (!wantEp) return matches[0];
+    let best = null;
+    let bestDiff = Number.MAX_SAFE_INTEGER;
+    for (const m of matches) {
+        if (!m || m.episodeId == null) continue;
+        const ep = Number(m.episodeTitle != null ? extractEpisodeNo(m.episodeTitle) : 0) ||
+            Number(m.episodeNo) || 0;
+        const diff = ep ? Math.abs(ep - wantEp) : 9999;
+        if (diff < bestDiff) { bestDiff = diff; best = m; }
+        if (diff === 0) break;      // 精确命中，无需再找
+    }
+    return best || matches[0];
+}
+
+/** 去掉文件名里的发布组/分辨率/编码尾巴，让弹弹play 更容易解析 */
+function stripNoise(name) {
+    return String(name || '')
+        .replace(/\[[^\]]*\]/g, ' ')                  // [字幕组] [1080P] [简繁]
+        .replace(/\([^)]*\)/g, ' ')                   // (2024) (内封)
+        .replace(/\b(1080p|720p|2160p|4k|x264|x265|hevc|h264|aac|flac|bdrip|webrip|web-dl|bluray|hdtv)\b/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+/**
+ * 按文件名匹配剧集。
+ * @param {string} fileName
+ * @param {{hash?:string, episodeNo?:number}} [opts]
+ *   hash      文件哈希（有则走最准的 hashAndFileName）
+ *   episodeNo 目标集号（有则从多个 matches 里挑集号最接近的）
+ * @returns {Promise<{episodeId:number, animeTitle:string, episodeTitle:string, mode:string}|null>}
+ */
+async function matchEpisode(fileName, opts = {}) {
     if (!isConfigured()) throw new Error('弹弹play 未配置：请在设置中填入 AppId / AppSecret');
     const cacheKey = String(fileName || '').trim();
     if (!cacheKey) throw new Error('文件名为空，无法匹配');
-    const hit = matchCache.get(cacheKey);
+    const wantEp = Number(opts.episodeNo) || extractEpisodeNo(cacheKey) || 0;
+    const ck = cacheKey + '|' + (opts.hash || '') + '|' + wantEp;
+    const hit = matchCache.get(ck);
     if (hit && Date.now() - hit.at < CACHE_TTL) return hit.result;
 
-    const body = await ddpFetch('/api/v2/match', {
-        method: 'POST',
-        body: JSON.stringify({ fileName: cacheKey, matchMode: 'fileNameOnly' }),
-    });
-    const m = (body.matches || [])[0];
-    const result = m
-        ? { episodeId: m.episodeId, animeTitle: m.animeTitle, episodeTitle: m.episodeTitle }
-        : null;
-    matchCache.set(cacheKey, { at: Date.now(), result });
+    // 三段降级：hash+文件名 → 纯文件名 → 去噪后的文件名
+    const tries = [];
+    if (opts.hash) tries.push({ fileName: cacheKey, hash: String(opts.hash), matchMode: 'hashAndFileName' });
+    tries.push({ fileName: cacheKey, matchMode: 'fileNameOnly' });
+    const clean = stripNoise(cacheKey);
+    if (clean && clean !== cacheKey) tries.push({ fileName: clean, matchMode: 'fileNameOnly' });
+
+    let result = null;
+    let lastErr = '';
+    for (const t of tries) {
+        let body;
+        try {
+            body = await ddpFetch('/api/v2/match', { method: 'POST', body: JSON.stringify(t) });
+        } catch (e) {
+            lastErr = e.message;
+            continue;                                   // 这一档网络失败，试下一档
+        }
+        const m = pickBestMatch(body.matches || [], wantEp);
+        if (m && m.episodeId != null) {
+            result = {
+                episodeId: m.episodeId,
+                animeTitle: m.animeTitle,
+                episodeTitle: m.episodeTitle,
+                mode: t.matchMode + (t.hash ? '' : (clean === t.fileName ? '+clean' : ''))
+            };
+            break;
+        }
+    }
+    if (!result && lastErr) throw new Error(lastErr);
+    matchCache.set(ck, { at: Date.now(), result });
     return result;
 }
 
@@ -151,4 +238,12 @@ async function getComments(episodeId, chConvert = 1) {
     return comments;
 }
 
-module.exports = { matchEpisode, getComments, isConfigured };
+module.exports = {
+    matchEpisode,
+    getComments,
+    isConfigured,
+    // S6.3：纯函数导出供单测
+    extractEpisodeNo,
+    pickBestMatch,
+    stripNoise
+};

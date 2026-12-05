@@ -170,6 +170,131 @@
         });
     }
 
+    /* ================= D5.1 我的评价（整部番） =================
+       存 series.myRating / myComment，与 Bangumi 的「他人评分」是两个独立维度：
+       顶部 ★ 是别人给的，这里是我自己给的。 */
+    let myRating = 0;
+
+    function paintStars() {
+        const box = document.getElementById('svdStars');
+        if (!box) return;
+        box.textContent = '';
+        for (let i = 1; i <= 10; i++) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'svd-star' + (i <= myRating ? ' on' : '');
+            b.setAttribute('role', 'radio');
+            b.setAttribute('aria-checked', i === myRating ? 'true' : 'false');
+            b.setAttribute('aria-label', i + ' 分');
+            b.dataset.score = String(i);
+            b.textContent = '★';
+            b.addEventListener('click', () => { myRating = i; paintStars(); });
+            box.appendChild(b);
+        }
+        const stat = document.getElementById('svdRatingStat');
+        if (stat) stat.textContent = myRating ? ('我给了 ' + myRating + ' / 10') : '还没打分';
+    }
+
+    async function bindRatingBlock(series) {
+        const sid = Number(series && series.id);
+        if (!sid) return;
+        myRating = 0;
+        const ta = document.getElementById('svdComment');
+        const stat = document.getElementById('svdCommentStat');
+        const upd = () => { if (stat && ta) stat.textContent = ta.value.length + ' / 200'; };
+        if (ta) {
+            ta.value = '';
+            ta.addEventListener('input', upd);
+        }
+        paintStars();
+        upd();
+
+        try {
+            const r = await api('/api/series/my-ratings?seriesId=' + sid, { timeout: 20000 });
+            const my = r && r.code === 0 && r.data && r.data.my;
+            if (!my) return;
+            // 详情面板可能已被关掉/换番了 —— 写回前确认 DOM 还是同一部
+            if (!document.getElementById('svdStars')) return;
+            myRating = Number(my.rating) || 0;
+            if (ta) ta.value = my.shortComment || '';
+            paintStars();
+            upd();
+        } catch (e) { /* 读不到就保持空态，不阻塞详情页 */ }
+    }
+
+    async function saveMyRating(seriesId) {
+        const ta = document.getElementById('svdComment');
+        const stat = document.getElementById('svdRatingStat');
+        const sid = Number(seriesId);
+        if (!sid) {
+            if (stat) stat.textContent = '保存失败：未识别到番剧';
+            return;
+        }
+        try {
+            // body 必须是 string：api() 只在 string 时补 Content-Type: application/json，
+            // 传对象会让 express.json() 不解析 → req.body = {}（曾实测报「缺少 seriesId」）。
+            const r = await api('/api/series/my-rating', {
+                method: 'POST',
+                body: JSON.stringify({ seriesId: sid, rating: myRating, shortComment: ta ? ta.value : '' }),
+                timeout: 20000
+            });
+            if (r && r.code === 0) {
+                if (stat) stat.textContent = '已保存 · ' + (myRating ? (myRating + ' / 10') : '未评分');
+            } else if (stat) {
+                stat.textContent = '保存失败：' + ((r && r.msg) || '未知错误');
+            }
+        } catch (e) {
+            if (stat) stat.textContent = '保存失败：网络错误';
+        }
+    }
+
+    /* ================= D5.2 相关作品（AniList 权威关系链） =================
+       库里 94 部追番几乎都没有 anilist id，后端会按中文标题搜 AniList 换 id 再取 relations；
+       搜不到（冷门译名）返回空数组 —— 前端显示「暂无」而不是报错。 */
+    async function loadRelations(series) {
+        const sid = Number(series && series.id);
+        const list = document.getElementById('svdRelList');
+        const stat = document.getElementById('svdRelStat');
+        if (!sid || !list || !stat) return;
+        list.textContent = '';
+        stat.textContent = '正在查询 AniList…';
+        try {
+            const r = await api('/api/series/relations?seriesId=' + sid, { timeout: 45000 });
+            if (!document.getElementById('svdRelList')) return;   // 面板已关
+            if (!r || r.code !== 0 || !r.data) {
+                stat.textContent = '查询失败：' + ((r && r.msg) || '未知错误');
+                return;
+            }
+            const rels = r.data.relations || [];
+            if (!rels.length) {
+                stat.textContent = r.data.reason || '暂无相关作品';
+                return;
+            }
+            stat.textContent = 'AniList · ' + rels.length + ' 部相关';
+            // 只展示作品关系；CHARACTER 之类已在后端过滤掉
+            rels.slice(0, 40).forEach((it) => {
+                const row = document.createElement('div');
+                row.className = 'svd-rel-item';
+                const tag = document.createElement('span');
+                tag.className = 'svd-rel-tag svd-rel-' + String(it.relationType || 'other').toLowerCase();
+                tag.textContent = it.label || it.relationType || '';
+                const title = document.createElement('span');
+                title.className = 'svd-rel-title';
+                title.textContent = it.title || '(未命名)';
+                const meta = document.createElement('span');
+                meta.className = 'svd-rel-meta';
+                meta.textContent = [it.year || '', it.format || '', it.episodes ? (it.episodes + ' 集') : '']
+                    .filter(Boolean).join(' · ');
+                row.appendChild(tag);
+                row.appendChild(title);
+                row.appendChild(meta);
+                list.appendChild(row);
+            });
+        } catch (e) {
+            if (stat) stat.textContent = '查询失败：网络错误';
+        }
+    }
+
     async function ensureRatings(ids) {
         const need = [...new Set((ids || []).map(Number).filter(Boolean))]
             .filter((id) => S.ratings[id] === undefined && !S.ratingTried[id]);
@@ -898,7 +1023,7 @@
             '<span>' + (s.status === 'finished' ? '已完结' : '放送中') + '</span>',
         ].filter(Boolean).join('<i class="svd-dot"></i>');
         host.innerHTML = '<div class="svd-mask" data-act="close-detail">'
-            + '<div class="svd-panel" role="dialog" aria-modal="true" aria-label="番剧详情">'
+            + '<div class="svd-panel" role="dialog" aria-modal="true" aria-label="番剧详情" data-sid="' + esc(s.id) + '">'
             + '<button class="svd-close" data-act="close-detail" aria-label="关闭">✕</button>'
             + '<div class="svd-hero">'
             + '<div class="svd-poster">'
@@ -932,10 +1057,28 @@
             + '<div class="svd-ep-grid" id="svdEpGrid"></div>'
             + '<div class="svd-note">点击集数播放 · 播完自动下一集 · 进度自动记录</div>'
             + '</div>'
+            /* D5.1 我的评价（整部番的评分 + 短评，落 media_progress 之外的 episode_progress）
+               D5.2 相关作品（AniList 权威关系链：续作/前传/番外/改编） */
+            + '<div class="svd-block" id="svdRatingBlock">'
+            + '<div class="svd-block-head"><h4>我的评价</h4><span class="svd-stat" id="svdRatingStat"></span></div>'
+            + '<div class="svd-rating-row">'
+            + '<div class="svd-stars" id="svdStars" role="radiogroup" aria-label="我的评分"></div>'
+            + '<button class="svd-btn" data-act="clear-rating" id="svdRatingClear">清除</button>'
+            + '</div>'
+            + '<textarea class="svd-comment" id="svdComment" maxlength="200" rows="2" placeholder="写一句短评（最多 200 字）…"></textarea>'
+            + '<div class="svd-rating-foot"><span class="svd-stat" id="svdCommentStat">0 / 200</span>'
+            + '<button class="svd-btn primary" data-act="save-rating" id="svdRatingSave">保存评价</button></div>'
+            + '</div>'
+            + '<div class="svd-block" id="svdRelBlock">'
+            + '<div class="svd-block-head"><h4>相关作品</h4><span class="svd-stat" id="svdRelStat">正在查询 AniList…</span></div>'
+            + '<div class="svd-rel-list" id="svdRelList"></div>'
+            + '</div>'
             + '</div></div></div>';
         applyRatings();
         const sel = host.querySelector('.svd-follow');
         if (sel) sel.addEventListener('change', onFollowSelect);
+        bindRatingBlock(s);
+        loadRelations(s);
     }
 
     function closeDetail() {
@@ -1707,6 +1850,17 @@
             return;
         }
         if (act === 'continue-watch') { startWatching(); return; }
+        if (act === 'save-rating') { saveMyRating(S.detail && S.detail.series && S.detail.series.id); return; }
+        if (act === 'clear-rating') {
+            myRating = 0;
+            const ta = document.getElementById('svdComment');
+            if (ta) ta.value = '';
+            paintStars();
+            const st = document.getElementById('svdCommentStat');
+            if (st) st.textContent = '0 / 200';
+            saveMyRating(S.detail && S.detail.series && S.detail.series.id);
+            return;
+        }
         if (act === 'play-next') { playNextEpisode(); return; }
         if (act === 'dl-season') { downloadSeason(); return; }
         if (act === 'dl-episode') { downloadEpisode(Number(btn.getAttribute('data-idx')) || 0); return; }
@@ -2382,6 +2536,54 @@
         return true;
     }
 
+    /**
+     * S1.4：hls 起播后 fatal 时的自动换源（追番/追剧链路）。
+     * 由 app.js 的 hls 错误处理在「有限重试耗尽后」调用。
+     *
+     * 以前这条路径没人接：playFromNextSource 只在 resolve 抛错时递归换源，
+     * 源「能解析出地址但流播不出来」时用户只会一直转圈。
+     * 这里保持当前集号与播放进度，换到下一个还没试过的源。
+     */
+    async function onPlaybackFatal(reason) {
+        const s = window.__svSeason;
+        if (!s || !s.episodes || !s.episodes.length) return false;
+        /* 用户可关：localStorage cv.ms.autoFailover = '0' */
+        try {
+            if (String(localStorage.getItem('cv.ms.autoFailover')) === '0') return false;
+        } catch (e) { /* 读不到就按默认开 */ }
+
+        const v = document.getElementById('videoPlayer');
+        const resumeAt = v && Number.isFinite(v.currentTime) && v.currentTime > 1 ? v.currentTime : 0;
+        const epNo = Number(s.episodeNo) || 0;
+        const reasonText = reason === 'network' ? '连接失败' : (reason === 'media' ? '解码失败' : '播放失败');
+
+        /* 已经试过的源：从当前源开始排除，避免又换回刚失败的那个 */
+        const curSourceId = String(s.sourceId || '');
+        const tried = curSourceId ? [curSourceId] : [];
+
+        notify('自动换源', `当前线路${reasonText}，正在换下一个源（保留进度）`, 'warn');
+
+        let cand = (S.sources || []).find((x) => !tried.includes(x.sourceId));
+        if (!cand) {
+            /* 没有别的源了：静默补搜一次再试 */
+            const sid = (S.season && S.season.seriesId) || (S.detail && S.detail.series && S.detail.series.id) || 0;
+            const title = (S.season && S.season.title) || (S.detail && S.detail.series && S.detail.series.title) || '';
+            if (sid && title) await ensureSourcesForPlay(sid, title);
+            cand = (S.sources || []).find((x) => !tried.includes(x.sourceId));
+            if (!cand) {
+                notify('没有可用的备用源', '可以在详情页手动换源，或用 BT 兜底', 'error');
+                return false;
+            }
+        }
+
+        const ok = await pickSource(cand, { silent: true });
+        if (!ok) return playFromNextSource(epNo, tried.concat([cand.sourceId]));
+        const idx = (S.season.episodes || []).findIndex((e) => Number(e.episodeNo) === Number(epNo));
+        if (idx < 0) return playFromNextSource(epNo, tried.concat([cand.sourceId]));
+        playEpisodeByIndex(idx, { tried: tried.concat([cand.sourceId]), startAt: resumeAt });
+        return true;
+    }
+
     window.SeriesView = Object.assign(window.SeriesView || {}, {
         show,
         hide,
@@ -2394,5 +2596,7 @@
         getSources,
         playIndex,
         changeSource,
+        /* S1.4：供 app.js hls fatal 处理调用 */
+        onPlaybackFatal,
     });
 })();

@@ -518,6 +518,7 @@ app.use('/api/jellyfin', require('./routes/jellyfin'));   // v6.5.0：Jellyfin �
 app.use('/api/series', require('./routes/series-catalog'));   // v6.9.18：三页在线库存（MacCMS/TMDB 筛选 + 索引），须在 /:id 前
 app.use('/api/series', require('./routes/series-search'));   // v6.9.2：追番页在线番剧库搜索（须在主 router 的 /:id 前）
 app.use('/api/series', require('./routes/series'));   // round173：追番数据层（series/season/episode/follows/progress）
+app.use('/api/online', require('./routes/online'));  // 手机端「在线优先」聚合门面（继续观看跨媒体聚合）
 app.use('/api/wiki', require('./routes/wiki'));       // v4：萌娘百科资料页（搜索/正文清洗/镜像降级）
 app.use('/api/gamekee', require('./routes/gamekee')); // v4：GameKee 资料页（/v1 JSON + 正文清洗）
 app.use('/api/galgame', require('./routes/galgame')); // v4：GALGAME 资料库（Kungal/InariGal）
@@ -742,4 +743,43 @@ app.listen(PORT, '0.0.0.0', () => {
             checker.checkAll();
         }, 12 * 60 * 60 * 1000);
     }, 3000);
+
+    /* D5.3 追番「到点提醒」定时扫描。
+       复用 series-notify.checkAiringUpdates（它已经做完全部匹配/去重/偏好判断：
+       providerId 优先 → 归一化标题兜底；urlKey 唯一索引保证同番同集只落一条）。
+       节奏：启动 5 分钟后首次，之后每 2 小时一次 —— 放送表本身 6h 缓存，
+       2h 粒度足以在开播后一小时内给出提醒，又不会把 AniList/cycanime 打爆。
+       失败只记日志，绝不影响服务（notify 已按用户偏好静默）。 */
+    const seriesNotify = require('./utils/series-notify');
+    const runAiringCheck = () => {
+        seriesNotify.checkAiringUpdates({}).then((r) => {
+            if (r && (r.notified || r.matched)) {
+                console.log(`[追番提醒] 扫描 ${r.scanned} 条，匹配 ${r.matched}，通知 ${r.notified}`);
+            }
+        }).catch((e) => {
+            console.log('[追番提醒] 定时扫描失败（已忽略）:', e.message);
+        });
+    };
+    setTimeout(runAiringCheck, 5 * 60 * 1000);
+    setInterval(runAiringCheck, 2 * 60 * 60 * 1000);
+
+    /* S6.1 订阅每日自动刷新（24h）。
+       源定义几乎不变，站点改版才需要更新 —— 一天一次足够，且 refreshSubscription
+       自带「快照 + 必填字段门禁 + 源数减少自动回滚」三重保护，失败只记日志。
+       启动 30 分钟后首次（避开启动高峰的 GitHub 限流）。 */
+    const refreshSubs = () => {
+        try {
+            require('./utils/media-sources/engine').refreshSubscription()
+                .then((r) => {
+                    if (r && r.error) { console.log('[订阅刷新] 定时刷新失败:', r.error); return; }
+                    console.log(`[订阅刷新] 定时刷新完成：更新 ${r.updated}，失败 ${r.failed}，` +
+                        `字段残缺 ${r.skippedFields}，回滚 ${r.rolledBack ? '是' : '否'}`);
+                })
+                .catch((e) => { console.log('[订阅刷新] 定时刷新异常（已忽略）:', e.message); });
+        } catch (e) {
+            console.log('[订阅刷新] 定时刷新挂载失败（已忽略）:', e.message);
+        }
+    };
+    setTimeout(refreshSubs, 30 * 60 * 1000);
+    setInterval(refreshSubs, 24 * 60 * 60 * 1000);
 });

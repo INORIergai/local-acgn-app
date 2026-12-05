@@ -91,6 +91,35 @@ router.get('/stats', (req, res) => {
   }
 });
 
+// D5.1：读单本自评打分 + 短评（必须放在 /:kind/:id/* 之前，否则会被当 kind）
+router.get('/rating', (req, res) => {
+  try {
+    const k = kindOf(req.query.kind);
+    if (!k) return res.json({ code: -1, msg: 'kind 只能是 comic / novel' });
+    const id = Number(req.query.movieId);
+    if (!id) return res.json({ code: -1, msg: '缺少 movieId' });
+    res.json({ code: 0, data: mp.getRating(id, k) });
+  } catch (e) { res.json({ code: -1, msg: e.message }); }
+});
+
+// D5.1：写单本自评打分 + 短评（rating 0~10，0=清除；shortComment ≤200 字）
+router.post('/rating', (req, res) => {
+  try {
+    const body = req.body || {};
+    const k = kindOf(body.kind);
+    if (!k) return res.json({ code: -1, msg: 'kind 只能是 comic / novel' });
+    const id = Number(body.movieId);
+    if (!id) return res.json({ code: -1, msg: '缺少 movieId' });
+    res.json({
+      code: 0,
+      data: mp.setRating(id, k, { rating: body.rating, shortComment: body.shortComment })
+    });
+  } catch (e) {
+    console.log('[媒体进度] 设评分异常', e.message);
+    res.json({ code: -1, msg: e.message });
+  }
+});
+
 // 手动设状态（reading / done / shelved；传 null 清除手动覆盖）
 router.post('/:kind/:id/status', (req, res) => {
   try {

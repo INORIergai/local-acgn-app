@@ -256,6 +256,89 @@
     transform: translate(-50%, -50%) scale(1);
 }
 
+/* ---------------- P2.2 缓冲指示器 / 失败面板 ---------------- */
+/* 缓冲圈：延迟 300ms 才由 JS 加 .show，避免瞬时卡顿就闪一下。
+   pointer-events:none 保证它永远不挡点击/拖进度。 */
+#playerModal .player-buffering {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, .18);
+    border-top-color: var(--primary, #D99A43);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-short, .2s) var(--ease-out, ease);
+    z-index: 6;
+    animation: cv-player-spin .8s linear infinite;
+    animation-play-state: paused;   /* 隐藏时不空转 */
+}
+#playerModal .player-buffering.show {
+    opacity: 1;
+    animation-play-state: running;
+}
+@keyframes cv-player-spin { to { transform: rotate(360deg); } }
+
+/* 失败面板：只在重试耗尽后出现，绝不把引擎错误码直接甩给用户 */
+#playerModal .player-error {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    min-width: 280px;
+    max-width: min(420px, 86%);
+    padding: 20px 22px;
+    border-radius: 14px;
+    background: color-mix(in srgb, #000 78%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, .12);
+    color: #fff;
+    text-align: center;
+    z-index: 7;
+}
+#playerModal .player-error[hidden] { display: none; }
+#playerModal .player-error .pe-title { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+#playerModal .player-error .pe-msg { font-size: 12.5px; opacity: .78; line-height: 1.6; margin-bottom: 16px; }
+#playerModal .player-error .pe-actions { display: flex; gap: 10px; justify-content: center; }
+
+/* ---------------- P2.3 控制栏自动渐隐 + 字幕避让 ---------------- */
+/* 播放中 3s 无操作 → 整个控制区淡出；悬停/暂停时由 JS 保持可见。
+   用 opacity + visibility 而不是 display，保证过渡平滑且不打断布局。 */
+#playerModal .player-foot,
+#playerModal .player-head {
+    transition: opacity var(--dur-medium, .28s) var(--ease-out, ease),
+                visibility var(--dur-medium, .28s) var(--ease-out, ease);
+}
+#playerModal.controls-hidden .player-foot,
+#playerModal.controls-hidden .player-head {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+/* 字幕避让（mpv dynamic_margins 思路）：控制栏隐藏时字幕贴底，
+   控制栏出现时上移，避免被压住。作用于原生 track、ASS 层、超分字幕层。 */
+#playerModal video::cue { }
+#playerModal .ass-sub-layer,
+#playerModal .sr-sub {
+    transition: transform var(--dur-short, .2s) var(--ease-standard, ease);
+}
+#playerModal.controls-visible .ass-sub-layer,
+#playerModal.controls-visible .sr-sub {
+    transform: translateY(-64px);
+}
+/* 尊重「减少动态效果」：关掉旋转与位移动画，只保留透明度变化 */
+@media (prefers-reduced-motion: reduce) {
+    #playerModal .player-buffering { animation: none; }
+    #playerModal .ass-sub-layer,
+    #playerModal .sr-sub { transition: none; }
+    #playerModal .player-foot,
+    #playerModal .player-head { transition: opacity .12s linear; }
+}
+
 /* ---------------- 4. 浮窗模式 ---------------- */
 #playerModal.is-float {
     background: transparent !important;

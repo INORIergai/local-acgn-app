@@ -17,7 +17,7 @@
     transition: border-color var(--mv2-d1, .15s) var(--mv2-snap, ease), background var(--mv2-d1, .15s) var(--mv2-snap, ease), color var(--mv2-d1, .15s) var(--mv2-snap, ease);
 }
 .ms-tab:hover { border-color: var(--accent); }
-.ms-tab.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.ms-tab.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary, #fff); }
 
 .ms-body { min-height: 240px; }
 

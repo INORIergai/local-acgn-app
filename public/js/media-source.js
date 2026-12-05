@@ -1942,6 +1942,51 @@ window.MediaSource = (function () {
         return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
     }
 
+    /**
+     * S1.4：hls 起播后 fatal（能 resolve 但流已死）时的自动换源入口。
+     * 由 app.js 的 hls 错误处理在「有限重试耗尽后」调用。
+     *
+     * 以前这条路径完全没人接：autoFailover 只在 resolve 抛错时触发，
+     * 源「能解析出地址但流播不出来」时用户只会一直转圈。
+     *
+     * 策略：先试同一集的其他线路（同源同集，代价最小）→ 没有再退 autoFailover 跨源换。
+     * 全程保留当前集数与播放进度。
+     */
+    async function onPlaybackFatal(reason) {
+        const s = currentSession;
+        if (!s || !s.episodes || !s.episodes.length) return false;
+        /* 用户可关：localStorage cv.ms.autoFailover = '0' */
+        try {
+            if (String(localStorage.getItem('cv.ms.autoFailover')) === '0') return false;
+        } catch (e) { /* 读不到就按默认开 */ }
+
+        const v = document.getElementById('videoPlayer');
+        const resumeAt = v && Number.isFinite(v.currentTime) && v.currentTime > 1 ? v.currentTime : 0;
+        const reasonText = reason === 'network' ? '连接失败' : (reason === 'media' ? '解码失败' : '播放失败');
+
+        /* 当前线路记入失败集合，避免换源时又选回它 */
+        const curKey = lineKeyOf(s.sourceId, s.url);
+        failedLines.add(curKey);
+        if (s.workUrl) failedLines.add(lineKeyOf(s.sourceId, s.workUrl));
+
+        /* 第一步：同集其他线路（多线路的 MacCMS 源常见 vod_play_from 有 2~3 条） */
+        const ep = s.episodes[s.index];
+        const altUrls = (ep && Array.isArray(ep.altUrls) ? ep.altUrls : [])
+            .filter((u) => u && u !== s.url && !failedLines.has(lineKeyOf(s.sourceId, u)));
+        if (altUrls.length) {
+            notify('自动换线路', `当前线路${reasonText}，改用同一集的备用线路（保留进度 ${formatPlaybackTime(resumeAt)}）`, 'warn');
+            return playEpisode(s.sourceId, altUrls[0], s.title, s.episode, {
+                index: s.index, workUrl: s.workUrl, sourceName: s.sourceName,
+                episodes: s.episodes, startAt: resumeAt, autoFailover: true
+            });
+        }
+
+        /* 第二步：跨源换（autoFailover 内部会按标题结构化评分挑唯一高分线路） */
+        notify('自动换源', `当前线路${reasonText}，正在其他源里找同一作品（保留进度 ${formatPlaybackTime(resumeAt)}）`, 'warn');
+        await autoFailover(s.title, s.sourceId, s.workUrl, s.episode, resumeAt);
+        return true;
+    }
+
     async function playQueue(index) {
         const s = currentSession;
         if (!s || !s.episodes[index]) return false;
@@ -2208,5 +2253,12 @@ window.MediaSource = (function () {
         setTimeout(() => openCrossPanel(d.name || '', true), 60);
     });
 
-    return { show, openWithQuery, switchTab, saveProgress: savePlaybackProgress, clearPlayback, playQueue, next, prev, tabs: TABS.map((t) => t.key) };
+    return {
+        show, openWithQuery, switchTab,
+        saveProgress: savePlaybackProgress, clearPlayback,
+        playQueue, next, prev,
+        /* S1.4：供 app.js 的 hls fatal 处理调用（有限重试耗尽后自动换源） */
+        onPlaybackFatal,
+        tabs: TABS.map((t) => t.key)
+    };
 })();
