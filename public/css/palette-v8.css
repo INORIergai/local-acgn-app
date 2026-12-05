@@ -566,7 +566,8 @@ html[data-v4skin="amis"] body.dark {
    就会变成「白字浅底」看不见 —— 这正是浅色主题按钮看不见字的根因。 */
 html[data-v4skin] .btn:not(.btn-secondary):not(.btn-danger),
 html[data-v4skin] .shell-primary-action,
-html[data-v4skin] .shell-task-primary {
+html[data-v4skin] .shell-task-primary,
+html[data-v4skin] .shell-item-action {
     color: var(--on-primary);
 }
 

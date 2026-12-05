@@ -344,71 +344,114 @@ html body .sb-collapse-btn {
     cursor: pointer;
 }
 .shell-workspace-tabs button.active { color: var(--primary); background: var(--primary-soft); }
-.shell-workspace-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-5); }
-.shell-panel-intro { margin-bottom: var(--s-5); }
-.shell-panel-intro h3 { margin: 0 0 var(--s-2); font-size: var(--t-title); font-weight: 550; }
-.shell-panel-intro p,
-.shell-task-row p,
-.shell-preference-row p {
-    margin: var(--s-1) 0 0;
-    color: var(--text-muted);
-    font-size: var(--t-caption);
-    line-height: 1.6;
-}
-.shell-task-primary {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--s-2);
-    width: 100%;
-    min-height: var(--h-lg);
-    border: 1px solid var(--primary);
-    border-radius: var(--r-1);
-    background: var(--primary);
-    color: var(--bg);
-    font: 500 var(--t-body)/1 var(--font-ui);
-    cursor: pointer;
-}
-.shell-task-primary:disabled { opacity: .65; cursor: wait; }
-.shell-task-row,
-.shell-preference-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--s-3);
+.shell-workspace-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s-4) var(--s-5); }
+
+/* ============================================================================
+   紧凑清单（库务 / 外观面板）
+   ----------------------------------------------------------------------------
+   旧版是「intro 大标题 + 全宽主按钮 + 逐行 row + 空状态卡」，3 个控件占满 800px，
+   状态卡还是个什么都不显示的灰点。改为统一清单：每项一行，标题+说明在左、
+   控件在右，整块内容自然贴顶，不再靠大留白撑场面。
+   ========================================================================== */
+.shell-list { display: flex; flex-direction: column; }
+.shell-item {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: var(--s-4);
     padding: var(--s-4) 0;
     border-bottom: 1px solid var(--border);
 }
-.shell-task-row strong,
-.shell-preference-row strong { font-size: var(--t-body); font-weight: 550; }
-.shell-status-card {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--s-3);
-    margin: var(--s-4) 0;
-    padding: var(--s-3);
-    border-radius: var(--r-1);
-    background: var(--primary-soft);
+.shell-item:last-child { border-bottom: 0; }
+.shell-item-main { flex: 1; min-width: 0; }
+/* 控件右侧固定宽度，避免描述文字被挤成两三行（实测「只扫描媒体目录…」折成 2 行） */
+.shell-item > .shell-item-action,
+.shell-item > .shell-switch,
+.shell-item > .icon-button,
+.shell-item > .ic { flex: 0 0 auto; }
+.shell-item-main strong {
+    display: block;
+    font-size: var(--t-body); font-weight: 550; color: var(--text);
 }
-.shell-status-card .scan-dot { position: static; flex: 0 0 auto; margin-top: 4px; }
-.shell-status-card .scan-pop { position: static; display: block; width: auto; padding: 0; background: none; box-shadow: none; }
-.shell-status-card .scan-pop-sec { color: var(--text-muted); font-size: var(--t-caption); line-height: 1.6; }
+.shell-item-main p {
+    margin: 3px 0 0;
+    color: var(--text-muted); font-size: var(--t-caption); line-height: 1.5;
+}
+/* 整项可点（隐私内容 / 快捷键指南）：给 hover 反馈，语义上仍是 button */
+.shell-item-clickable {
+    width: 100%; border: 0; border-bottom: 1px solid var(--border);
+    background: transparent; color: inherit; text-align: left; cursor: pointer;
+    font: inherit;
+    transition: background var(--dur-micro, 120ms) var(--ease-out, ease);
+}
+.shell-item-clickable:hover { background: var(--primary-soft); }
+.shell-item-clickable:hover .ic { color: var(--primary); }
+.shell-item-clickable .ic { flex: 0 0 auto; color: var(--text-muted); }
+.shell-item-clickable:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+/* 皮肤选择器：标题在上、五宫格在下 */
+.shell-item-block { flex-direction: column; align-items: stretch; gap: var(--s-3); }
+
+/* 主操作（检查新增）：不再全宽大按钮，改为行内胶囊，信息密度与其它项一致 */
+.shell-item-action {
+    flex: 0 0 auto;
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 34px; padding: 0 14px;
+    border: 1px solid var(--primary); border-radius: 999px;
+    background: var(--primary); color: var(--on-primary, var(--bg));
+    font: 500 var(--t-caption)/1 var(--font-ui); cursor: pointer; white-space: nowrap;
+    transition: filter var(--dur-micro, 120ms) var(--ease-out, ease);
+}
+.shell-item-action:hover { filter: brightness(1.08); }
+.shell-item-action:disabled { opacity: .65; cursor: wait; }
+.shell-item-action:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.shell-item-action .ic { flex: 0 0 16px; }
+
+/* 开关（自动目录监控）：比「监控 开」文字按钮的状态可读性高得多 */
+.shell-switch {
+    flex: 0 0 auto;
+    display: inline-flex; align-items: center; gap: 8px;
+    border: 0; background: none; padding: 0; cursor: pointer;
+    color: var(--text-muted); font: 500 var(--t-caption)/1 var(--font-ui);
+}
+.shell-switch-track {
+    position: relative; width: 36px; height: 20px; flex: 0 0 36px;
+    border-radius: 999px; background: var(--border-strong, var(--border));
+    transition: background var(--dur-short, 140ms) var(--ease-out, ease);
+}
+.shell-switch-thumb {
+    position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+    border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 2px rgba(0,0,0,.3);
+    transition: transform var(--dur-short, 140ms) var(--ease-out, ease);
+}
+.shell-switch[aria-checked="true"] .shell-switch-track { background: var(--primary); }
+.shell-switch[aria-checked="true"] .shell-switch-thumb { transform: translateX(16px); }
+.shell-switch[aria-checked="true"] .shell-switch-text { color: var(--text); }
+.shell-switch:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 999px; }
+.shell-switch-text { min-width: 3.6em; text-align: left; white-space: nowrap; }
+
+/* 扫描状态：只在真在扫描时出现（默认 hidden），不再是常驻的空灰点卡片 */
+.shell-item .scan-dot { position: static; flex: 0 0 auto; }
 .shell-settings-link {
     display: flex;
     align-items: center;
     gap: var(--s-2);
     width: 100%;
-    min-height: var(--h-lg);
+    min-height: 44px;
+    margin-top: var(--s-3);
     padding: 0;
     border: 0;
+    border-top: 1px solid var(--border);
     background: none;
     color: var(--text);
     font: 500 var(--t-body)/1 var(--font-ui);
     cursor: pointer;
 }
+.shell-settings-link:hover { color: var(--primary); }
 .shell-settings-link .ic:last-child { margin-left: auto; }
-.shell-preference-row { width: 100%; border-left: 0; border-right: 0; border-top: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
-.shell-preference-row > span { flex: 1; }
+.shell-settings-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+    .shell-item-clickable, .shell-item-action, .shell-switch-track, .shell-switch-thumb { transition: none; }
+}
 html body .shell-workspace .v4-skin-switch {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -552,8 +595,12 @@ html body .shell-workspace .notification-header > div { display: flex; gap: var(
     .shell-workspace-tabs { margin: 0 var(--s-4); }
     .shell-workspace-tabs button { min-height: 44px; }
     .shell-workspace-body { padding: var(--s-4) var(--s-5) calc(var(--s-5) + env(safe-area-inset-bottom, 0px)); }
-    .shell-task-primary { min-height: 48px; }
-    .shell-preference-row { min-height: 64px; }
+    /* 触屏：清单项与操作控件加大可点面积（44px 是移动端下限） */
+    .shell-item { padding: var(--s-4) 0; min-height: 56px; }
+    .shell-item-action { height: 44px; padding: 0 18px; }
+    .shell-switch-track { width: 44px; height: 24px; flex-basis: 44px; }
+    .shell-switch-thumb { width: 20px; height: 20px; }
+    .shell-switch[aria-checked="true"] .shell-switch-thumb { transform: translateX(20px); }
     .shell-workspace .notification-list { max-height: 52dvh; overflow-y: auto; }
 }
 @media (max-width: 480px) {

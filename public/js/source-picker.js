@@ -118,8 +118,8 @@
         const h = ensureHost();
         h.innerHTML = '<div class="sp-mask"><div class="sp-panel" role="dialog" aria-modal="true">'
             + '<div class="sp-head"><h3>🧩 插件商店</h3>'
-            + '<div class="sp-actions"><button class="sp-btn" data-sp="refresh-rules">↻ 检查规则更新</button>'
-            + '<button class="sp-btn" id="spDeepCheck" data-sp="deep">🔍 深度检测</button>'
+            + '<div class="sp-actions"><button class="sp-btn" data-sp="refresh-rules" title="拉取 KazumiRules 官方规则仓库（与设置里的「更新 Kazumi 规则」是同一功能）">↻ 更新 Kazumi 规则</button>'
+            + '<button class="sp-btn" id="spDeepCheck" data-sp="deep" title="用真实搜索词验证各源还能不能搜到结果（慢）。「源管理 → 重新探测」只测连通性，源显示正常却搜不到时用这个">🔍 深度检测</button>'
             + '<button class="sp-btn" data-sp="all">全选</button>'
             + '<button class="sp-btn" data-sp="none">全不选</button>'
             + '<button class="sp-close" data-sp="close">✕</button></div></div>'

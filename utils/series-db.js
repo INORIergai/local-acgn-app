@@ -283,7 +283,12 @@ function getFollowBoard(status = '', type = '') {
       (SELECT COUNT(*) FROM episodes e JOIN episode_progress p ON p.episodeId = e.id
          WHERE e.seriesId = s.id AND p.watched = 1) AS watchedCount,
       (SELECT MIN(e.episodeNo) FROM episodes e LEFT JOIN episode_progress p ON p.episodeId = e.id
-         WHERE e.seriesId = s.id AND (p.watched IS NULL OR p.watched = 0)) AS nextEpisode
+         WHERE e.seriesId = s.id AND (p.watched IS NULL OR p.watched = 0)) AS nextEpisode,
+      /* nextEpisodeId：前端「继续看第 N 集」要真续播（resumeFromHistory 需要 episodeId），
+         原来只有集号 → 按钮只能开详情页，文案与行为不符。 */
+      (SELECT e.id FROM episodes e LEFT JOIN episode_progress p ON p.episodeId = e.id
+         WHERE e.seriesId = s.id AND (p.watched IS NULL OR p.watched = 0)
+         ORDER BY e.episodeNo ASC LIMIT 1) AS nextEpisodeId
     FROM follows f JOIN series s ON s.id = f.seriesId
     WHERE (? = '' OR f.status = ?)
       AND (? = '' OR s.type = ?)

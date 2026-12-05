@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.20'
+TAG = 'v6.9.21'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,15 +35,20 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.20：P2 体验增强五项
+COMMIT_MSG = """v6.9.21：库务面板重做 + 重复入口清理
 
-- 下一集倒计时：进入片尾区间后 5 秒自动连播，点按钮可取消
-- 字幕三段降级匹配：精确 → 归一化（带集号/分辨率尾巴）→ 包含，精确匹配优先排序
-- 多季显式 UI：详情页季选择器（单季番不显示），/detail?season= 切季
-- 观看统计故事化：把数字表改写成可读句子，数据不足的条目不编造
-- 进度条 hover 缩略图：ffmpeg sprite + WebVTT #xywh，缓存复用，无视频流明确失败
+- 库务面板改紧凑清单：3 个控件从占满 800px 压到 249px；去掉空状态卡；
+  「检查新增」改行内胶囊；「监控 开」改真正的 switch 开关；扫描状态只在真在扫时出现
+- AI 名称统一为「AI 策展人」（原三套：策展人/策划人/影库 AI 助手）
+- 修复「继续浏览」双 handler 冲突（点一次先跳最近浏览再被覆盖）
+- 修复命令面板「设置」绕过 Gate 密码校验
+- 文案区分：检查新增 vs 检查新集；← 换源 → ← 返回源列表；
+  刷新订阅源(animeko) vs 更新 Kazumi 规则
+- 追番卡片「继续看第 N 集」改为真续播（原来只开详情页）
+- BT 搜索合并为单一实现（utils/bt-search-core.js），两个接口结果集一致
+- 删除 api.startScan() 死代码
 
-版本：6.9.20"""
+版本：6.9.21"""
 
 
 def get_token():

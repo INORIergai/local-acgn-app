@@ -206,12 +206,38 @@ async function searchAnime(keyword, opts = {}) {
     return hits;
 }
 
-/** 某关键词搜到的第一个 AniList id（没搜到返回 null，不抛） */
-async function resolveId(keyword, opts = {}) {
-    try {
-        const hits = await searchAnime(keyword, opts);
-        return hits.length ? hits[0].id : null;
-    } catch (e) { return null; }
+/**
+ * 标题候选：AniList 的 media(search:) 对中文译名覆盖很差
+ * （实测「葬送的芙莉莲」→0 条，而「Frieren」/「葬送のフリーレン」→5 条），
+ * 但带季数/副标题的长标题裁剪掉修饰后常能命中（如「无职转生 第三季 ～…」→「无职转生 ～…」）。
+ * 因此命中失败时按下面顺序逐个回退，只保留长度 ≥2 的候选。
+ */
+function titleVariants(title) {
+    const out = [];
+    const push = (x) => {
+        const v = String(x || '').trim().replace(/\s+/g, ' ');
+        if (v.length >= 2 && !out.includes(v)) out.push(v);
+    };
+    const noSeason = (s) => s.replace(/\s*(第[一二三四五六七八九十\d]+季|Season\s*\d+|第\s*\d+\s*期)\s*/gi, ' ');
+    push(title);
+    push(title.replace(/[～~][^～~]*[～~]/g, ''));      // 去 ～副标题～
+    push(noSeason(title));                               // 去季数
+    push(title.replace(/[：:].*$/, ''));                 // 去冒号后段
+    push(title.replace(/[（(][^）)]*[）)]/g, ''));       // 去括号注释
+    push(noSeason(title.replace(/[～~][^～~]*[～~]/g, '')));
+    return out;
 }
 
-module.exports = { getRelations, searchAnime, resolveId, clearCache, RELATION_LABEL, ENDPOINT };
+/** 某关键词搜到的第一个 AniList id（没搜到返回 null，不抛） */
+async function resolveId(keyword, opts = {}) {
+    // 逐个候选尝试；任一命中即返回。全 MISS 才返回 null（调用方静默降级）。
+    for (const v of titleVariants(keyword)) {
+        try {
+            const hits = await searchAnime(v, opts);
+            if (hits.length) return hits[0].id;
+        } catch (e) { /* 单个候选失败不影响后续 */ }
+    }
+    return null;
+}
+
+module.exports = { getRelations, searchAnime, resolveId, titleVariants, clearCache, RELATION_LABEL, ENDPOINT };

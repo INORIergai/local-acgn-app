@@ -2087,9 +2087,11 @@ window.MediaSource = (function () {
     async function renderSources(body) {
         body.innerHTML = `
             <div class="ms-srcbar">
-                <button class="btn btn-sm btn-primary" id="msRefresh">🔄 刷新订阅</button>
-                <button class="btn btn-sm btn-secondary" id="msProbe">📡 重新探测</button>
-                <span class="ms-hint">站点改版后先刷新订阅：拉的是 animeko 官方源定义仓库，不用等应用发版</span>
+                <!-- 文案区分：这里拉 animeko 源定义仓库；设置里「↻ 更新规则」拉 KazumiRules。
+                     两者都是刷新类动作但仓库不同，原来名字太像容易误点。 -->
+                <button class="btn btn-sm btn-primary" id="msRefresh" title="拉取 animeko 官方源定义仓库">🔄 刷新订阅源</button>
+                <button class="btn btn-sm btn-secondary" id="msProbe" title="只测各源能不能连上（快，几十个源约 10 秒）。源显示连得上但搜不到东西时，用「插件商店 → 深度检测」">📡 重新探测</button>
+                <span class="ms-hint">站点改版后先刷新订阅源（animeko 仓库）；Kazumi 规则在「设置 → 数据源 → 更新规则」</span>
             </div>
             <div class="ms-results" id="msSrcList"><div class="ms-loading">加载中…</div></div>`;
         body.querySelector('#msRefresh').addEventListener('click', async (e) => {
@@ -2099,7 +2101,7 @@ window.MediaSource = (function () {
                 const j = await r.json();
                 notify(j.code === 0 ? '订阅已刷新' : '刷新失败', j.msg || '', j.code === 0 ? 'success' : 'error');
             } catch (err) { notify('刷新失败', err.message, 'error'); }
-            e.target.disabled = false; e.target.textContent = '🔄 刷新订阅';
+            e.target.disabled = false; e.target.textContent = '🔄 刷新订阅源';
             renderSources(body);
         });
         body.querySelector('#msProbe').addEventListener('click', () => { statusCache = {}; renderSources(body, true); });

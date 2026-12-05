@@ -415,9 +415,8 @@ const api = {
         return data.data;
     },
 
-    async startScan() {
-        await request('/api/scanner/start', { method: 'POST' });
-    },
+    /* startScan() 已删：全仓无调用点（顶栏「开始扫描」直接 fetch /api/scanner/start）。
+       留着会让人误以为还有第二个扫描入口。 */
 
     // ===== 目录监控（round28）=====
     // 状态里含实时轮询间隔：没扫到新增时后端会逐次翻倍（上限 1 小时）
@@ -9051,7 +9050,8 @@ function renderSettings(config) {
                         <div class="settings-group-title" style="display:flex;align-items:center;justify-content:space-between;">
                             <span>🔌 在线源管理（追番聚合搜索）</span>
                             <span style="display:flex;gap:8px;">
-                                <button type="button" class="btn btn-sm btn-secondary" onclick="window.__cvRefreshKazumiRules && window.__cvRefreshKazumiRules(this)" style="font-size:12px;">↻ 更新规则</button>
+                                <!-- 文案区分：这里拉 KazumiRules；番剧解析页「🔄 刷新订阅源」拉 animeko 仓库 -->
+                                <button type="button" class="btn btn-sm btn-secondary" onclick="window.__cvRefreshKazumiRules && window.__cvRefreshKazumiRules(this)" style="font-size:12px;" title="拉取 KazumiRules 官方规则仓库">↻ 更新 Kazumi 规则</button>
                                 <button type="button" class="btn btn-sm btn-secondary" onclick="window.SourcePicker && window.SourcePicker.open()" style="font-size:12px;">选择要启用的源</button>
                             </span>
                         </div>
@@ -19117,22 +19117,25 @@ async function changePassword() {
 let scanState = { running: false, hasResult: false, failed: 0, text: '' };
 let watchState = { enabled: null, running: false, text: '', title: '' };
 
+/* 库务面板（紧凑清单版）：
+   · 扫描状态不再是常驻空卡片，改成「正在扫描」行，只在真在扫/有结果时出现；
+   · 监控状态文字直接写进「自动目录监控」那一行的副标题；
+   · 全部用 textContent（scanState.text 来自后端，不进 innerHTML）。 */
 function renderScanStatusUI() {
-    const wrap = document.getElementById('scanStatusWrap');
     const dot = document.getElementById('scanDot');
-    if (!wrap || !dot) return;
+    const row = document.getElementById('scanStatusRow');
     const popScan = document.getElementById('scanPopScan');
     const popWatch = document.getElementById('scanPopWatch');
-    if (popScan) popScan.innerHTML = scanState.text || '';
+    if (popScan) popScan.textContent = scanState.text || '暂无扫描任务';
     if (popWatch) {
-        popWatch.innerHTML = watchState.text || '';
+        popWatch.textContent = watchState.text || '在后台发现新文件，间隔自适应。';
         if (watchState.title) popWatch.setAttribute('title', watchState.title);
         else popWatch.removeAttribute('title');
     }
-    // 空态：没有在扫、没有结果、监控也没开着 → 整个胶囊直接隐藏
-    const anyInfo = scanState.running || scanState.hasResult ||
-        (watchState.enabled !== false && !!watchState.text);
-    wrap.classList.toggle('show', !!anyInfo);
+    if (!dot) return;
+    // 只在「真在扫」或「刚出结果/失败」时显示这一行，空闲时整行隐藏
+    const showRow = !!(scanState.running || scanState.hasResult || scanState.failed);
+    if (row) row.hidden = !showRow;
     dot.className = 'scan-dot ' + (scanState.running ? 'running'
         : scanState.failed ? 'warn'
         : scanState.hasResult ? 'ok' : 'idle');
@@ -19253,10 +19256,10 @@ async function refreshWatchStatus() {
         const st = await api.getWatchStatus();
         const btn = document.getElementById('watchToggleBtn');
         const label = btn ? btn.querySelector('#watchToggleLabel') : null;
-        if (label) label.textContent = st.enabled ? '监控 开' : '监控 关';
-        else if (btn) btn.textContent = st.enabled ? '监控 开' : '监控 关';
+        // 开关语义：aria-checked 驱动 .shell-switch 的滑块与文字颜色（CSS 已按此实现）
+        if (label) label.textContent = st.enabled ? '已开启' : '已暂停';
         if (btn) {
-            btn.setAttribute('aria-pressed', String(!!st.enabled));
+            btn.setAttribute('aria-checked', String(!!st.enabled));
             btn.setAttribute('aria-label', st.enabled ? '暂停目录监控' : '开启目录监控');
         }
         if (!st.enabled) {
@@ -19311,7 +19314,7 @@ async function runWatchNow() {
         if (btn) {
             btn.disabled = false;
             const label = btn.querySelector('#watchNowLabel');
-            if (label) label.textContent = '检查新增'; else btn.textContent = '检查新增';
+            if (label) label.textContent = '立即检查'; else btn.textContent = '立即检查';
             btn.setAttribute('aria-label', '检查新增文件');
         }
         refreshWatchStatus();
@@ -19538,19 +19541,9 @@ function bindEvents() {
     const watchToggleBtn = document.getElementById('watchToggleBtn');
     if (watchToggleBtn) watchToggleBtn.addEventListener('click', toggleWatch);
 
-    // round37 #6：状态圆点点击开合气泡（手机无 hover，必须给点击通道）
-    const scanDotEl = document.getElementById('scanDot');
-    if (scanDotEl) {
-        scanDotEl.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const w = document.getElementById('scanStatusWrap');
-            if (w) w.classList.toggle('open');
-        });
-        document.addEventListener('click', (e) => {
-            const w = document.getElementById('scanStatusWrap');
-            if (w && !w.contains(e.target)) w.classList.remove('open');
-        });
-    }
+    /* 原来这里有「状态圆点点击开合气泡」的逻辑，依赖 #scanStatusWrap ——
+       该元素在本轮改版前就已不存在（面板里只剩 scanDot + scan-pop 两段平铺文字），
+       属于死代码，删掉。扫描状态现在由 renderScanStatusUI 直接写进清单行。 */
 
     // 扫描按钮
     document.getElementById('scanBtn').addEventListener('click', async () => {

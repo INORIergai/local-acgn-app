@@ -264,7 +264,10 @@
             </div>
             <button class="icon-button" id="shellLibraryBtn" type="button" title="库务与个性化" aria-label="库务与个性化" aria-controls="shellWorkspace" aria-expanded="false"><svg class="ic ic-settings" width="18" height="18"><use href="#ic-settings"/></svg></button>
             <button class="icon-button shell-scan-trigger" id="scanBtn" title="扫描影片库" aria-label="扫描影片库"><svg class="ic ic-scan" width="18" height="18"><use href="#ic-scan"/></svg><span class="shell-scan-label">开始扫描</span></button>
-            <button class="shell-primary-action" id="shellContinueBtn" type="button" title="回到最近浏览" onclick="switchView('recent')"><svg class="ic ic-play" width="16" height="16"><use href="#ic-play"/></svg><span>继续浏览</span></button>
+            <!-- 只留 app-shell.js 的 latestActivity（它会智能判断：有播放记录→详情，否则→最近浏览）。
+                 原来这里还有 onclick="switchView('recent')"，与 app-shell.js:103 的监听器冲突：
+                 点一次先跳「最近浏览」再被 latestActivity() 覆盖，行为不确定。 -->
+            <button class="shell-primary-action" id="shellContinueBtn" type="button" title="回到最近浏览"><svg class="ic ic-play" width="16" height="16"><use href="#ic-play"/></svg><span>继续浏览</span></button>
         </div>
         <div class="scan-progress" aria-hidden="true">
             <div class="scan-progress-bar" id="scanProgressBar"></div>
@@ -284,25 +287,84 @@
         </nav>
         <div class="shell-workspace-body">
             <section data-shell-panel="library">
-                <div class="shell-panel-intro"><h3>保持馆藏新鲜</h3><p>日常只需检查新增；完整扫描用于整理整个影片库。</p></div>
-                <button class="shell-task-primary" id="watchNowBtn" title="只检查媒体目录里的新增文件"><svg class="ic" width="18" height="18"><use href="#ic-refresh"/></svg><span id="watchNowLabel">检查新增</span></button>
-                <div class="shell-task-row"><div><strong>自动目录监控</strong><p>在后台发现新文件，间隔会自适应。</p></div><button class="btn btn-sm btn-secondary" id="watchToggleBtn" title="暂停或恢复目录监控"><svg class="ic" width="16" height="16"><use href="#ic-eye"/></svg><span id="watchToggleLabel">监控 开</span></button></div>
-                <div class="shell-status-card"><button class="scan-dot idle" id="scanDot" aria-label="扫描与监控状态"><span class="scan-dot-core"></span></button><div class="scan-pop" id="scanPop"><div class="scan-pop-sec" id="scanPopScan">暂无扫描任务</div><div class="scan-pop-sec" id="scanPopWatch"></div></div></div>
+                <!-- 紧凑清单：每项一行（标题+说明在左，控件在右），不再每项占一屏。
+                     原来 3 个控件占满 800px 高度，状态卡还是个空灰点 —— 全部去掉，
+                     扫描状态直接内联到「自动目录监控」行的副标题里。 -->
+                <div class="shell-list">
+                    <div class="shell-item shell-item-primary">
+                        <div class="shell-item-main">
+                            <strong>检查新增</strong>
+                            <p id="watchNowHint">只扫描媒体目录里的新文件。</p>
+                        </div>
+                        <button class="shell-item-action" id="watchNowBtn" title="只检查媒体目录里的新增文件">
+                            <svg class="ic" width="16" height="16"><use href="#ic-refresh"/></svg><span id="watchNowLabel">立即检查</span>
+                        </button>
+                    </div>
+
+                    <div class="shell-item">
+                        <div class="shell-item-main">
+                            <strong>自动目录监控</strong>
+                            <p id="scanPopWatch">在后台发现新文件，间隔自适应。</p>
+                        </div>
+                        <button class="shell-switch" id="watchToggleBtn" role="switch" aria-checked="true" title="暂停或恢复目录监控">
+                            <span class="shell-switch-track"><span class="shell-switch-thumb"></span></span>
+                            <span id="watchToggleLabel" class="shell-switch-text">已开启</span>
+                        </button>
+                    </div>
+
+                    <div class="shell-item" id="scanStatusRow" hidden>
+                        <div class="shell-item-main">
+                            <strong>正在扫描</strong>
+                            <p id="scanPopScan">暂无扫描任务</p>
+                        </div>
+                        <button class="scan-dot idle" id="scanDot" aria-label="扫描与监控状态"><span class="scan-dot-core"></span></button>
+                    </div>
+                </div>
+
                 <button class="shell-settings-link" id="shellAllSettings" type="button"><svg class="ic" width="17" height="17"><use href="#ic-settings"/></svg>全部设置<svg class="ic" width="15" height="15"><use href="#ic-chevronRight"/></svg></button>
             </section>
             <section data-shell-panel="appearance" hidden>
-                <div class="shell-panel-intro"><h3>你的放映室</h3><p>皮肤只改变氛围，不改变操作习惯。</p></div>
-                <div class="shell-preference-row"><div><strong>明暗模式</strong><p>在当前皮肤中切换明暗。</p></div><button class="icon-button" id="themeToggle" title="切换明暗模式" aria-label="切换明暗模式"><svg class="ic ic-moon" width="18" height="18"><use href="#ic-moon"/></svg></button></div>
-                <div class="v4-skin-switch" id="v4SkinSwitch" role="group" aria-label="界面风格">
-                    <button class="v4-skin-btn" data-skin="classic" data-short="纸" data-label="纸 · Paper" onclick="setV4Skin('classic')" aria-label="纸风格"><span class="v4-dot"></span><span>纸</span></button>
-                    <button class="v4-skin-btn" data-skin="matinee" data-short="夜" data-label="夜 · Night" onclick="setV4Skin('matinee')" aria-label="夜风格"><span class="v4-dot"></span><span>夜</span></button>
-                    <button class="v4-skin-btn" data-skin="whale" data-short="鲸" data-label="鲸 · Deep Whale" onclick="setV4Skin('whale')" aria-label="鲸鱼娘主题"><span class="v4-dot"></span><span>鲸</span></button>
-                    <button class="v4-skin-btn" data-skin="ink" data-short="墨" data-label="墨 · Ink" onclick="setV4Skin('ink')" aria-label="墨色档案主题"><span class="v4-dot"></span><span>墨</span></button>
-                    <button class="v4-skin-btn" data-skin="amis" data-short="弥" data-label="爱弥斯 · Amis" onclick="setV4Skin('amis')" aria-label="爱弥斯主题"><span class="v4-dot"></span><span>弥</span></button>
+                <div class="shell-list">
+                    <div class="shell-item">
+                        <div class="shell-item-main">
+                            <strong>明暗模式</strong>
+                            <p>在当前皮肤中切换明暗。</p>
+                        </div>
+                        <button class="icon-button" id="themeToggle" title="切换明暗模式" aria-label="切换明暗模式"><svg class="ic ic-moon" width="18" height="18"><use href="#ic-moon"/></svg></button>
+                    </div>
+
+                    <div class="shell-item shell-item-block">
+                        <div class="shell-item-main">
+                            <strong>界面风格</strong>
+                            <p>皮肤只改变氛围，不改变操作习惯。</p>
+                        </div>
+                        <div class="v4-skin-switch" id="v4SkinSwitch" role="group" aria-label="界面风格">
+                            <button class="v4-skin-btn" data-skin="classic" data-short="纸" data-label="纸 · Paper" onclick="setV4Skin('classic')" aria-label="纸风格"><span class="v4-dot"></span><span>纸</span></button>
+                            <button class="v4-skin-btn" data-skin="matinee" data-short="夜" data-label="夜 · Night" onclick="setV4Skin('matinee')" aria-label="夜风格"><span class="v4-dot"></span><span>夜</span></button>
+                            <button class="v4-skin-btn" data-skin="whale" data-short="鲸" data-label="鲸 · Deep Whale" onclick="setV4Skin('whale')" aria-label="鲸鱼娘主题"><span class="v4-dot"></span><span>鲸</span></button>
+                            <button class="v4-skin-btn" data-skin="ink" data-short="墨" data-label="墨 · Ink" onclick="setV4Skin('ink')" aria-label="墨色档案主题"><span class="v4-dot"></span><span>墨</span></button>
+                            <button class="v4-skin-btn" data-skin="amis" data-short="弥" data-label="爱弥斯 · Amis" onclick="setV4Skin('amis')" aria-label="爱弥斯主题"><span class="v4-dot"></span><span>弥</span></button>
+                        </div>
+                    </div>
+
+                    <button class="shell-item shell-item-clickable" id="adultToggle" title="显示或隐藏成人内容入口" onclick="toggleAdultNav()">
+                        <span class="shell-item-main">
+                            <strong>隐私内容</strong>
+                            <p>控制成人与隐私库入口的显示。</p>
+                        </span>
+                        <svg class="ic ic-lock" width="18" height="18"><use href="#ic-lock"/></svg>
+                    </button>
+
+                    <button class="shell-item shell-item-clickable" id="shortcutHelpBtn" title="全局快捷键指南（? 或 F1）" onclick="toggleShortcutsModal()">
+                        <span class="shell-item-main">
+                            <strong>快捷键指南</strong>
+                            <p>用键盘更快地浏览你的馆藏。</p>
+                        </span>
+                        <svg class="ic ic-info" width="18" height="18"><use href="#ic-info"/></svg>
+                    </button>
                 </div>
-                <button class="shell-preference-row" id="adultToggle" title="显示或隐藏成人内容入口" onclick="toggleAdultNav()"><span><strong>隐私内容</strong><p>控制成人与隐私库入口的显示。</p></span><svg class="ic ic-lock" width="18" height="18"><use href="#ic-lock"/></svg></button>
-                <button class="shell-preference-row" id="shortcutHelpBtn" title="全局快捷键指南（? 或 F1）" onclick="toggleShortcutsModal()"><span><strong>快捷键指南</strong><p>用键盘更快地浏览你的馆藏。</p></span><svg class="ic" width="18" height="18"><use href="#ic-info"/></svg></button>
             </section>
+
             <section data-shell-panel="alerts" hidden>
                 <div class="notification-panel" id="notificationPanel">
                     <div class="notification-header"><span>通知中心</span><div><button class="btn btn-sm btn-secondary" onclick="markAllRead()">全部已读</button><button class="btn btn-sm btn-secondary" onclick="clearAllNotifications()">清空</button></div></div>
@@ -525,7 +587,7 @@
                     <span>⚙️ 设置</span>
                 </div>
                 <div class="nav-item" onclick="showAIAssistant()">
-                    <span>🤖 AI 策划人</span>
+                    <span>🤖 AI 策展人</span>
                 </div>
             </div>
             
@@ -683,7 +745,7 @@
                             </div>
                             <div class="home-chat-messages" id="homeChatMessages">
                                 <div class="home-chat-empty">
-                                    👋 你好，我是你的影库 AI 助手<br>
+                                    👋 你好，我是 AI 策展人<br>
                                     <span class="hc-sub">可以问我：推荐几部好看的、找有 XX 标签的影片、翻译片名…</span>
                                 </div>
                             </div>
@@ -894,7 +956,7 @@
                 <div class="ph-actions">
                     <button type="button" class="ph-btn" id="playerSrBtn" title="画质增强（NVIDIA VSR / 内置 Anime4K）" aria-label="画质增强">✨</button>
                     <button type="button" class="ph-btn" id="playerDetachBtn" title="独立窗口（可移出应用窗口）" aria-label="独立窗口">⧉</button>
-                    <button type="button" class="ph-btn" id="playerEpisodesBtn" title="选集（快捷键 E）" aria-label="选集" hidden>☰</button>
+                    <button type="button" class="ph-btn" id="playerEpisodesBtn" title="选集（快捷键 E）· 仅追番剧集时显示" aria-label="选集" hidden>☰</button>
                     <button type="button" class="ph-btn" id="playerFloatBtn" title="浮窗 / 剧场（双击标题栏也可切换）" aria-label="切换浮窗">⇱</button>
                     <button type="button" class="close-btn" id="closePlayer" aria-label="关闭">&times;</button>
                 </div>
@@ -1437,8 +1499,8 @@
         <button class="m-tab" data-view="comic" aria-label="书架">
             <span class="m-tab-glyph"><svg class="ic" width="20" height="20"><use href="#ic-book"/></svg></span><span class="m-tab-label">书架</span>
         </button>
-        <button class="m-tab" id="mTabAi" aria-label="AI 策划人">
-            <span class="m-tab-glyph"><svg class="ic" width="20" height="20"><use href="#ic-ai"/></svg></span><span class="m-tab-label">AI 策划人</span>
+        <button class="m-tab" id="mTabAi" aria-label="AI 策展人">
+            <span class="m-tab-glyph"><svg class="ic" width="20" height="20"><use href="#ic-ai"/></svg></span><span class="m-tab-label">AI 策展人</span>
         </button>
         <button class="m-tab" id="mTabMore" aria-label="全功能导航与我的">
             <span class="m-tab-glyph"><svg class="ic" width="20" height="20"><use href="#ic-grid"/></svg></span><span class="m-tab-label">全库·我的</span>

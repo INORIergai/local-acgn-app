@@ -25,36 +25,16 @@ router.get('/sources', (req, res) => {
 router.get('/search', async (req, res) => {
     try {
         const kw = String(req.query.kw || req.query.q || '').trim();
-        if (!kw) return res.json({ code: 0, data: [] });
-        const only = String(req.query.source || '').trim();
-        const timeout = Math.min(30000, Math.max(5000, Number(req.query.timeout) || 15000));
-        let sources = engine.loadSources().filter(s => s.kind === 'bt');
-        if (only) sources = sources.filter(s => s.id === only || s.name === only);
-        const out = [];
-        for (const s of sources) {
-            let r = null;
-            // ★ 冷启动时 EXE 在跑全库扫描/补封面，首次请求容易超时——失败重试一次（间隔 800ms）
-            for (let attempt = 0; attempt < 2; attempt++) {
-                try {
-                    r = await engine.searchOn(s, kw, { timeout });
-                    if (r && (r.items || []).length) break;
-                } catch (e) { /* 单源失败不影响其它源 */ }
-                if (attempt === 0) await new Promise(res => setTimeout(res, 800));
-            }
-            for (const it of ((r && r.items) || [])) {
-                out.push({
-                    title: it.name,
-                    magnet: it.magnet || it.url || '',
-                    size: it.size || '',
-                    date: it.date || '',
-                    sourceName: s.name
-                });
-            }
-        }
-        // 按日期倒序（新番优先），去重
-        const seen = new Set();
-        const clean = out.filter(x => { const k = x.magnet || x.title; if (seen.has(k)) return false; seen.add(k); return true; });
-        res.json({ code: 0, data: clean, query: kw });
+        if (!kw) return res.json({ code: 0, data: [], query: '' });
+        /* 实现统一在 utils/bt-search-core.js（与 /api/media-source/bt 共用同一份）。
+           group=1 返回按源分组；默认返回扁平去重列表。 */
+        const { searchBt } = require('../utils/bt-search-core');
+        const data = await searchBt(kw, {
+            grouped: req.query.group === '1',
+            only: String(req.query.source || '').trim(),
+            timeout: Number(req.query.timeout) || 15000
+        });
+        res.json({ code: 0, data, query: kw });
     } catch (e) { res.json({ code: -1, msg: e.message, data: [] }); }
 });
 

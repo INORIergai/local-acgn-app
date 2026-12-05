@@ -30,8 +30,19 @@
         { glyph: '📈', title: '年度观影报告', sub: '视图', run: () => switchView('annual') },
         { glyph: '⚠️', title: '刮削失败清单', sub: '视图', run: () => switchView('scrape-failures') },
         { glyph: '🔔', title: '新作监视', sub: '视图', run: () => switchView('new-releases') },
-        { glyph: '⚙️', title: '设置', sub: '视图', run: () => switchView('settings') }
+        /* 设置页受 Gate 保护（主密码 + 分入口密码）。命令面板原来裸调 switchView
+           会绕过密码 —— 侧栏与库务面板的「全部设置」都走 Gate.guard，这里必须一致。 */
+        { glyph: '⚙️', title: '设置', sub: '视图', run: () => guarded('settings') }
     ];
+
+    /** 过 Gate 再切视图；Gate 不存在时直接切（与 app-shell.js goView 同构） */
+    function guarded(view) {
+        if (window.Gate && typeof window.Gate.guard === 'function') {
+            window.Gate.guard(view).then(function (allowed) { if (allowed) switchView(view); });
+        } else {
+            switchView(view);
+        }
+    }
 
     function openPalette() {
         overlay().classList.add('show');

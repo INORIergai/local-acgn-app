@@ -265,23 +265,22 @@ router.get('/browse', async (req, res) => {
 });
 
 // ==================================================================
-// BT 搜索
+// BT 搜索（重复入口清理：统一到 /api/bt/search）
 // ==================================================================
+/* 原来这里有第二套 BT 搜索实现（4 并发、无重试、无去重），
+   与 routes/bt-search.js 的 /api/bt/search（串行 + 失败重试 + 日期排序去重）并存 ——
+   两个「搜 BT」按钮给出可能不同的结果集。
+   现在这里只做委托：同一份实现，前端零改动。 */
 router.get('/bt', async (req, res) => {
     const q = String(req.query.q || '').trim();
     if (!q) return res.json({ code: -1, msg: '请输入关键词', data: [] });
-    const list = engine.loadSources().filter((s) => s.kind === 'bt');
-    const results = await pool(list, 4, async (s) => {
-        const r = await engine.searchOn(s, q, { timeout: 15000 });
-        return {
-            sourceId: s.id,
-            sourceName: s.name,
-            ok: !r.error,
-            error: r.error || '',
-            items: (r.items || []).slice(0, 40)
-        };
-    });
-    res.json({ code: 0, data: results.filter(Boolean), query: q });
+    try {
+        const { searchBt } = require('../utils/bt-search-core');
+        const groups = await searchBt(q, { grouped: true, timeout: 15000 });
+        res.json({ code: 0, data: groups, query: q });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message, data: [], query: q });
+    }
 });
 
 // ==================================================================

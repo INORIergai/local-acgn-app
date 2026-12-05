@@ -418,7 +418,34 @@ router.get('/relations', async (req, res) => {
       return res.json({ code: 0, data: { seriesId, anilistId: null, title: s.title, relations: [], reason: 'AniList 未搜到该作品' } });
     }
     const rel = await anilist.getRelations(aid, { force: req.query.force === '1' });
-    res.json({ code: 0, data: { seriesId, anilistId: rel.id, title: rel.title, relations: rel.relations } });
+    /* AniList 会把「本篇」也算进 relations（实测无职转生返回「改编自/平行」两条同 id 的自身条目），
+       前端横排会出现两张一模一样的卡片。过滤掉本篇 id + 同 id 重复，保留首次出现的关系类型。
+       另外同名不同媒介（原作小说 / 漫画版）标题完全一样，前端无法区分 → 标题后缀补上媒介。 */
+    const seen = new Set();
+    const relations = [];
+    for (const r of rel.relations) {
+      const rid = Number(r.id) || 0;
+      if (!rid || rid === Number(rel.id) || seen.has(rid)) continue;
+      seen.add(rid);
+      relations.push(r);
+    }
+    // 标题完全相同的条目（不同媒介）追加媒介后缀，避免前端渲染成两张一样的卡
+    const dupTitles = new Set();
+    for (const r of relations) {
+      const t = String(r.title || '').trim();
+      if (!t) continue;
+      if (dupTitles.has(t)) continue;
+      const same = relations.filter((x) => String(x.title || '').trim() === t);
+      if (same.length > 1) dupTitles.add(t);
+    }
+    const MEDIA_LABEL = { NOVEL: '小说', MANGA: '漫画', TV: 'TV', MOVIE: '剧场版', OVA: 'OVA', ONA: 'ONA', SPECIAL: '特别篇', MUSIC: '音乐' };
+    const out = relations.map((r) => {
+      const t = String(r.title || '').trim();
+      if (!dupTitles.has(t)) return r;
+      const tag = MEDIA_LABEL[String(r.format || '').toUpperCase()] || r.format || '';
+      return tag ? { ...r, title: t + ' · ' + tag } : r;
+    });
+    res.json({ code: 0, data: { seriesId, anilistId: rel.id, title: rel.title, relations: out } });
   } catch (e) { res.json({ code: -1, msg: e.message }); }
 });
 

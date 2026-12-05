@@ -656,7 +656,14 @@
             const watched = Number(b.watchedCount || 0);
             const pct = total ? Math.round(watched / total * 100) : 0;
             const next = b.nextEpisode;
+            const nextId = b.nextEpisodeId;
             const label = next != null ? '▶ 继续看第 ' + next + ' 集' : (total ? '✓ 已看完' : '▶ 打开选源');
+            /* 「继续看第 N 集」原来 data-act="detail" 只开详情页，文案与行为不符。
+               有 nextEpisodeId 时走 resume-history 真续播（保留集数与进度）；
+               没有（未入库/已看完）才退回开详情页。 */
+            const act = (next != null && nextId != null)
+                ? ' data-act="resume-history" data-sid="' + b.id + '" data-eid="' + esc(nextId) + '"'
+                : ' data-act="detail" data-sid="' + b.id + '"';
             return '<article class="svh-card svh-mine-card' + (b.followStatus !== 'watching' ? ' off' : '') + '" data-act="detail" data-sid="' + b.id + '" role="button" tabindex="0">'
                 + '<div class="svh-poster">'
                 + (b.posterPath ? '<img src="' + esc(svCover(b.posterPath)) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '<div class="svh-poster-ph">' + esc((b.title || '').slice(0, 6)) + '</div>')
@@ -667,7 +674,7 @@
                 + '</div>'
                 + '<div class="svh-card-title" title="' + esc(b.title) + '">' + esc(b.title) + '</div>'
                 + '<div class="svh-card-sub">已看 ' + watched + ' / ' + total + ' 集</div>'
-                + '<button class="svh-continue" data-act="detail" data-sid="' + b.id + '">' + label + '</button>'
+                + '<button class="svh-continue"' + act + '>' + label + '</button>'
                 + '</article>';
         }).join('');
         applyRatings();
@@ -1068,7 +1075,9 @@
             + '<div class="svd-src-foot" id="svdSrcFoot"></div>'
             + '</div>'
             + '<div class="svd-block" id="svdEpsBlock" style="display:none">'
-            + '<div class="svd-block-head"><button class="svd-back" data-act="back-src">← 换源</button>'
+            /* 文案区分：这个按钮只切面板显示（回到源列表），并不换源；
+               真正的「换源」在播放器抽屉的下拉与番剧解析页。原名「← 换源」会误导。 */
+            + '<div class="svd-block-head"><button class="svd-back" data-act="back-src">← 返回源列表</button>'
             + '<span class="svd-src-name" id="svdEpsSource"></span><span class="svd-stat" id="svdEpsStat"></span></div>'
             + '<div class="svd-ep-hero" id="svdEpHero"></div>'
             + '<div class="svd-ep-grid" id="svdEpGrid"></div>'
@@ -2282,7 +2291,10 @@
             + '<div class="sv-head">'
             + '<div class="sv-head-title"><h2>' + T().title + '</h2><span class="sv-head-sub" id="svHeadSub"></span></div>'
             + '<div class="sv-head-actions">'
-            + '<button class="sv-refresh" data-act="check-updates">检查更新</button>'
+            /* 文案区分：顶栏「检查新增」查的是本地媒体目录新文件（/api/scanner/watch-now），
+               这里是查在线番剧有没有新集（/api/series/check-updates）—— 两个完全不同的功能，
+               原来都叫「检查更新/新增」用户会误点。 */
+            + '<button class="sv-refresh" data-act="check-updates" title="检查在线番剧是否有新集播出">检查新集</button>'
             + '<button class="sv-refresh" data-act="downloads">⬇ 下载任务<span class="sv-dl-badge" id="svDlBadge" style="display:none"></span></button>'
             + '<button class="sv-refresh" id="svSourcesBtn">🧩 插件商店</button>'
             + '<button class="sv-refresh" id="svRefreshBtn">刷新放送表</button>'
