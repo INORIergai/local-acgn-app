@@ -1015,6 +1015,9 @@
         const s = d.series || {};
         const following = d.followStatus || '';
         const localCount = (d.episodes || []).filter((e) => e.movieId).length;
+        // P2 多季：后端 getSeriesDetail 已返回 seasons；单季番不给多余控件
+        const seasons = Array.isArray(d.seasons) ? d.seasons : [];
+        const curSeason = Number(d.currentSeason) || (seasons[0] ? Number(seasons[0].seasonNo) : 1) || 1;
         const year = String(s.airDate || '').slice(0, 4);
         const meta = [
             '<span class="svd-score" data-rating-sid="' + esc(s.id) + '" style="display:none"></span>',
@@ -1045,6 +1048,20 @@
             + '<button class="svd-btn" data-act="rescan">↻ 重新搜源</button>'
             + '</div></div></div>'
             + '<div class="svd-body">'
+            /* P2 多季显式 UI：只有真的有多季才渲染选择器（单季番不给用户多余控件） */
+            + (seasons.length > 1
+                ? '<div class="svd-block" id="svdSeasonBlock">'
+                  + '<div class="svd-block-head"><h4>季</h4><span class="svd-stat" id="svdSeasonStat">共 ' + seasons.length + ' 季</span></div>'
+                  + '<div class="svd-season-tabs" id="svdSeasonTabs" role="tablist">'
+                  + seasons.map((se) =>
+                      '<button class="svd-season-tab' + (Number(se.seasonNo) === Number(curSeason) ? ' active' : '') + '"'
+                      + ' role="tab" data-act="switch-season" data-season="' + esc(se.seasonNo) + '"'
+                      + ' aria-selected="' + (Number(se.seasonNo) === Number(curSeason) ? 'true' : 'false') + '">'
+                      + esc(se.title || ('第 ' + se.seasonNo + ' 季'))
+                      + (se.episodeCount ? '<span class="svd-season-n">' + se.episodeCount + '</span>' : '')
+                      + '</button>').join('')
+                  + '</div></div>'
+                : '')
             + '<div class="svd-block" id="svdSrcBlock">'
             + '<div class="svd-block-head"><h4>播放源</h4><span class="svd-stat" id="svdSrcStat">正在并发搜索所有在线源…</span></div>'
             + '<div class="svd-src-list" id="svdSrcList">' + '<div class="svd-src-skel"></div>'.repeat(3) + '</div>'
@@ -1079,6 +1096,25 @@
         if (sel) sel.addEventListener('change', onFollowSelect);
         bindRatingBlock(s);
         loadRelations(s);
+    }
+
+    /* ================= P2 多季切换 =================
+       切季 = 重新拉 /detail?season=N 换掉 d.episodes，再重绘。
+       保留在线源上下文（S.sources / S.srcPicked），否则切季后要重新搜源。 */
+    async function switchSeason(seasonNo) {
+        const d = S.detail;
+        const sid = Number(d && d.series && d.series.id);
+        if (!sid || !seasonNo) return;
+        if (Number(d.currentSeason) === seasonNo) return;      // 已是当前季
+        try {
+            const r = await api('/api/series/' + sid + '/detail?season=' + seasonNo, { timeout: 25000 });
+            if (!r || r.code !== 0 || !r.data) return;
+            // 详情面板可能已被关掉/换番
+            if (!document.getElementById('svDetailHost')) return;
+            if (!S.detail || Number(S.detail.series && S.detail.series.id) !== sid) return;
+            S.detail = r.data;
+            renderDetail();
+        } catch (e) { /* 切季失败保持原季，不打断用户 */ }
     }
 
     function closeDetail() {
@@ -1851,6 +1887,7 @@
         }
         if (act === 'continue-watch') { startWatching(); return; }
         if (act === 'save-rating') { saveMyRating(S.detail && S.detail.series && S.detail.series.id); return; }
+        if (act === 'switch-season') { switchSeason(Number(btn.getAttribute('data-season')) || 1); return; }
         if (act === 'clear-rating') {
             myRating = 0;
             const ta = document.getElementById('svdComment');

@@ -546,3 +546,24 @@
     }
     #playerModal .player-submenu { bottom: 128px !important; }
 }
+
+/* ---- P2 进度条 hover 缩略图 ---- */
+.cv-thumb-box {
+    position: absolute; bottom: calc(100% + 10px); z-index: 9;
+    width: 160px; pointer-events: none;
+    border-radius: 8px; overflow: hidden;
+    border: 1px solid var(--border, rgba(255,255,255,.2));
+    background: #000;
+    box-shadow: 0 6px 18px -6px rgba(0,0,0,.7);
+}
+.cv-thumb-box[hidden] { display: none; }
+.cv-thumb-img {
+    width: 160px; height: 90px;
+    background-repeat: no-repeat;
+    background-position: 0 0;
+}
+.cv-thumb-time {
+    font-size: 11px; line-height: 1; padding: 3px 0 4px;
+    text-align: center; color: #fff; background: rgba(0,0,0,.82);
+    font-variant-numeric: tabular-nums;
+}

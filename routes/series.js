@@ -847,7 +847,30 @@ router.get('/:id/detail', (req, res) => {
   try {
     const detail = sdb.getSeriesDetail(req.params.id);
     if (!detail) return res.json({ code: -1, msg: '番剧不存在' });
+    // P2 多季显式 UI：前端按 ?season= 切季；不传则沿用原来的第 1 季（零行为变更）
+    const seasonNo = Number(req.query.season) || 0;
+    if (seasonNo > 0) {
+      detail.episodes = sdb.getEpisodes(req.params.id, seasonNo);
+      detail.currentSeason = seasonNo;
+    }
     res.json({ code: 0, data: detail });
+  } catch (e) { res.json({ code: -1, msg: e.message }); }
+});
+
+// P2：某番的季列表（含每季集数），给详情页季选择器用
+router.get('/:id/seasons', (req, res) => {
+  try {
+    const sid = Number(req.params.id);
+    if (!sid) return res.json({ code: -1, msg: '缺少 seriesId' });
+    const seasons = sdb.getSeasons(sid);
+    const out = seasons.map((s) => ({
+      id: s.id,
+      seasonNo: Number(s.seasonNo) || 1,
+      title: s.title || ('第 ' + (Number(s.seasonNo) || 1) + ' 季'),
+      posterPath: s.posterPath || '',
+      episodeCount: sdb.getEpisodes(sid, Number(s.seasonNo) || 1).length
+    }));
+    res.json({ code: 0, data: { seasons: out } });
   } catch (e) { res.json({ code: -1, msg: e.message }); }
 });
 

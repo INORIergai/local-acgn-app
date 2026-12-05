@@ -11,20 +11,15 @@ const fs = require('fs');
 const path = require('path');
 const { isPathAllowed } = require('../utils/path-guard');
 const { toVtt } = require('../utils/subtitle-convert');
+/* P2 字幕三段降级匹配：纯函数层在 utils/subtitle-match.js（可直接单测），
+   这里只引用，不重复实现 —— 两份实现必然漂移。 */
+const { SUB_EXT, subMatchLevel, isSubFor } = require('../utils/subtitle-match');
 
-const SUB_EXT = new Set(['.srt', '.ass', '.ssa', '.vtt']);
 const SUB_DIRS = ['', '字幕', 'subs', 'subtitles'];
 
-/** 判断是否为某视频的字幕（同名，或同名 + 语言后缀 .chs/.zh/.sc/.cn 等） */
-function isSubFor(base, fileName) {
-  const ext = path.extname(fileName).toLowerCase();
-  if (!SUB_EXT.has(ext)) return false;
-  const stem = path.basename(fileName, path.extname(fileName)).toLowerCase();
-  const b = base.toLowerCase();
-  if (stem === b) return true;
-  return new Set(['.chs', '.zh', '.sc', '.cn', '.zh-cn', '.simplified', '.简', '.简体'])
-    .has(stem.slice(b.length)) && stem.startsWith(b);
-}
+/* 字幕三段降级匹配的实现与说明见 utils/subtitle-match.js 顶部注释。
+   常见命名都覆盖：番名.chs.srt / 番名 第01话.chs.srt / 番名.S01E02.zh.srt /
+   番名 - 01.srt / 视频带 1080P 尾巴而字幕不带。 */
 
 router.get('/subtitles', (req, res) => {
   try {
@@ -41,13 +36,22 @@ router.get('/subtitles', (req, res) => {
       let names = [];
       try { names = fs.readdirSync(d); } catch (e) { continue; }
       for (const n of names) {
-        if (!isSubFor(base, n)) continue;
+        // P2：三段降级匹配，等级越低（数字越小）越精确
+        const level = subMatchLevel(base, n);
+        if (!level) continue;
         const full = path.join(d, n);
         if (seen.has(full)) continue;
         seen.add(full);
-        found.push({ path: full, name: n, lang: /\.chs|\.sc|\.zh|\.cn|简/.test(n) ? '中文' : (/\.en|\.eng/.test(n) ? '英文' : '默认'), ext: path.extname(n).toLowerCase().slice(1) });
+        found.push({
+          path: full, name: n,
+          lang: /\.chs|\.sc|\.zh|\.cn|简|中/.test(n) ? '中文' : (/\.en|\.eng|\.jp|\.ja/.test(n) ? '英文' : '默认'),
+          ext: path.extname(n).toLowerCase().slice(1),
+          level
+        });
       }
     }
+    // 精确匹配排前面，前端默认挂第一条
+    found.sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
     res.json({ code: 0, data: found });
   } catch (e) { res.json({ code: 0, data: [] }); }
 });
@@ -118,6 +122,58 @@ router.get('/subtitle-file', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.send(vtt);
   } catch (e) { res.status(500).send('字幕转换失败: ' + e.message); }
+});
+
+/* ==================================================================
+   P2 进度条 hover 缩略图
+   ------------------------------------------------------------------
+   GET  /api/player/thumb-sprite?path=      查 sprite 元信息（未生成返回 ready:false 并顺手触发生成）
+   POST /api/player/thumb-sprite            显式触发生成（异步，不阻塞）
+   GET  /api/player/thumb-sprite.jpg?key=   读 sprite 图（key 是服务端算的哈希，客户端无法构造路径）
+   ================================================================== */
+const thumb = require('../utils/thumb-sprite');
+
+router.get('/thumb-sprite', (req, res) => {
+  try {
+    const videoPath = decodeURIComponent(String(req.query.path || ''));
+    if (!videoPath || !fs.existsSync(videoPath)) return res.json({ code: 0, data: { ready: false, reason: '文件不存在' } });
+    if (!isPathAllowed(videoPath)) return res.json({ code: 0, data: { ready: false, reason: '路径不在允许范围' } });
+    const info = thumb.getSpriteInfo(videoPath);
+    if (!info) {
+      // 未生成：先看任务是否已明确失败（无视频流/无 ffmpeg）→ 直接告诉前端别轮询
+      const prev = thumb.jobStatus(videoPath);
+      if (prev.status === 'failed') {
+        return res.json({ code: 0, data: { ready: false, status: 'failed', reason: prev.error } });
+      }
+      // 否则顺手触发生成（异步），前端拿 ready:false 后轮询
+      const st = thumb.ensureSprite(videoPath);
+      return res.json({ code: 0, data: { ready: false, status: st.status, reason: st.error || '' } });
+    }
+    res.json({ code: 0, data: { ready: true, key: info.key, cues: info.cues, w: info.w, h: info.h, cols: info.cols } });
+  } catch (e) { res.json({ code: -1, msg: e.message, data: { ready: false } }); }
+});
+
+router.post('/thumb-sprite', (req, res) => {
+  try {
+    const videoPath = decodeURIComponent(String((req.body && req.body.path) || req.query.path || ''));
+    if (!videoPath || !fs.existsSync(videoPath)) return res.json({ code: -1, msg: '文件不存在' });
+    if (!isPathAllowed(videoPath)) return res.json({ code: -1, msg: '路径不在允许范围' });
+    const st = thumb.ensureSprite(videoPath);
+    res.json({ code: 0, data: st });
+  } catch (e) { res.json({ code: -1, msg: e.message }); }
+});
+
+// sprite 图只按 key 取（key 是 hash，客户端无法构造任意路径）
+router.get('/thumb-sprite.jpg', (req, res) => {
+  try {
+    const key = String(req.query.key || '');
+    if (!/^[0-9a-f]{20}$/.test(key)) return res.status(400).json({ code: -1, msg: 'bad key' });
+    const f = path.join(thumb.cacheDir(), key + '.jpg');
+    if (!fs.existsSync(f)) return res.status(404).json({ code: -1, msg: 'not found' });
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');   // 内容按 key 不可变
+    res.sendFile(f);
+  } catch (e) { res.status(500).json({ code: -1, msg: '读取失败' }); }
 });
 
 module.exports = router;

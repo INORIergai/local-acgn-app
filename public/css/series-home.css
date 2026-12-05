@@ -665,3 +665,22 @@ body.sv-detail-open { overflow: hidden; }
     .svh-catalog-grid { grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); gap: 10px; }
     .svh-catalog-stat { margin-left: 0; width: 100%; }
 }
+
+/* ---- P2 多季显式 UI ---- */
+.svd-season-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.svd-season-tab {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 14px; font-size: 12.5px; border-radius: 20px;
+    border: 1px solid var(--border); background: var(--card-bg); color: var(--text);
+    cursor: pointer;
+    transition: border-color var(--dur-short, 140ms) var(--ease-out, ease),
+                background var(--dur-short, 140ms) var(--ease-out, ease);
+}
+.svd-season-tab:hover { border-color: var(--primary); }
+.svd-season-tab.active {
+    background: var(--primary); border-color: var(--primary);
+    color: var(--on-primary, #fff); font-weight: 600;
+}
+.svd-season-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.svd-season-n { font-size: 10.5px; opacity: .75; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .svd-season-tab { transition: none; } }

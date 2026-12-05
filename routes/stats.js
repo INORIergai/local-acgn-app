@@ -24,6 +24,19 @@ router.get('/overview', (req, res) => {
     }
 });
 
+// P2 观看统计故事化：把数字表改写成可读句子（数据不足的条目直接不出，不编造）
+router.get('/story', (req, res) => {
+    try {
+        const { db } = require('../utils/db');
+        const { buildStories } = require('../utils/watch-story');
+        const type = req.query.type ? String(req.query.type) : '';
+        const stories = buildStories(db, { type });
+        res.json({ code: 0, data: { stories, count: stories.length } });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message, data: { stories: [], count: 0 } });
+    }
+});
+
 // 按片商统计
 router.get('/by-producer', (req, res) => {
     try {

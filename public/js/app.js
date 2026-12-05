@@ -16941,6 +16941,9 @@ async function playMovieInline(id, options = {}) {
     // round36：弹幕（按文件名匹配弹弹play）
     if (window.Danmaku) window.Danmaku.start(movie.fileName || movie.title, video);
 
+    // P2：进度条 hover 缩略图。只有本地影片有 filePath；在线流传空 → 组件静默跳过
+    if (window.PlayerThumb) window.PlayerThumb.load(movie.filePath || '');
+
     // 播放进度更新 + 每15秒保存续播点
     let lastSaved = 0;
     video.ontimeupdate = () => {
@@ -17745,6 +17748,9 @@ function showVideoPlayer(videoUrl, title = '视频播放', kind = '', startAt = 
         return m ? Number(m[1]) : 0;
     })();
     if (window.Danmaku) window.Danmaku.start(matchTitle || title, video, { episodeNo: dmEpNo });
+
+    // P2：在线流没有本地路径 → 清掉上一部留下的缩略图（否则 hover 会显示错片）
+    if (window.PlayerThumb) window.PlayerThumb.clear();
 
     // round173g：播放器增强（外挂字幕 / 跳过 OP-ED / 缓冲条 / 画中画）
     if (window.PlayerEnhance) window.PlayerEnhance.onPlay(videoUrl, title, matchTitle || title);

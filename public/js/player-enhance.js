@@ -41,6 +41,7 @@
     // round185 A4：本地字幕库是按文件名搜的，展示标题里的「· 第N集」要洗掉
     currentMatchTitle = String(matchTitle || title || '');
     skipFired = { op: false, ed: false };
+    cancelNextCountdown();      // P2：换片必须清掉上一集的倒计时，否则会误触发连播
     clearTracks();
     clearAssLayer();
     readSkipCfg();
@@ -262,10 +263,71 @@
   function doSkip() {
     const video = $('videoPlayer');
     if (!video) return;
+    // P2：倒计时进行中点按钮 = 取消自动下一集（不想连播的人有退路）
+    if (nextCountdown.active) { cancelNextCountdown(); return; }
     const t = video.currentTime;
     if (skipCfg.opEnd > 0 && t < skipCfg.opEnd) video.currentTime = skipCfg.opEnd + 0.1;
     else if (skipCfg.edStart > 0 && t >= skipCfg.edStart - 30) video.currentTime = video.duration - 0.2;
   }
+
+  /* ---------- P2 下一集倒计时 ----------
+     进入片尾区间后给 5 秒倒计时，到点自动播下一集。
+     只在「确实有下一集」时启动（没有队列/已是末集 → 倒计时无意义）。
+     用户点按钮即取消；prefs.nextAutoOff=true 则完全不启动。
+
+     注意：playerLoopMode 是 app.js 的模块级变量，本文件读不到；
+     这里只按「队列里还有下一项」判断，末集时 playNextEpisode 自己会提示「已是最后一集」。 */
+  const nextCountdown = { active: false, left: 0, timer: 0, lastLabel: '' };
+  const NEXT_COUNTDOWN_SEC = 5;
+
+  function hasNextEpisode() {
+    try {
+      if (window.currentOnlinePlayback) return true;      // 在线播放由 MediaSource.next() 负责
+      const q = window.currentPlaylist;
+      if (!q || !q.length) return false;
+      const idx = Number(window.currentPlaylistIndex);
+      return Number.isFinite(idx) && idx < q.length - 1;
+    } catch (e) { return false; }
+  }
+
+  function startNextCountdown() {
+    if (nextCountdown.active) return;
+    // 开关：localStorage 'cv.player.nextAutoOff' === '1' 时完全不自动连播
+    try { if (localStorage.getItem('cv.player.nextAutoOff') === '1') return; } catch (e) { /* 隐私模式读不到 → 保持默认开启 */ }
+    if (!hasNextEpisode()) return;
+    nextCountdown.active = true;
+    nextCountdown.left = NEXT_COUNTDOWN_SEC;
+    paintNextCountdown();
+    nextCountdown.timer = setInterval(() => {
+      nextCountdown.left--;
+      if (nextCountdown.left <= 0) {
+        cancelNextCountdown();
+        if (typeof window.playNextEpisode === 'function') window.playNextEpisode();
+        return;
+      }
+      paintNextCountdown();
+    }, 1000);
+  }
+
+  function paintNextCountdown() {
+    const btn = $('playerSkipBtn');
+    if (!btn) return;
+    const label = '⏭ ' + nextCountdown.left + ' 秒后下一集（点此取消）';
+    if (label !== nextCountdown.lastLabel) {
+      btn.textContent = label;
+      nextCountdown.lastLabel = label;
+    }
+    btn.style.display = '';
+  }
+
+  function cancelNextCountdown() {
+    if (nextCountdown.timer) { clearInterval(nextCountdown.timer); nextCountdown.timer = 0; }
+    nextCountdown.active = false;
+    nextCountdown.lastLabel = '';
+    const btn = $('playerSkipBtn');
+    if (btn) { btn.textContent = '⏭ 跳过片尾'; }
+  }
+
   function onTimeUpdate() {
     const video = $('videoPlayer');
     const btn = $('playerSkipBtn');
@@ -275,6 +337,8 @@
       btn.textContent = '⏭ 跳过片头'; btn.style.display = '';
     } else if (skipCfg.edStart > 0 && t >= skipCfg.edStart && !skipFired.ed) {
       btn.textContent = '⏭ 跳过片尾'; btn.style.display = '';
+      // P2：片尾区间内启动下一集倒计时（只启动一次）
+      if (!nextCountdown.active) startNextCountdown();
     }
   }
 
@@ -326,5 +390,16 @@
     onTimeUpdate();
   }, 500);
 
-  window.PlayerEnhance = { onPlay, clearTracks, saveSkipCfg, getSkipCfg: () => skipCfg, setSkipCfg: (c) => { skipCfg = Object.assign({}, skipCfg, c); saveSkipCfg(); updateSkipBtn(); } };
+  window.PlayerEnhance = {
+    onPlay,
+    clearTracks,
+    saveSkipCfg,
+    getSkipCfg: () => skipCfg,
+    setSkipCfg: (c) => { skipCfg = Object.assign({}, skipCfg, c); saveSkipCfg(); updateSkipBtn(); },
+    // P2：下一集倒计时的可测接口
+    startNextCountdown,
+    cancelNextCountdown,
+    getNextCountdown: () => ({ active: nextCountdown.active, left: nextCountdown.left }),
+    setNextAutoOff: (off) => { try { localStorage.setItem('cv.player.nextAutoOff', off ? '1' : '0'); } catch (e) { /* 忽略 */ } }
+  };
 })();
