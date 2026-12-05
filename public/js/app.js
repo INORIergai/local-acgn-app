@@ -19564,26 +19564,14 @@ function bindEvents() {
         }
     });
 
-    // 通知按钮
-    const notificationBtn = document.getElementById('notificationBtn');
-    if (notificationBtn) {
-        notificationBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            toggleNotificationPanel();
-        });
-    }
+    /* 「通知按钮」绑定已删：铃铛的唯一 handler 在 app-shell.js:108
+       （capture 阶段 + stopImmediatePropagation → open('alerts') 打开库务面板通知 tab）。
+       这里原来还绑了一个 toggleNotificationPanel()，与它冲突且指向已删除的弹层。 */
     
-    // 点击外部关闭通知面板
-    document.addEventListener('click', (e) => {
-        const panel = document.getElementById('notificationPanel');
-        const btn = document.getElementById('notificationBtn');
-        if (panel && panel.classList.contains('show')) {
-            if (!panel.contains(e.target) && !btn.contains(e.target)) {
-                panel.classList.remove('show');
-            }
-        }
-    });
-    
+    /* 「点击外部关闭通知面板」已删：#notificationPanel 弹层不再存在 ——
+       顶栏铃铛走 app-shell.js:108 直接打开库务面板的「通知」tab（单一入口）。
+       面板自身的开合由 app-shell.js 的 scrim / close 按钮处理。 */
+
     // 关闭详情弹窗
     document.getElementById('closeModal').addEventListener('click', closeModal);
     document.getElementById('detailModal').addEventListener('click', (e) => {
@@ -21070,10 +21058,187 @@ async function loadNotifications() {
     } catch (e) {}
 }
 
+/* ==================================================================
+   库务面板「通知」tab —— 按类型分组（重做）
+   ------------------------------------------------------------------
+   原来这个 tab 复用弹层 .notification-panel（默认 display:none，面板里没人加
+   .show），导致顶栏徽标 99+ 但点进来一片空白。现在：
+     · 按 type 分组（发现新作 1760 条 / 新作监视 943 条…），逐条看没意义
+     · 默认只看未读，可切「全部」
+     · 每组可单独「本类已读 / 清空本类」
+     · 列表按类型分页加载（不再一次塞 100 条同质内容）
+   全部 textContent 渲染（title/content 来自后端，不进 innerHTML）。
+   ================================================================== */
+let notifState = { type: '', unreadOnly: true, offset: 0, total: 0, groups: [] };
+
+async function loadNotifGroups() {
+    try {
+        const r = await fetch('/api/notification/groups');
+        const j = await r.json();
+        if (!j || j.code !== 0) return;
+        notifState.groups = (j.data && j.data.groups) || [];
+        const stat = document.getElementById('cvNotifStat');
+        if (stat) {
+            const un = Number(j.data && j.data.unreadTotal) || 0;
+            stat.textContent = un > 0 ? ('未读 ' + un + ' 条') : '没有未读通知';
+        }
+        renderNotifGroups();
+    } catch (e) { /* 静默：通知面板失败不影响其它功能 */ }
+}
+
+function renderNotifGroups() {
+    const box = document.getElementById('cvNotifGroups');
+    if (!box) return;
+    box.textContent = '';
+    const withUnread = notifState.groups.filter((g) => g.unread > 0);
+    const show = notifState.unreadOnly ? withUnread : notifState.groups;
+    if (!show.length) {
+        const tip = document.createElement('div');
+        tip.className = 'cv-notif-tip';
+        tip.textContent = notifState.unreadOnly ? '没有未读通知' : '还没有任何通知';
+        box.appendChild(tip);
+        return;
+    }
+    // 「全部」放在最前，其余按未读数降序（后端已排好）
+    const mk = (type, label, unread, total) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'cv-notif-group' + (notifState.type === type ? ' active' : '');
+        b.setAttribute('role', 'tab');
+        b.setAttribute('aria-selected', notifState.type === type ? 'true' : 'false');
+        const t = document.createElement('span');
+        t.className = 'cv-notif-group-label';
+        t.textContent = label;
+        const n = document.createElement('span');
+        n.className = 'cv-notif-group-n';
+        n.textContent = String(notifState.unreadOnly ? unread : total);
+        b.appendChild(t);
+        b.appendChild(n);
+        b.addEventListener('click', () => {
+            notifState.type = type;
+            notifState.offset = 0;
+            renderNotifGroups();
+            loadNotifList(true);
+        });
+        return b;
+    };
+    box.appendChild(mk('', '全部', withUnread.reduce((a, g) => a + g.unread, 0),
+        notifState.groups.reduce((a, g) => a + g.total, 0)));
+    for (const g of show) box.appendChild(mk(g.type, g.label, g.unread, g.total));
+}
+
+async function loadNotifList(reset) {
+    const list = document.getElementById('notificationList');
+    if (!list) return;
+    if (reset) { notifState.offset = 0; list.textContent = ''; }
+    const qs = new URLSearchParams();
+    if (notifState.type) qs.set('type', notifState.type);
+    if (notifState.unreadOnly) qs.set('unread', '1');
+    qs.set('limit', '50');
+    qs.set('offset', String(notifState.offset));
+    try {
+        const r = await fetch('/api/notification/list?' + qs.toString());
+        const j = await r.json();
+        if (!j || j.code !== 0 || !j.data) return;
+        notifState.total = Number(j.data.total) || 0;
+        const items = j.data.list || [];
+        if (!items.length && notifState.offset === 0) {
+            const tip = document.createElement('div');
+            tip.className = 'cv-notif-tip';
+            tip.textContent = notifState.unreadOnly ? '这一类没有未读通知' : '这一类还没有通知';
+            list.appendChild(tip);
+        } else {
+            for (const n of items) list.appendChild(buildNotifItem(n));
+        }
+        notifState.offset += items.length;
+        const more = document.getElementById('cvNotifMore');
+        if (more) more.hidden = notifState.offset >= notifState.total;
+    } catch (e) { /* 静默 */ }
+}
+
+function buildNotifItem(n) {
+    const row = document.createElement('div');
+    row.className = 'cv-notif-item' + (Number(n.read) === 0 ? ' unread' : '');
+
+    const main = document.createElement('div');
+    main.className = 'cv-notif-item-main';
+    const t = document.createElement('div');
+    t.className = 'cv-notif-item-title';
+    t.textContent = n.title || '';
+    const c = document.createElement('div');
+    c.className = 'cv-notif-item-content';
+    c.textContent = n.content || '';
+    const tm = document.createElement('div');
+    tm.className = 'cv-notif-item-time';
+    tm.textContent = formatTime(n.createdAt);
+    main.appendChild(t);
+    if (n.content) main.appendChild(c);
+    main.appendChild(tm);
+    main.addEventListener('click', () => handleNotificationClick(n.id, n.url || ''));
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'cv-notif-item-del';
+    del.title = '删除这条';
+    del.setAttribute('aria-label', '删除这条通知');
+    del.textContent = '✕';
+    del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteNotification(n.id);
+        row.remove();
+    });
+
+    row.appendChild(main);
+    row.appendChild(del);
+    return row;
+}
+
+/** 初始化通知 tab 的交互（app-shell.js 打开 alerts tab 时调用） */
+function initNotifTab() {
+    const un = document.getElementById('cvNotifUnread');
+    if (un && !un.dataset.bound) {
+        un.dataset.bound = '1';
+        un.addEventListener('click', () => {
+            notifState.unreadOnly = !notifState.unreadOnly;
+            un.setAttribute('aria-pressed', notifState.unreadOnly ? 'true' : 'false');
+            un.textContent = notifState.unreadOnly ? '只看未读' : '看全部';
+            notifState.offset = 0;
+            renderNotifGroups();
+            loadNotifList(true);
+        });
+    }
+    const ra = document.getElementById('cvNotifReadAll');
+    if (ra && !ra.dataset.bound) {
+        ra.dataset.bound = '1';
+        ra.addEventListener('click', async () => {
+            // 只清当前选中的类别；「全部」时才是全部已读
+            if (notifState.type) {
+                await fetch('/api/notification/read-type', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ type: notifState.type })
+                }).catch(() => {});
+            } else {
+                await fetch('/api/notification/read-all', { method: 'POST' }).catch(() => {});
+            }
+            notifState.offset = 0;
+            await loadNotifGroups();
+            await loadNotifList(true);
+            loadNotifications();
+        });
+    }
+    const lm = document.getElementById('cvNotifLoadMore');
+    if (lm && !lm.dataset.bound) {
+        lm.dataset.bound = '1';
+        lm.addEventListener('click', () => loadNotifList(false));
+    }
+    loadNotifGroups();
+    loadNotifList(true);
+}
+
 async function updateNotificationBadge(count) {
     const badge = document.getElementById('notificationBadge');
     if (!badge) return;
-    
+
     if (count > 0) {
         badge.style.display = 'flex';
         badge.textContent = count > 99 ? '99+' : count;
@@ -21082,47 +21247,26 @@ async function updateNotificationBadge(count) {
     }
 }
 
-function renderNotifications() {
-    const list = document.getElementById('notificationList');
-    if (!list) return;
-    
-    if (notifications.length === 0) {
-        list.innerHTML = '<div style="text-align:center;padding:30px;color:var(--text-muted);">暂无通知</div>';
-        return;
-    }
-    
-    list.innerHTML = notifications.map(n => `
-        <div class="notification-item ${n.read === 0 ? 'unread' : ''}" onclick="handleNotificationClick(${n.id}, '${n.url || ''}')">
-            <div class="notification-item-actions">
-                <button class="notification-item-action" onclick="event.stopPropagation();deleteNotification(${n.id})" title="删除">✕</button>
-            </div>
-            <div class="notification-item-title">${escapeHtml(n.title || '')}</div>
-            ${n.content ? `<div class="notification-item-content">${n.content}</div>` : ''}
-            <div class="notification-item-time">${formatTime(n.createdAt)}</div>
-        </div>
-    `).join('');
-}
+/** 旧 renderNotifications 已由 loadNotifList/buildNotifItem 取代；
+    保留空壳防止旧调用点报错（loadNotifications 仍会调它）。 */
+function renderNotifications() { /* no-op：新 UI 由 initNotifTab 驱动 */ }
 
-function toggleNotificationPanel() {
-    const panel = document.getElementById('notificationPanel');
-    if (!panel) return;
-    
-    panel.classList.toggle('show');
-    
-    if (panel.classList.contains('show')) {
-        loadNotifications();
-    }
-}
+/** toggleNotificationPanel 已删：#notificationPanel 弹层不再存在。
+    顶栏铃铛走 app-shell.js:108 → open('alerts') 直接打开库务面板的通知 tab。 */
 
 async function handleNotificationClick(id, url) {
     // 标记已读
     try {
         await fetch(`/api/notification/read/${id}`, { method: 'POST' });
     } catch (e) {}
-    
-    // 关闭面板
-    document.getElementById('notificationPanel').classList.remove('show');
-    
+
+    // 原来这里会关掉 #notificationPanel 弹层 —— 该弹层已不存在（通知统一在库务面板的
+    // 「通知」tab），删掉避免 null.classList 报错。
+    // 点过的这条直接从列表里去掉未读态，并刷新徽标
+    const row = document.querySelector('.cv-notif-item[data-nid="' + id + '"]');
+    if (row) row.classList.remove('unread');
+    loadNotifications();
+
     // 如果有 URL，跳转
     if (url) {
         if (url.startsWith('http')) {
@@ -21131,9 +21275,6 @@ async function handleNotificationClick(id, url) {
             window.location.href = url;
         }
     }
-    
-    // 刷新通知
-    loadNotifications();
 }
 
 async function markAllRead() {

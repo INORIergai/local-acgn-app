@@ -257,7 +257,7 @@
         <div class="nav-right">
             <button class="shell-ai-action" id="aiTopBtn" title="打开 AI 策展人" aria-label="打开 AI 策展人"><svg class="ic ic-ai" width="18" height="18"><use href="#ic-ai"/></svg><span>AI 策展人</span></button>
             <div class="notification-container">
-                <button class="icon-button" id="notificationBtn" title="通知中心" aria-label="通知中心" aria-controls="notificationPanel" aria-expanded="false">
+                <button class="icon-button" id="notificationBtn" title="通知中心" aria-label="通知中心" aria-controls="shellWorkspace" aria-expanded="false">
                     <svg class="ic ic-bell" width="18" height="18"><use href="#ic-bell"/></svg>
                     <span class="notification-badge" id="notificationBadge" style="display:none;">0</span>
                 </button>
@@ -366,9 +366,23 @@
             </section>
 
             <section data-shell-panel="alerts" hidden>
-                <div class="notification-panel" id="notificationPanel">
-                    <div class="notification-header"><span>通知中心</span><div><button class="btn btn-sm btn-secondary" onclick="markAllRead()">全部已读</button><button class="btn btn-sm btn-secondary" onclick="clearAllNotifications()">清空</button></div></div>
-                    <div class="notification-list" id="notificationList"><div class="shell-empty-note">暂无通知</div></div>
+                <!-- 通知 tab 重做：原来直接复用弹层 .notification-panel（默认 display:none，
+                     面板里没人加 .show → 点进来永远是空白，而顶栏徽标显示 99+）。
+                     现在改成「按类型分组」：2805 条未读全是「发现新作」流水，
+                     逐条看没有意义，按类别批量处理才有用。 -->
+                <div class="cv-notif" id="cvNotif">
+                    <div class="cv-notif-bar">
+                        <span class="cv-notif-stat" id="cvNotifStat">加载中…</span>
+                        <div class="cv-notif-actions">
+                            <button class="cv-notif-btn" id="cvNotifUnread" type="button" aria-pressed="false">只看未读</button>
+                            <button class="cv-notif-btn" id="cvNotifReadAll" type="button">全部已读</button>
+                        </div>
+                    </div>
+                    <div class="cv-notif-groups" id="cvNotifGroups" role="tablist" aria-label="通知类别"></div>
+                    <div class="cv-notif-list" id="notificationList"></div>
+                    <div class="cv-notif-more" id="cvNotifMore" hidden>
+                        <button class="cv-notif-btn" id="cvNotifLoadMore" type="button">加载更多</button>
+                    </div>
                 </div>
             </section>
         </div>

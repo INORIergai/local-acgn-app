@@ -625,3 +625,93 @@ html body .shell-workspace .notification-header > div { display: flex; gap: var(
     .shell-workspace { animation: none; }
     .navbar *, .sidebar * { transition-duration: 0.01ms !important; }
 }
+
+/* ============================================================================
+   通知 tab（按类型分组）
+   ----------------------------------------------------------------------------
+   旧实现复用弹层 .notification-panel（默认 display:none，面板里没人加 .show
+   → 顶栏徽标 99+ 但点进来永远空白）。这里重建为常驻布局：
+   统计条 → 类别胶囊 → 列表 → 加载更多。
+   ========================================================================== */
+.cv-notif { display: flex; flex-direction: column; gap: var(--s-3); }
+.cv-notif-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
+}
+.cv-notif-stat { font-size: var(--t-caption); color: var(--text-muted); }
+.cv-notif-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+.cv-notif-btn {
+    height: 28px; padding: 0 10px;
+    border: 1px solid var(--border); border-radius: 999px;
+    background: transparent; color: var(--text-muted);
+    font: 500 var(--t-caption)/1 var(--font-ui); cursor: pointer; white-space: nowrap;
+    transition: border-color var(--dur-micro, 120ms) var(--ease-out, ease),
+                color var(--dur-micro, 120ms) var(--ease-out, ease);
+}
+.cv-notif-btn:hover { border-color: var(--primary); color: var(--primary); }
+.cv-notif-btn[aria-pressed="true"] {
+    border-color: var(--primary); background: var(--primary-soft); color: var(--primary);
+}
+.cv-notif-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+.cv-notif-groups { display: flex; gap: 6px; flex-wrap: wrap; }
+.cv-notif-group {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 30px; padding: 0 11px;
+    border: 1px solid var(--border); border-radius: 999px;
+    background: var(--card-bg); color: var(--text);
+    font: 500 var(--t-caption)/1 var(--font-ui); cursor: pointer;
+    transition: border-color var(--dur-micro, 120ms) var(--ease-out, ease);
+}
+.cv-notif-group:hover { border-color: var(--primary); }
+.cv-notif-group.active {
+    border-color: var(--primary); background: var(--primary-soft); color: var(--primary);
+}
+.cv-notif-group:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.cv-notif-group-n {
+    font-size: 10.5px; opacity: .75; font-variant-numeric: tabular-nums;
+}
+.cv-notif-tip {
+    padding: 28px 0; text-align: center;
+    font-size: var(--t-caption); color: var(--text-muted);
+}
+
+.cv-notif-list { display: flex; flex-direction: column; }
+.cv-notif-item {
+    display: flex; align-items: flex-start; gap: var(--s-2);
+    padding: var(--s-3) 0;
+    border-bottom: 1px solid var(--border);
+}
+.cv-notif-item:last-child { border-bottom: 0; }
+.cv-notif-item-main { flex: 1; min-width: 0; cursor: pointer; }
+.cv-notif-item-title {
+    font-size: var(--t-caption); font-weight: 550; color: var(--text);
+    display: flex; align-items: center; gap: 6px;
+}
+/* 未读标记：标题前的小圆点（比整行变色更克制） */
+.cv-notif-item.unread .cv-notif-item-title::before {
+    content: ''; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--primary); flex: 0 0 6px;
+}
+.cv-notif-item-content {
+    margin-top: 3px; font-size: var(--t-caption); line-height: 1.5; color: var(--text-muted);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cv-notif-item-time {
+    margin-top: 3px; font-size: 10.5px; color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+}
+.cv-notif-item-del {
+    flex: 0 0 auto; width: 24px; height: 24px;
+    border: 0; border-radius: 6px; background: transparent;
+    color: var(--text-faint); font-size: 12px; cursor: pointer; opacity: 0;
+    transition: opacity var(--dur-micro, 120ms) var(--ease-out, ease),
+                background var(--dur-micro, 120ms) var(--ease-out, ease);
+}
+.cv-notif-item:hover .cv-notif-item-del,
+.cv-notif-item-del:focus-visible { opacity: 1; }
+.cv-notif-item-del:hover { background: var(--danger-soft); color: var(--danger); }
+.cv-notif-more { display: flex; justify-content: center; padding-top: var(--s-2); }
+.cv-notif-more[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) {
+    .cv-notif-btn, .cv-notif-group, .cv-notif-item-del { transition: none; }
+}

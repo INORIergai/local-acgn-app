@@ -48,6 +48,11 @@
             trigger.setAttribute('aria-expanded', 'true');
             document.body.classList.add('shell-workspace-open');
             closeButton.focus();
+            // 通知 tab 是数据驱动的：每次打开都要拉分组 + 列表
+            // （否则切到别的 tab 再回来会一直是空的）
+            if ((tab || 'library') === 'alerts' && typeof window.initNotifTab === 'function') {
+                window.initNotifTab();
+            }
         }
 
         function close() {

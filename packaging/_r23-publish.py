@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.21'
+TAG = 'v6.9.22'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,20 +35,19 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.21：库务面板重做 + 重复入口清理
+COMMIT_MSG = """v6.9.22：通知 tab 重做（修复徽标 99+ 但列表空白）
 
-- 库务面板改紧凑清单：3 个控件从占满 800px 压到 249px；去掉空状态卡；
-  「检查新增」改行内胶囊；「监控 开」改真正的 switch 开关；扫描状态只在真在扫时出现
-- AI 名称统一为「AI 策展人」（原三套：策展人/策划人/影库 AI 助手）
-- 修复「继续浏览」双 handler 冲突（点一次先跳最近浏览再被覆盖）
-- 修复命令面板「设置」绕过 Gate 密码校验
-- 文案区分：检查新增 vs 检查新集；← 换源 → ← 返回源列表；
-  刷新订阅源(animeko) vs 更新 Kazumi 规则
-- 追番卡片「继续看第 N 集」改为真续播（原来只开详情页）
-- BT 搜索合并为单一实现（utils/bt-search-core.js），两个接口结果集一致
-- 删除 api.startScan() 死代码
+- 根因：通知 tab 复用弹层 .notification-panel（默认 display:none），
+  面板里没人加 .show → 顶栏徽标显示 99+ 但点进去永远空白
+- 改为按类型分组：发现新作 1760 / 新作监视 943 / 扫描完成 101 / 应用更新 1
+  （2805 条未读全是同质流水，逐条看没意义，按类别批量处理才有用）
+- 新增后端：/api/notification/groups（分组统计）、/list（按类型分页）、
+  /read-type（本类已读）、DELETE /type/:type（清空本类）
+- 默认只看未读，可切「看全部」；每组可单独已读/清空；列表分页加载
+- 删除已废弃的 #notificationPanel 弹层与第二个铃铛 handler（与 app-shell 冲突）
+- 全部 textContent 渲染（title/content 来自后端，不进 innerHTML）
 
-版本：6.9.21"""
+版本：6.9.22"""
 
 
 def get_token():
