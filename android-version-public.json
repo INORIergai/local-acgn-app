@@ -1,9 +1,9 @@
 {
-  "versionCode": 14,
-  "versionName": "5.8.0",
-  "apkSha256": "83d6983ab7560d1c4c2dd4d63e3007a3312e1b4a283af0ec7d74eb3754411573",
-  "apkSize": 19056226,
-  "apkFileName": "CinemaVault-v5.8.0-Android.apk",
+  "versionCode": 15,
+  "versionName": "5.9.0",
+  "apkSha256": "9315eff47569d4d6699ac99cdbce084d4f4c392e4b5605a5bc7c6616ddae14a7",
+  "apkSize": 19092014,
+  "apkFileName": "CinemaVault-v5.9.0-Android.apk",
   "minSdk": 24,
-  "changelog": "首页发现重构：追更中心（追番/追剧/追漫剧）+ 热播区三段 + 剧集/漫剧热播榜"
+  "changelog": "同步桌面端 6.9.19/6.9.20：搜索联想与热搜 · 多季选择器 · 整部与单集自评 · AniList 相关作品 · 今日更新与播出倒计时 · 源健康与一键恢复 · 继续观看预测排序 · 修复打字时底部导航栏被键盘顶走"
 }
