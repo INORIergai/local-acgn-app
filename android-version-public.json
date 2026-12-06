@@ -1,9 +1,9 @@
 {
-  "versionCode": 16,
-  "versionName": "5.9.1",
-  "apkSha256": "a84604ff49efb955a53017e1739d9c92f90f2922af30a5b0e6003a81659c47f2",
-  "apkSize": 19089682,
-  "apkFileName": "CinemaVault-v5.9.1-Android.apk",
+  "versionCode": 17,
+  "versionName": "5.9.2",
+  "apkSha256": "9b5a07c2523576fe88eeef22b777cc53f785f006c39abb13b8cb921929aded66",
+  "apkSize": 19091738,
+  "apkFileName": "CinemaVault-v5.9.2-Android.apk",
   "minSdk": 24,
-  "changelog": "发现页去掉连接门槛：打开即是在线内容首页（追更中心/热播/分类照常渲染），未连接或连不上只在顶部给一条内联提示 + 「去设置」；连接电脑入口收进「我的 → 影库连接」"
+  "changelog": "发现页去掉连接门槛：打开即是在线内容首页（追更中心/热播/分类照常渲染），未连接或连不上只在顶部给一条内联提示 + 「去设置」；连接电脑入口收进「我的 → 影库连接」；更新检查改双通道（PC 与 GitHub 同时查、取更高版本），电脑不在线也能收到新版本"
 }
