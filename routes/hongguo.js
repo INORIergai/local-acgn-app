@@ -48,7 +48,11 @@ router.get('/status', (req, res) => {
             device: st.profile,
             lastError: st.lastError,
             ready: st.ready,
+            /* 安装包不附带 ffmpeg，没装的话红果整块不可用（解密与封面都依赖它）。
+               前端据此显示明确引导，而不是让用户对着 spawn ENOENT 猜。 */
+            ffmpeg: hp.ffmpegAvailable(),
             cache: hp.cacheStats(),
+            coverCache: cover.coverStats(),
         });
     } catch (e) { onErr(res, e); }
 });
@@ -69,7 +73,7 @@ router.get('/search', async (req, res) => {
         ok(res, {
             items,
             cursor: page.cursor || '',
-            hasMore: !!page.hasMore,
+            hasMore: !!page.has_more,
         });
     } catch (e) { onErr(res, e); }
 });
@@ -116,7 +120,7 @@ router.get('/discover', async (req, res) => {
         ok(res, {
             items: (page.items || []).map(toCard),
             cursor: page.cursor || '',
-            hasMore: !!page.hasMore,
+            hasMore: !!page.has_more,
         });
     } catch (e) { onErr(res, e); }
 });
@@ -138,7 +142,26 @@ router.get('/series/:id', async (req, res) => {
         const id = String(req.params.id || '');
         if (!ID_RE.test(id)) return fail(res, '短剧 ID 不合法');
         const s = await hongguo.getSeries(id);
-        ok(res, s);
+        /* ★ 必须归一化：SDK 的 Series 字段是 cover_url / heat / content_type，
+           原样透传时前端读 c.cover / c.score / c.showType 全是 undefined，
+           详情页因此永远显示「无封面」（审查 P1-3）。 */
+        ok(res, {
+            id: s.id || id,
+            title: s.title || '',
+            cover: s.cover_url || s.cover || '',
+            score: Number(s.heat) || Number(s.score) || 0,
+            playCount: Number(s.play_count) || 0,
+            followCount: Number(s.follow_count) || 0,
+            description: s.description || '',
+            episodeCount: Number(s.episode_count) || 0,
+            showType: s.content_type != null ? String(s.content_type) : '',
+            status: s.status != null ? String(s.status) : '',
+            platform: s.platform != null ? String(s.platform) : '',
+            isMultiSeason: !!s.is_multi_season,
+            seasonIndex: Number(s.season_index) || 0,
+            albumId: s.related_album_id || '',
+            subtitles: s.subtitles || '',
+        });
     } catch (e) { onErr(res, e); }
 });
 
@@ -151,12 +174,13 @@ router.get('/series/:id/episodes', async (req, res) => {
             items: (page.items || []).map((ep) => ({
                 id: ep.id,
                 title: ep.title || '',
-                index: ep.index,
-                duration: ep.duration || 0,
-                cover: ep.cover || ep.cover_url || '',
+                // SDK 的 Episode 是 number / cover_url / playable（审查 P2-2）
+                number: Number(ep.number) || 0,
+                cover: ep.cover_url || ep.cover || '',
+                playable: ep.playable !== false,
             })),
             cursor: page.cursor || '',
-            hasMore: !!page.hasMore,
+            hasMore: !!page.has_more,
         });
     } catch (e) { onErr(res, e); }
 });
@@ -207,7 +231,14 @@ router.post('/episode/:id/prepare', async (req, res) => {
 
     const r = await outcome;
     if (r.ok) return ok(res, { name: r.name, quality, mode }, '已开始解密');
-    if (r.error) return onErr(res, r.error);
+    if (r.error) {
+        if (r.error.code === 'FFMPEG_MISSING') {
+            return fail(res,
+                '这台机器上没有可用的 ffmpeg —— 红果解密依赖它。请把 ffmpeg.exe 放进数据目录的 bin 文件夹，或安装到系统 PATH 后重启应用。',
+                -1, { code: 'FFMPEG_MISSING' });
+        }
+        return onErr(res, r.error);
+    }
     fail(res, '红果响应太慢（20 秒内没拿到播放地址），请重试');
 });
 
@@ -272,7 +303,14 @@ router.post('/reset-device', async (req, res) => {    try {
 router.delete('/cache', (req, res) => {
     try {
         const r = hp.clearCache();
-        ok(res, r, '已清空 ' + r.removed + ' 个缓存文件');
+        // 封面缓存一起清（原来只清解密缓存，用户点「清空」后封面还在）
+        const c = cover.clearCovers();
+        ok(res, {
+            removed: r.removed,
+            freed: r.freed,
+            coversRemoved: c.removed,
+            coversFreed: c.freed,
+        }, '已清空 ' + r.removed + ' 个解密缓存、' + c.removed + ' 张封面');
     } catch (e) { onErr(res, e); }
 });
 

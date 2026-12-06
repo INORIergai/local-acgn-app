@@ -22,6 +22,8 @@ const { cacheSub } = require('./cache-paths');
 const MAX_BYTES = 6 * 1024 * 1024;
 const TIMEOUT_MS = 15000;
 const COVER_W = 480;
+/** 封面缓存上限（搜索一页 24 张，长期用必须设上限） */
+const MAX_COVER_BYTES = 256 * 1024 * 1024;
 
 /** 只允许这些图片 CDN 域（红果/字节静态资源） */
 const HOST_RE = /^[a-z0-9][a-z0-9-]{0,40}\.(fqnovelpic|douyinpic|byteimg|ibytedtos|bytedance)\.com$/;
@@ -49,15 +51,27 @@ function safeUrl(raw) {
         throw Object.assign(new Error('封面地址无效'), { code: 'BAD_URL' });
     }
     if (u.protocol !== 'https:') throw Object.assign(new Error('封面地址必须是 https'), { code: 'BAD_SCHEME' });
+    // 端口也限制：https://x.fqnovelpic.com:8443 不是图片 CDN 的正常形态
+    if (u.port && u.port !== '443') throw Object.assign(new Error('封面地址端口不合法'), { code: 'BAD_PORT' });
     if (!HOST_RE.test(u.hostname.toLowerCase())) {
         throw Object.assign(new Error('不允许的封面域名：' + u.hostname), { code: 'BAD_HOST' });
     }
     return u.toString();
 }
 
-/** URL → 缓存文件名（纯 hex，不含任何路径分隔符） */
+/**
+ * URL → 缓存文件名（纯 hex，不含任何路径分隔符）。
+ * ★ 只取 origin+pathname：红果封面 URL 带 x-expires / x-signature，同一张图每次
+ *   签名都不同。用完整 URL 做 key 会让同一张图存成多份（审查实测：13 个文件里
+ *   6 对内容完全相同），缓存无限膨胀。
+ */
 function cacheName(url) {
-    return crypto.createHash('sha256').update(url).digest('hex').slice(0, 32) + '.jpg';
+    let key = String(url || '');
+    try {
+        const u = new URL(key);
+        key = u.origin + u.pathname;
+    } catch (e) { /* 非法 URL 用原串（safeUrl 已经挡过一轮） */ }
+    return crypto.createHash('sha256').update(key).digest('hex').slice(0, 32) + '.jpg';
 }
 
 /**
@@ -135,27 +149,37 @@ async function ensureJpeg(rawUrl) {
     const task = (async () => {
         fs.mkdirSync(path.dirname(out), { recursive: true });
 
-        const res = await fetch(url, {
-            signal: AbortSignal.timeout(TIMEOUT_MS),
-            // 允许 CDN 重定向，但落点必须重新过白名单 —— 否则白名单域 302 到
-            // 127.0.0.1 / 169.254.x 就能把本进程变成 SSRF 跳板
-            redirect: 'follow',
-            headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36',
-                'Accept': 'image/avif,image/webp,image/heic,image/*,*/*',
-                'Referer': 'https://www.hongguo.com/',
-            },
-        });
-        // 校验最终落点
-        try {
-            const finalHost = new URL(res.url || url).hostname.toLowerCase();
-            if (!HOST_RE.test(finalHost)) {
-                throw Object.assign(new Error('封面被重定向到不允许的域名：' + finalHost), { code: 'BAD_REDIRECT' });
+        /* ★ 重定向必须逐跳校验（审查 P1-1）：
+           用 redirect:'follow' 会让 undici 自己跟到 302 的目标 —— 就算最后再核对
+           res.url，中间那一跳**已经打到内网了**。这里改成 manual，每一跳都重新过
+           safeUrl（协议 + 端口 + 域名白名单），最多 3 跳。 */
+        let target = url;
+        let res = null;
+        for (let hop = 0; hop < 4; hop++) {
+            res = await fetch(target, {
+                signal: AbortSignal.timeout(TIMEOUT_MS),
+                redirect: 'manual',
+                headers: {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0 Safari/537.36',
+                    'Accept': 'image/avif,image/webp,image/heic,image/*,*/*',
+                    'Referer': 'https://www.hongguo.com/',
+                },
+            });
+            const code = res.status;
+            const loc = res.headers.get('location');
+            if (code >= 300 && code < 400 && loc) {
+                if (hop >= 3) {
+                    throw Object.assign(new Error('封面重定向次数过多'), { code: 'BAD_REDIRECT' });
+                }
+                // 消费掉 3xx 的 body，避免连接悬挂
+                try { await res.arrayBuffer(); } catch (e) { /* 忽略 */ }
+                // 相对 Location 要基于当前跳解析；safeUrl 会再校验一遍
+                target = safeUrl(new URL(loc, target).toString());
+                continue;
             }
-        } catch (e) {
-            if (e && e.code === 'BAD_REDIRECT') throw e;
-            throw Object.assign(new Error('封面响应地址无效'), { code: 'BAD_REDIRECT' });
+            break;
         }
+        if (!res) throw Object.assign(new Error('封面请求没有响应'), { code: 'NO_RESPONSE' });
         if (!res.ok) throw Object.assign(new Error('封面下载失败 HTTP ' + res.status), { code: 'HTTP_' + res.status });
         const len = Number(res.headers.get('content-length') || 0);
         if (len > MAX_BYTES) throw Object.assign(new Error('封面太大'), { code: 'TOO_BIG' });
@@ -183,7 +207,11 @@ async function ensureJpeg(rawUrl) {
             try { if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut); } catch (e) { /* 忽略 */ }
         }
         return out;
-    })().finally(() => { inflight.delete(name); });
+    })().finally(() => {
+        inflight.delete(name);
+        // 新转码完顺手做一次容量清理（缓存命中不走这里，不会每次请求都扫）
+        try { sweepCovers(); } catch (e) { /* 忽略 */ }
+    });
 
     inflight.set(name, task);
     return task;
@@ -203,7 +231,33 @@ function coverStats() {
             } catch (e) { /* 忽略 */ }
         }
     } catch (e) { /* 目录不存在 */ }
-    return { dir, files, bytes };
+    return { dir, files, bytes, limit: MAX_COVER_BYTES };
+}
+
+/** 超过上限时按 mtime 删最旧（搜索一页 24 张，长期用会无限涨） */
+function sweepCovers() {
+    const dir = cacheDir();
+    let entries = [];
+    try {
+        for (const f of fs.readdirSync(dir)) {
+            if (!NAME_RE.test(f)) continue;
+            const p = path.join(dir, f);
+            try {
+                const st = fs.statSync(p);
+                if (st.isFile()) entries.push({ p, size: st.size, mtime: st.mtimeMs });
+            } catch (e) { /* 忽略 */ }
+        }
+    } catch (e) { return { removed: 0, freed: 0 }; }
+    let total = entries.reduce((a, x) => a + x.size, 0);
+    if (total <= MAX_COVER_BYTES) return { removed: 0, freed: 0 };
+    entries.sort((a, b) => a.mtime - b.mtime);
+    let removed = 0;
+    let freed = 0;
+    for (const it of entries) {
+        if (total <= MAX_COVER_BYTES * 0.8) break;
+        try { fs.unlinkSync(it.p); total -= it.size; removed += 1; freed += it.size; } catch (e) { /* 忽略 */ }
+    }
+    return { removed, freed };
 }
 
 function clearCovers() {
@@ -226,4 +280,4 @@ function clearCovers() {
     return { removed, freed };
 }
 
-module.exports = { ensureJpeg, safeUrl, cacheName, cachePath, coverStats, clearCovers, _cacheDir: cacheDir };
+module.exports = { ensureJpeg, safeUrl, cacheName, cachePath, coverStats, clearCovers, sweepCovers, _cacheDir: cacheDir };

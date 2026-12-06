@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.27'
+TAG = 'v6.9.28'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,26 +36,36 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.27：红果短剧接入（免登录 + CENC 解密）
+COMMIT_MSG = """v6.9.28：红果短剧修复（代码审查 7 个 P1）
 
-- 新增 utils/hongguo.js：openhongguo SDK（Go→WASM）封装 —— 匿名设备、免登录
-- 新增 utils/hongguo-play.js：ffmpeg CENC 解密 + LRU 缓存
-  · copy 模式（HEVC 直出，实测 2.9MB/1.1s）与 h264 降级（9.2MB/1.7s）两条路
-  · 缓存上限 2GB，超出按 mtime 删最旧
-- 新增 utils/hongguo-cover.js：红果封面是 HEIC，后端转 JPEG 并缓存（白名单域名）
-- 新增 routes/hongguo.js：status/search/covers/series/episodes/danmaku/
-  prepare/prepare-status/stream/reset-device/cache
-- 新增 public/js/hongguo-view.js + css/hongguo.css：独立视图
-  （搜索→详情→分集→播放，自带 video 层与断点续播）
-- server.js 挂载 /api/hongguo；侧栏加「🟥 红果短剧」入口
-- prepare-export.js 新增 syncMissingProdDeps()：**新增 npm 依赖不会自动进包**
-  （payload/node_modules 是保留而非重建），这里按 dependencies 补齐
-- .gitignore 加 data/（红果匿名设备档案等同登录态）
+审查发现并修复：
+- P1-1 SSRF：/cover 原用 redirect:'follow'，只校验最终落点，中间跳转已打到内网。
+  改成 redirect:'manual' 逐跳 safeUrl 校验（协议+端口+域名白名单），最多 3 跳
+- P1-2 XSS：详情页分集标题 ep.title 是裸 innerHTML，补 esc()
+- P1-3 详情页无封面：SDK 字段是 cover_url/heat/content_type，路由原样透传，
+  前端读 c.cover/c.score/c.showType 全 undefined。路由层归一化
+- P1-4 缓存命中前强制联网：prepare 先 resolveFor 再查缓存，断网/配额用尽时
+  已解密内容播不了。改成「精确清晰度缓存直接返回 → 联网失败再回退任意缓存」
+- P1-5 关窗后后台自动播放：加播放代次 seq，closePlayer 自增使在途 await 失效
+- P1-6 封面缓存按签名 URL 做 key：同一张图存成多份（13 个文件 6 对重复），
+  且无上限。改成 origin+pathname 归一化 + 256MB sweep + /cache 同时清封面
+- P1-7 ffmpeg 不在安装包：/status 增加 ffmpeg 可用性，/prepare 对 FFMPEG_MISSING
+  返回专门文案，前端顶栏提示
 
-调研：docs/reports/mydouyin-reverse-engineering-2026-12-06.md
-验收：.runtime/verify-hongguo.js 86 项
+顺带修的 P2：
+- has_more 字段名（原读 hasMore 永远 false）
+- 分集字段 number/cover_url/playable（原 index/duration 不存在）
+- h264 转码补 -pix_fmt yuv420p
+- fmtDur 的 "0:60"；断点续播真的 seek 到上次秒数
+- prepare-status 连续 unknown 10 次即失败（服务端重启后不再白轮询 5 分钟）
+- 前端 HEVC 播放失败自动降级 H.264 重试一次
 
-版本：6.9.27"""
+新增功能：
+- 播放器顶栏清晰度切换（360p–1080p），切换后从原位置续播
+
+验收：.runtime/verify-hongguo.js 102 项（新增 16 项审查驱动回归）
+
+版本：6.9.28"""
 
 
 def get_token():

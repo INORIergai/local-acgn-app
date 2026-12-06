@@ -49,8 +49,10 @@
         hot: [],
         cur: null,           // 当前详情
         episodes: [],
-        playing: null,       // { seriesId, ep, index, timer }
+        playing: null,       // { seriesId, ep, index, timer, mode }
         prepTimer: 0,
+        playSeq: 0,          // 播放代次：关窗/换集时自增，让在途的 await 全部失效
+        quality: QUALITY,    // 当前清晰度（播放器顶栏可切）
     };
 
     function esc(s) {
@@ -79,9 +81,10 @@
     }
 
     function fmtDur(s) {
-        const n = Number(s) || 0;
-        const m = Math.floor(n / 60);
-        const ss = Math.round(n % 60);
+        // 先四舍五入到整秒再拆分钟，否则 59.6 秒会显示成 0:60
+        const total = Math.round(Number(s) || 0);
+        const m = Math.floor(total / 60);
+        const ss = total % 60;
         return m + ':' + (ss < 10 ? '0' : '') + ss;
     }
 
@@ -129,6 +132,11 @@
                 + '    <span class="hg-player-actions">'
                 + '      <button id="hgPrevBtn" type="button" class="btn btn-sm btn-secondary">上一集</button>'
                 + '      <button id="hgNextBtn" type="button" class="btn btn-sm btn-secondary">下一集</button>'
+                + '      <select id="hgQualitySel" class="hg-speed" title="清晰度">'
+                + '        <option value="360p">360p</option><option value="480p">480p</option>'
+                + '        <option value="540p">540p</option><option value="720p" selected>720p</option>'
+                + '        <option value="1080p">1080p</option>'
+                + '      </select>'
                 + '      <select id="hgSpeedSel" class="hg-speed">'
                 + '        <option value="0.75">0.75x</option><option value="1" selected>1x</option>'
                 + '        <option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option>'
@@ -173,6 +181,11 @@
             const v = el.querySelector('#hgVideo');
             if (v) v.playbackRate = Number(e.target.value) || 1;
         });
+        el.querySelector('#hgQualitySel').addEventListener('change', (e) => {
+            S.quality = String(e.target.value || '720p');
+            // 换清晰度 = 换一个缓存文件，重新解密后接着原位置播
+            if (S.playing && S.cur) replayAtCurrentTime();
+        });
 
         const video = el.querySelector('#hgVideo');
         video.addEventListener('timeupdate', () => {
@@ -182,8 +195,18 @@
         });
         video.addEventListener('ended', () => stepEpisode(1));
         video.addEventListener('error', () => {
-            const tip = el.querySelector('#hgPlayerTip');
-            if (tip) tip.textContent = '播放失败：文件可能未生成完或格式不支持，点「下一集」或重试。';
+            if (!S.playing) return;
+            /* HEVC 直出失败时自动降一级到 H.264（审查 P2-5）：
+               canPlayType 只是能力探测，不代表每条流都能解（比如 10-bit HEVC
+               或声明 level 超标的流）。已经是 h264 就不再重试，避免死循环。 */
+            if (S.playing.mode === 'copy') {
+                const idx = S.playing.index;
+                const t = video.currentTime || 0;
+                setPlayerTip('这条 HEVC 流播不了，正在转成 H.264…');
+                playByIndex(idx, { seek: t, mode: 'h264' });
+                return;
+            }
+            setPlayerTip('播放失败：文件可能未生成完或格式不支持，点「下一集」或重试。');
         });
     }
 
@@ -259,8 +282,14 @@
             + '    </div>'
             + '  </div>'
             + '  <div class="hg-eps">'
-            + eps.map((ep, i) => '<button type="button" class="hg-ep' + (prog && prog.epIndex === i ? ' is-cur' : '')
-                + '" data-hg-ep="' + i + '">' + (ep.title || ('第' + (i + 1) + '集')) + '</button>').join('')
+            + eps.map((ep, i) => {
+                // ★ esc：ep.title 来自第三方接口，原实现是裸插值（审查 P1-2 的 DOM XSS）
+                const label = ep.title || (ep.number ? ('第' + ep.number + '集') : ('第' + (i + 1) + '集'));
+                const dis = ep.playable === false ? ' disabled' : '';
+                const cur = prog && Number(prog.epIndex) === i ? ' is-cur' : '';
+                return '<button type="button" class="hg-ep' + cur + '"' + dis
+                    + ' data-hg-ep="' + i + '">' + esc(label) + '</button>';
+            }).join('')
             + '  </div>'
             + '</div>';
 
@@ -343,68 +372,114 @@
     }
 
     function closePlayer() {
+        // 代次 +1：所有在途的播放链（prepare → 轮询 → 设 src → play）全部失效
+        S.playSeq = (S.playSeq || 0) + 1;
         const p = playerEl();
         const v = videoEl();
         if (v) { try { v.pause(); } catch (e) { /* 忽略 */ } v.removeAttribute('src'); v.load(); }
         if (p) p.hidden = true;
-        if (S.prepTimer) { clearInterval(S.prepTimer); S.prepTimer = 0; }
+        if (S.prepTimer) { clearTimeout(S.prepTimer); S.prepTimer = 0; }
         S.playing = null;
     }
 
-    async function playByIndex(idx) {
+    /**
+     * 播放第 idx 集。
+     * ★ 每次播放有独立代次（seq）：审查 P1-5 指出，原实现里用户点了 h264（转码可能
+     *   几十秒）然后关播放器/切视图，await 回来仍会设 src 并 play —— 后台有声无 UI。
+     *   现在每个 await 后都校验代次，失效就静默退出。
+     */
+    async function playByIndex(idx, opts) {
         if (!S.cur || !S.episodes.length) return;
         const i = Math.max(0, Math.min(idx, S.episodes.length - 1));
         const ep = S.episodes[i];
         if (!ep || !ep.id) return;
+        if (ep.playable === false) { setPlayerTip('这一集不可播放'); return; }
 
         closePlayer();
-        S.playing = { seriesId: S.cur.id, ep: ep, index: i, timer: 0 };
+        const seq = S.playSeq;
+        const seekTo = opts && opts.seek ? Number(opts.seek) || 0 : 0;
+        const forceH264 = !!(opts && opts.mode === 'h264');
+        S.playing = { seriesId: S.cur.id, ep: ep, index: i, timer: 0, mode: '' };
 
         const p = playerEl();
         if (p) p.hidden = false;
+        const epTitle = ep.title || (ep.number ? ('第' + ep.number + '集') : ('第' + (i + 1) + '集'));
         const title = shell().querySelector('#hgPlayerTitle');
-        if (title) title.textContent = (S.cur.title || '') + ' · ' + (ep.title || ('第' + (i + 1) + '集'));
+        if (title) title.textContent = (S.cur.title || '') + ' · ' + epTitle;
         setPlayerTip('正在准备…（解密到本地，通常几秒）');
 
-        const mode = canHevc() ? 'copy' : 'h264';
+        const mode = forceH264 ? 'h264' : (canHevc() ? 'copy' : 'h264');
         try {
             const r = await api('/api/hongguo/episode/' + encodeURIComponent(ep.id) + '/prepare', {
                 method: 'POST',
-                body: { quality: QUALITY, mode: mode },
+                body: { quality: S.quality, mode: mode },
             });
+            if (seq !== S.playSeq) return;                 // 已被关掉/换集
             const name = r && r.name;
             if (!name) throw new Error('没有拿到缓存文件名');
-            await waitPrepared(name);
+            S.playing.mode = mode;
+
+            await waitPrepared(name, seq);
+            if (seq !== S.playSeq) return;
+
             const v = videoEl();
             if (v) {
                 v.src = '/api/hongguo/stream?name=' + encodeURIComponent(name);
                 v.playbackRate = Number((shell().querySelector('#hgSpeedSel') || {}).value) || 1;
+                // 断点续播：上次看到第几秒就接着播（审查 P2-8）
+                if (seekTo > 0) {
+                    v.addEventListener('loadedmetadata', () => {
+                        try { v.currentTime = Math.min(seekTo, (v.duration || seekTo) - 1); } catch (e) { /* 忽略 */ }
+                    }, { once: true });
+                }
                 try { await v.play(); } catch (e) { /* 自动播放被拦，让用户点 */ }
             }
-            setPlayerTip(canHevc() ? '' : '（已转码为 H.264）');
-            saveProgress(S.cur.id, i, 0);
+            if (seq !== S.playSeq) return;
+            setPlayerTip(mode === 'h264' ? '（已转码为 H.264）' : '');
+            // 不要在这里写 0 —— 那会把上次的断点清掉；timeupdate 会持续刷新
         } catch (e) {
+            if (seq !== S.playSeq) return;
             setPlayerTip('准备失败：' + e.message);
         }
     }
 
-    /** 轮询 prepare-status 直到 done/failed */
-    function waitPrepared(name) {
+    /** 轮询 prepare-status 直到 done/failed（带代次校验与 unknown 上限） */
+    function waitPrepared(name, seq) {
         return new Promise((resolve, reject) => {
             let tries = 0;
+            let unknownHits = 0;
             const tick = async () => {
+                if (seq !== S.playSeq) return reject(Object.assign(new Error('已取消'), { code: 'STALE' }));
                 tries += 1;
                 try {
                     const st = await api('/api/hongguo/prepare-status?name=' + encodeURIComponent(name));
+                    if (seq !== S.playSeq) return reject(Object.assign(new Error('已取消'), { code: 'STALE' }));
                     if (st.state === 'done') return resolve(true);
                     if (st.state === 'failed') return reject(new Error(st.error || '解密失败'));
-                    setPlayerTip('正在解密…' + (st.percent ? st.percent + '%' : ''));
+                    if (st.state === 'unknown') {
+                        // 服务端重启 / 缓存被清掉后 job 记录会丢，别白轮询 5 分钟
+                        unknownHits += 1;
+                        if (unknownHits > 10) return reject(new Error('解密任务已丢失，请重试'));
+                    } else {
+                        unknownHits = 0;
+                        setPlayerTip('正在解密…' + (st.percent ? st.percent + '%' : ''));
+                    }
                 } catch (e) { /* 网络抖动，继续等 */ }
+                if (seq !== S.playSeq) return reject(Object.assign(new Error('已取消'), { code: 'STALE' }));
                 if (tries > 600) return reject(new Error('解密超时'));
                 S.prepTimer = setTimeout(tick, 500);
             };
             tick();
         });
+    }
+
+    /** 换清晰度后从原位置续播 */
+    function replayAtCurrentTime() {
+        if (!S.playing) return;
+        const v = videoEl();
+        const t = v ? (v.currentTime || 0) : 0;
+        const idx = S.playing.index;
+        playByIndex(idx, { seek: t });
     }
 
     function stepEpisode(delta) {
@@ -435,8 +510,14 @@
         try {
             const st = await api('/api/hongguo/status');
             const tip = el.querySelector('#hgCacheTip');
-            if (tip && st && st.cache) {
-                tip.textContent = '已缓存 ' + st.cache.files + ' 集 · ' + (st.cache.bytes / 1048576).toFixed(0) + 'MB';
+            if (tip && st) {
+                /* 安装包不附带 ffmpeg；没装时解密和封面都用不了，必须在界面上说清楚 */
+                if (st.ffmpeg === false) {
+                    tip.textContent = '⚠ 未检测到 ffmpeg：解密与封面不可用（请把 ffmpeg.exe 放进数据目录 bin/）';
+                    tip.style.color = 'var(--danger)';
+                } else if (st.cache) {
+                    tip.textContent = '已缓存 ' + st.cache.files + ' 集 · ' + (st.cache.bytes / 1048576).toFixed(0) + 'MB';
+                }
             }
         } catch (e) { /* 忽略 */ }
     }
