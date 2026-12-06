@@ -1279,6 +1279,255 @@ function ensureConfig(port) {
     return { cfg, firstRun, existed };
 }
 
+/* ==================================================================
+   登录桥（v6.9.26）—— Electron 自带 Chromium 做「点验证 → 登录 → 自动抓 Cookie」
+   ------------------------------------------------------------------
+   【为什么要做】现有 utils/media-sources/verify.js 用 Playwright 的 Chromium，
+   但**浏览器本体没打包进 EXE**（payload 里只有 playwright 的 JS 包，没有
+   ms-playwright 下的 chrome.exe），安装版点「验证登录」直接报
+   Executable doesn't exist —— 等于这个功能在发行版里是坏的。
+
+   【为什么用文件桥而不是 IPC】server 是 spawn 的子进程，stdio 里没有 'ipc' 通道；
+   加 'ipc' 会影响现有后端（需要回归）。文件桥与项目既有的 pending-switch.json
+   是同一套模式：后端写请求 → 主进程轮询 → 写结果 → 后端读走。
+     RUNTIME/login-bridge/req-<id>.json  { id, host, label, loginUrl, cookieKeys }
+     RUNTIME/login-bridge/res-<id>.json  { id, ok, cookies, error, savedAt }
+   两边读完即删，避免重复处理。
+   ================================================================== */
+const LOGIN_BRIDGE_DIR = path.join(RUNTIME, 'login-bridge');
+const LOGIN_PARTITION_PREFIX = 'persist:cv-login-';
+const LOGIN_SWEEP_MS = 800;
+let loginWin = null;
+let loginTimer = null;
+let loginTicks = 0;
+
+/** 登录地址校验：只允许 http/https，拒绝本机/私网/保留地址（与后端同一条铁律） */
+function assertLoginUrl(raw) {
+    let u;
+    try { u = new URL(String(raw || '')); } catch (e) { throw new Error('登录地址无效'); }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('登录地址必须是 http/https');
+    const h = u.hostname.toLowerCase();
+    if (h === 'localhost' || h === '::1' || h === '[::1]'
+        || /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h)
+        || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^169\.254\./.test(h)
+        || /^0\./.test(h) || /\.local$/.test(h) || /\.internal$/.test(h)) {
+        throw new Error('拒绝访问内网地址');
+    }
+    return u;
+}
+
+/**
+ * 桥文件绝对路径（本文件里唯一允许拼桥路径的入口）。
+ * 只接受「单段安全文件名」，再用 path.resolve + startsWith 二次确认没越界；
+ * 任何不合规输入一律返回空串，调用方据此放弃操作。
+ */
+function bridgePath(name) {
+    const base = String(name || '');
+    if (!/^[A-Za-z0-9_.-]{1,96}$/.test(base)) return '';
+    if (base === '.' || base === '..') return '';
+    if (base.indexOf('..') >= 0) return '';
+    const root = path.resolve(LOGIN_BRIDGE_DIR);
+    const target = path.resolve(root, base);
+    if (target === root) return '';
+    if (!target.startsWith(root + path.sep)) return '';
+    if (path.dirname(target) !== root) return '';   // 只允许一层，不许下钻
+    return target;
+}
+
+/** 桥文件名安全 id：只允许字母数字下划线短横 */
+function safeBridgeId(id) {
+    const s = String(id || '');
+    return /^[A-Za-z0-9_-]{1,64}$/.test(s) ? s : '';
+}
+
+function startLoginBridge() {
+    try { fs.mkdirSync(LOGIN_BRIDGE_DIR, { recursive: true }); } catch (e) { /* 忽略 */ }
+    // 清掉上一轮残留（上次进程崩溃留下的，不能重复开窗）
+    try {
+        for (const f of fs.readdirSync(LOGIN_BRIDGE_DIR)) {
+            if (!/^(req|res)-[A-Za-z0-9_-]+\.json$/.test(f)) continue;
+            const p = bridgePath(f);
+            if (!p) continue;
+            try { fs.unlinkSync(p); } catch (e) { /* 忽略 */ }
+        }
+    } catch (e) { /* 忽略 */ }
+    if (loginTimer) clearInterval(loginTimer);
+    loginTimer = setInterval(sweepLoginRequests, LOGIN_SWEEP_MS);
+    blog('登录桥已启动: ' + LOGIN_BRIDGE_DIR);
+}
+
+function sweepLoginRequests() {
+    /* 心跳：后端据此判断「主进程在跑 + 桥可用」。开发树直跑 server.js 时没有主进程，
+       后端 6s 读不到新鲜心跳就直接回「请手动填写」，不会让用户干等 3 分钟。 */
+    loginTicks += 1;
+    if (loginTicks % 8 === 1) {
+        const hb = bridgePath('alive.json');
+        if (hb) { try { fs.writeFileSync(hb, String(Date.now()), 'utf8'); } catch (e) { /* 忽略 */ } }
+    }
+    if (loginWin) return;
+    let files = [];
+    try {
+        files = fs.readdirSync(LOGIN_BRIDGE_DIR).filter((f) => /^req-[A-Za-z0-9_-]+\.json$/.test(f));
+    } catch (e) { return; }
+    if (!files.length) return;
+    const full = bridgePath(files[0]);
+    if (!full) return;
+    let req = null;
+    try { req = JSON.parse(fs.readFileSync(full, 'utf8')); }
+    catch (e) { return; }   // 半截文件：下一轮再试
+    try { fs.unlinkSync(full); } catch (e) { /* 忽略 */ }
+    if (!req || !safeBridgeId(req.id) || !req.loginUrl) return;
+    try {
+        openLoginWindow(req);
+    } catch (e) {
+        writeLoginResult(req.id, { ok: false, cookies: [], error: e.message });
+    }
+}
+
+/** 写回结果给后端：res-<id>.json（原子写，避免后端读到半截） */
+function writeLoginResult(id, payload) {
+    const safe = safeBridgeId(id);
+    if (!safe) return false;
+    const name = 'res-' + safe + '.json';
+    const target = bridgePath(name);
+    if (!target) return false;
+    const tmp = bridgePath(name + '.tmp');
+    if (!tmp) return false;
+    const body = JSON.stringify(Object.assign({ id: safe, savedAt: Date.now() }, payload || {}));
+    try {
+        fs.writeFileSync(tmp, body, 'utf8');
+        fs.renameSync(tmp, target);
+        return true;
+    } catch (e) {
+        try { fs.unlinkSync(tmp); } catch (e2) { /* 忽略 */ }
+        blog('写登录结果失败: ' + e.message);
+        return false;
+    }
+}
+
+/** 打开登录窗；抓到目标 cookie 就落盘并允许用户随时关窗 */
+function openLoginWindow(req) {
+    const u = assertLoginUrl(req.loginUrl);
+    const host = String(req.host || u.hostname).toLowerCase();
+    /* 只收集目标域及其子域/父域（.bilibili.com 这种），其余第三方 cookie 不保存。
+       ★ 归一化 www：注册表里写的是 www.esjzone.cc，而站点 Cookie 域通常是 .esjzone.cc；
+       不做这一步，ESJ / 文库永远抓不到（表现为「窗口关了但一直没结果」）。
+       双向比对再兜一层：quark 的 Cookie 域是 .quark.cn，而注册表 host 是 pan.quark.cn。 */
+    const wantHost = host.replace(/^www\./, '');
+    const cookieKeys = Array.isArray(req.cookieKeys) && req.cookieKeys.length
+        ? req.cookieKeys.map((k) => String(k)).filter((k) => /^[A-Za-z0-9_.-]{1,64}$/.test(k))
+        : [];
+    const partition = LOGIN_PARTITION_PREFIX + safeBridgeId(req.id);
+    if (!partition || partition === LOGIN_PARTITION_PREFIX) throw new Error('请求 id 非法');
+
+    const label = String(req.label || host);
+    const win = new BrowserWindow({
+        width: 1120, height: 820, show: true,
+        title: '登录 · ' + label,
+        autoHideMenuBar: true,
+        backgroundColor: '#111318',
+        webPreferences: {
+            partition,
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true,
+            webSecurity: true,
+        },
+    });
+    loginWin = win;
+    try { win.setMenuBarVisibility(false); } catch (e) { /* 忽略 */ }
+    /* 页面加载完会用自己的 document.title 覆盖窗口标题，用户就再也看不出
+       这是「登录窗口」了。拦住默认行为，标题由我们自己管。 */
+    win.on('page-title-updated', (e) => { e.preventDefault(); });
+
+    /* ★ session 必须提前抓住：窗口 close/closed 之后 webContents 会被销毁，
+     *   那时再取 win.webContents.session 会抛 "Object has been destroyed"。
+     *   Electron 里同一 partition 的 session 在主进程生命周期内是稳定的。 */
+    const ses = win.webContents.session;
+
+    let saved = false;
+    /** Cookie 是否属于目标站点（父域/子域/双向 www 都算） */
+    function domainMatches(rawDomain) {
+        const d = String(rawDomain || '').replace(/^\./, '').toLowerCase().replace(/^www\./, '');
+        if (!d || !wantHost) return false;
+        if (d === wantHost) return true;
+        if (d.endsWith('.' + wantHost)) return true;   // 子域：passport.bilibili.com
+        if (wantHost.endsWith('.' + d)) return true;   // 父域：pan.quark.cn → .quark.cn
+        return false;
+    }
+    function saveOnce(reason) {
+        if (saved) return;
+        saved = true;
+        ses.cookies.get({})
+            .then((all) => {
+                const scoped = (all || []).filter((c) => {
+                    if (!domainMatches(c.domain)) return false;
+                    if (!cookieKeys.length) return true;
+                    return cookieKeys.includes(c.name);
+                });
+                const cookies = scoped.map((c) => ({
+                    name: c.name, value: c.value, domain: c.domain,
+                    path: c.path, secure: !!c.secure,
+                    httpOnly: !!c.httpOnly,
+                    expirationDate: c.expirationDate || 0,
+                }));
+                const ok = cookies.length > 0;
+                writeLoginResult(req.id, {
+                    ok,
+                    reason,
+                    host: wantHost,
+                    cookies,
+                    error: ok ? '' : '没抓到登录 cookie，可能还没登录完成',
+                });
+                if (ok && !win.isDestroyed()) {
+                    const n = cookies.length;
+                    try { win.setTitle('✓ 已保存登录态 · ' + label + '（' + n + ' 个 cookie，可关闭此窗口）'); } catch (e) { /* 忽略 */ }
+                    try { win.flashFrame(true); } catch (e) { /* 忽略 */ }
+                }
+                return ok;
+            })
+            .catch((e) => {
+                writeLoginResult(req.id, { ok: false, cookies: [], error: e.message });
+            });
+    }
+
+    // 轮询：用户登录成功后通常几秒内就能看到关键 cookie（SESSDATA 等），
+    // 一旦命中就立刻落盘，不必等用户手动关窗（很多人登录完直接关掉，会丢）。
+    let polls = 0;
+    const timer = setInterval(() => {
+        polls += 1;
+        if (saved || !win || win.isDestroyed()) { clearInterval(timer); return; }
+        if (!cookieKeys.length) return;
+        ses.cookies.get({})
+            .then((all) => {
+                const hit = (all || []).some((c) => domainMatches(c.domain) && cookieKeys.includes(c.name));
+                if (hit) { clearInterval(timer); saveOnce('cookie-detected'); }
+            })
+            .catch(() => { /* 忽略 */ });
+        if (polls > 400) { clearInterval(timer); }  // 1500ms × 400 = 10 分钟兜底
+    }, 1500);
+
+    /* 关窗兜底（★这里踩过一个坑）：
+       原来只在 'closed' 里判断 win.isDestroyed() —— 但 closed 触发时窗口**必然已销毁**，
+       那个条件永远为真，于是「登录完直接关窗」的兜底抓取从来没执行过（实测关窗后
+       后端一直等到 180s 超时才返回）。
+       现在：'close' 先抓一次（此时窗口还在，最可靠），'closed' 再补一次（幂等）。
+       saveOnce 只用前面抓好的 ses，所以窗口销毁后调用也安全。 */
+    win.on('close', () => {
+        if (!saved) saveOnce('window-close');
+    });
+    win.on('closed', () => {
+        clearInterval(timer);
+        if (!saved) saveOnce('window-closed');
+        loginWin = null;
+    });
+
+    win.loadURL(u.toString()).catch((e) => {
+        writeLoginResult(req.id, { ok: false, cookies: [], error: '打开登录页失败: ' + e.message });
+        try { win.close(); } catch (e2) { /* 忽略 */ }
+    });
+}
+
 /* ------------------------------------------------------------ 后端进程 */
 function startServer() {
     rotateLog();
@@ -1315,6 +1564,10 @@ function startServer() {
         /* v6.9.15：缓存根下沉（默认跟 exe 同盘），后端所有缓存都读这个变量。
            见 utils/cache-paths.js 与上面的 pickCacheRoot/migrateRuntimeCache。 */
         CV_CACHE_ROOT: CACHE_ROOT,
+        /* v6.9.26：登录桥目录 —— 后端把「要登录哪个站」写成 req-*.json，
+           主进程轮询后开 Electron 窗口，用户登录完把 cookie 写回 res-*.json。
+           直接注入路径，后端不必自己推导 RUNTIME（开发树与打包树规则不同）。 */
+        CV_LOGIN_BRIDGE_DIR: LOGIN_BRIDGE_DIR,
         /* ★round143：--max-old-space-size 原来写死 160(MB)，太小了。
          * 实测 %APPDATA%\CinemaVault\server.log 里后端在「女优头像刮削」跑了 17 分钟后
          * 直接 FATAL ERROR: Reached heap limit（136.9 → 161.2 MB 就顶到 160 的上限），
@@ -1885,6 +2138,8 @@ if (!app.requestSingleInstanceLock()) {
                 startServer();
                 blog('startServer 返回，进入 waitServer');
             }
+            /* v6.9.26：登录桥 —— 必须在后端起来之后就能用（挂在这里，与端口无关） */
+            startLoginBridge();
             try {
                 await waitServer();
                 blog('waitServer 正常返回');

@@ -1137,20 +1137,35 @@ window.MediaSource = (function () {
         if (!meta || !meta.loginUrl) return;
         if (badgeEl) badgeEl.textContent = '…';
         notify('请在弹出的窗口里完成登录', `${meta.name} · ${meta.loginNote || '完成一次即可长期保持'}`);
-        let d;
+        let d = null;
+        let lastErr = null;
+        /* v6.9.26：先走统一登录桥（主进程开 Electron 窗口，Chromium 是应用自带的，
+           安装版可用）。旧通道用 Playwright 的 Chromium，但浏览器本体没打包进 EXE，
+           发行版里必定报 Executable doesn't exist —— 只留作开发树兜底。 */
         try {
-            d = await api('/api/media-source/reading/login', {
-                method: 'POST',
-                body: JSON.stringify({ adapter: meta.id }),
-            });
+            d = await api('/api/accounts/' + encodeURIComponent(meta.id) + '/login', { method: 'POST' });
         } catch (e) {
+            lastErr = e;
+            if (/登录桥|开发模式|没有桌面窗口/.test(String(e.message || ''))) {
+                try {
+                    d = await api('/api/media-source/reading/login', {
+                        method: 'POST',
+                        body: JSON.stringify({ adapter: meta.id }),
+                    });
+                    lastErr = null;
+                } catch (e2) { lastErr = e2; }
+            }
+        }
+        if (!d) {
             if (badgeEl) badgeEl.textContent = meta.loggedIn ? '已登录' : '登录';
-            notify('登录未完成', e.message || '窗口已关闭');
+            notify('登录未完成', (lastErr && lastErr.message) || '窗口已关闭');
             return;
         }
         meta.loggedIn = true;
         if (badgeEl) { badgeEl.textContent = '已登录'; badgeEl.classList.add('on'); }
-        notify('登录成功', `${meta.name} 已保存 ${d && d.cookies ? d.cookies : ''} 条 Cookie，之后自动保持登录`);
+        notify('登录成功', d.user
+            ? `${meta.name}：${d.user}`
+            : `${meta.name} 登录态已保存，之后自动保持登录`);
     }
 
     /** 右键钥匙 = 退出登录（清 Cookie），让换号 / 失效重来有一个明确出口 */

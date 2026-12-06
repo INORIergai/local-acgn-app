@@ -520,6 +520,7 @@ app.use('/api/series', require('./routes/series-search'));   // v6.9.2：追番�
 app.use('/api/series', require('./routes/series'));   // round173：追番数据层（series/season/episode/follows/progress）
 app.use('/api/online', require('./routes/online'));  // 手机端「在线优先」聚合门面（继续观看跨媒体聚合）
 app.use('/api/bilibili', require('./routes/bilibili'));  // B站登录态管理（搜索/播放走 media-source 的 bilibili factory）
+app.use('/api/accounts', require('./routes/accounts'));   // v6.9.26：统一账号/一键登录（Electron 窗口抓 Cookie，替代未打包的 Playwright）
 app.use('/api/wiki', require('./routes/wiki'));       // v4：萌娘百科资料页（搜索/正文清洗/镜像降级）
 app.use('/api/gamekee', require('./routes/gamekee')); // v4：GameKee 资料页（/v1 JSON + 正文清洗）
 app.use('/api/galgame', require('./routes/galgame')); // v4：GALGAME 资料库（Kungal/InariGal）
@@ -708,10 +709,19 @@ app.listen(PORT, '0.0.0.0', () => {
         }
     }, 5000);
 
+    /* v6.9.26：登录态保活巡检。
+       启动 10 分钟后首检、之后每 12 小时一次；只查「本地存过 Cookie」的源，
+       站点判定失效时写一条 notifications(type=account)，24 小时内不重复提醒。
+       注意这里只观测，不自动重登（验证码没法自动化，硬来反而更糟）。 */
+    try {
+        require('./utils/accounts-keepalive').start();
+    } catch (e) {
+        console.log('[账号保活] 启动失败:', (e && e.message) || e);
+    }
+
     // 启动新作监控定时任务（每6小时检查一次）
     // 全库遍历是「分片轮转」的：每轮只扫 60 位女优，所以 6 小时一轮能持续覆盖全库。
-    const { getChecker } = require('./utils/new-release-checker');
-    setTimeout(() => {
+    const { getChecker } = require('./utils/new-release-checker');    setTimeout(() => {
         console.log('[启动] 初始化女优新作监控（全库分片）...');
         const checker = getChecker();
         // 启动10分钟后第一次检查

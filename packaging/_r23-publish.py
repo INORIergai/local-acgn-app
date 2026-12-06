@@ -17,6 +17,7 @@ import sys
 import json
 import time
 import base64
+import hashlib
 import urllib.request
 import urllib.error
 import subprocess
@@ -25,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.25'
+TAG = 'v6.9.26'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,18 +36,25 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.25：B站（哔哩哔哩）作为在线源接入
+COMMIT_MSG = """v6.9.26：一键登录 —— 统一账号中心（Electron 窗口抓 Cookie）
 
-- 新增 utils/bilibili.js：wbi 签名搜索（番剧 PGC）+ 用户上传搜索（UGC）
-  + 番剧详情/分P + playurl（fnval=1 合流 mp4，可直接走现有 seg 代理）
-- 新增 utils/bilibili-source.js：把 B 站做成 media-source factory（bili:// scheme）
-  → 追番页/番剧解析页/源选择器自动支持，无需改播放器
-- 新增 routes/bilibili.js：登录态管理（填 SESSDATA / 验证 / 退出）
-- 设置 → 数据源 加「哔哩哔哩」配置区（画质提示 + 登录状态）
-- 实测：未登录 UGC 720P / 番剧 360P 可播；填 SESSDATA 后 1080P+，会员番需大会员
-- 别名/缩词搜索可命中（「女神大人」→ 完整标题）
+- 新增 utils/accounts.js：统一账号注册表（B站/ESJ Zone/轻小说文库/Kmoe/夸克）
+  + 每个源的登录有效性探针（nav / my / u.php / 主页退出入口 / 网盘接口）
+- 新增 routes/accounts.js：/api/accounts 列表、/:id/login|cookie|logout|check
+- packaging/main.js 新增「登录桥」：点登录 → 主进程开 Electron 窗口
+  → 用户正常登录 → 自动抓 Cookie 写回 → 后端落盘并当场验证
+  · 替代原来基于 Playwright 的 verify.js —— **浏览器本体没打包进 EXE**，
+    安装版点「验证登录」一直报 Executable doesn't exist，等于坏的
+  · 桥目录 RUNTIME/login-bridge/，与 pending-switch.json 同一套文件桥模式
+  · 所有桥路径经白名单 + resolve/startsWith 边界校验
+- 设置 → 数据源 → 「账号与登录」：5 个源统一列表，徽标显示已登录/已失效，
+  支持登录/重新登录/验证/退出；保留「高级：手动填 Cookie」兜底
+- 新增 utils/accounts-keepalive.js：启动 10 分钟后首检、之后每 12 小时一次，
+  登录失效写一条「账号提醒」通知（24 小时内不重复）
+- 阅读源列表的 🔑 登录也改成优先走新登录桥，旧 Playwright 通道降级为开发树兜底
+- engine.js 新增 CV_COOKIE_DIR 覆盖口（验收隔离用）
 
-版本：6.9.25"""
+版本：6.9.26"""
 
 
 def get_token():
@@ -135,10 +143,6 @@ for _, rel in files:
 for k in sorted(tops):
     print('  %-24s %d 个文件' % (k, tops[k]))
 
-if len(sys.argv) > 1 and sys.argv[1] == 'check':
-    print('\n(check 模式，未写远端)')
-    sys.exit(0)
-
 # ---------------------------------------------------------------- 当前远端状态
 s, r = api('GET', '/repos/%s/%s' % (OWNER, REPO))
 if s != 200:
@@ -149,17 +153,67 @@ s, old = api('GET', '/repos/%s/%s/git/ref/heads/%s' % (OWNER, REPO, BRANCH))
 old_sha = old.get('object', {}).get('sha') if s == 200 else None
 print('旧 main sha: %s' % (old_sha or '(取不到)'))
 
-# ---------------------------------------------------------------- 建 blob
+# ---------------------------------------------------------------- 远端 tree 快照
+# ★6.9.26 性能修复：原来是无脑上传全部 blob（639 个文件 / 60MB），
+#   到建 tree 那一步才跳过没变的 —— 实测跑了 25 分钟还没传完（CPU 时间只有 2 秒，
+#   全卡在网络往返上）。GitHub 的 blob sha 就是 git 的 sha1("blob <len>\0<content>")，
+#   可以本地算，这样只上传真正变了的十几个文件。
+base_tree_sha = None
+old_map = {}
+if old_sha:
+    _s0, _oc = api('GET', '/repos/%s/%s/git/commits/%s' % (OWNER, REPO, old_sha), timeout=60)
+    if _s0 == 200:
+        base_tree_sha = (_oc.get('tree') or {}).get('sha')
+    if base_tree_sha:
+        _s0, _ot = api('GET', '/repos/%s/%s/git/trees/%s?recursive=1' % (OWNER, REPO, base_tree_sha), timeout=120)
+        if _s0 == 200:
+            for _it in (_ot.get('tree') or []):
+                if _it.get('type') == 'blob':
+                    old_map[_it['path']] = _it['sha']
+print('\n远端快照: base_tree=%s  远端文件 %d 个' % (base_tree_sha or '(无)', len(old_map)))
+
+
+def git_blob_sha(raw):
+    """git 对象 ID = sha1("blob <len>\\0<content>")。
+    ⚠ 这里必须用 SHA1：它不是加密/防篡改用途，而是 git 的对象寻址协议本身，
+    换成 SHA-256 就和 GitHub 返回的 blob sha 对不上，跳过未变文件的优化会失效。
+    （与 B 站 wbi 签名必须用 MD5 是同一类「协议规定」而非「安全选择」。）"""
+    h = hashlib.sha1()
+    h.update(b'blob ' + str(len(raw)).encode('ascii') + b'\x00')
+    h.update(raw)
+    return h.hexdigest()
+
+
+print('计算本地 blob sha ...')
+local_sha = {}
+todo = []
+for p, rel in files:
+    with open(p, 'rb') as fh:
+        raw = fh.read()
+    sh = git_blob_sha(raw)
+    local_sha[rel] = sh
+    if old_map.get(rel) != sh:
+        todo.append((p, rel, raw))
+print('本地 %d 个文件，需上传 %d 个（未变跳过 %d）' % (len(files), len(todo), len(files) - len(todo)))
+
+# check 模式：只对比，不写远端（放在算完 sha 之后，这样能看到到底要推多少）
+if len(sys.argv) > 1 and sys.argv[1] == 'check':
+    if todo:
+        print('\n待上传清单（最多 40 条）：')
+        for _p, _rel, _raw in todo[:40]:
+            print('    ~ %s' % _rel)
+    print('\n(check 模式，未写远端)')
+    sys.exit(0)
+
+# ---------------------------------------------------------------- 建 blob（只传变化的）
 print('\n上传 blob ...')
-results = {}
+results = dict(local_sha)      # 未变的直接沿用本地 sha
 errors = []
 done = [0]
 
 
 def make_blob(item):
-    p, rel = item
-    with open(p, 'rb') as fh:
-        raw = fh.read()
+    p, rel, raw = item
     body = {'content': base64.b64encode(raw).decode('ascii'), 'encoding': 'base64'}
     st, res = 0, ''
     for attempt in range(5):
@@ -176,42 +230,32 @@ def make_blob(item):
         results[rel] = res['sha']
     else:
         errors.append('%s -> %s %s' % (rel, st, res))
-    if done[0] % 25 == 0 or done[0] == len(files):
-        print('  %d/%d' % (done[0], len(files)))
+    if done[0] % 10 == 0 or done[0] == len(todo):
+        print('  %d/%d' % (done[0], len(todo)))
 
 
-with ThreadPoolExecutor(max_workers=2) as ex:
-    list(ex.map(make_blob, files))
+if todo:
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        list(ex.map(make_blob, todo))
 
 if errors:
     print('  ! %d 个 blob 需重试，转为单线程串行重试...' % len(errors))
-    failed_items = [item for item in files if item[1] not in results]
+    failed_rels = set(e.split(' -> ')[0] for e in errors)
     errors.clear()
-    for item in failed_items:
-        time.sleep(0.4)
-        make_blob(item)
+    for item in todo:
+        if item[1] in failed_rels:
+            time.sleep(0.4)
+            make_blob(item)
 
 if errors:
     print('✗ 有 %d 个 blob 失败：' % len(errors))
     for e in errors[:8]:
         print('   ', e)
     sys.exit(1)
-print('  ✅ %d 个 blob 就绪' % len(results))
+print('  ✅ %d 个 blob 就绪（本次新传 %d）' % (len(results), len(todo)))
 
 # ---------------------------------------------------------------- 建 tree
 print('\n创建 tree ...')
-base_tree_sha = None
-old_map = {}
-if old_sha:
-    _s0, _oc = api('GET', '/repos/%s/%s/git/commits/%s' % (OWNER, REPO, old_sha), timeout=60)
-    if _s0 == 200:
-        base_tree_sha = (_oc.get('tree') or {}).get('sha')
-    if base_tree_sha:
-        _s0, _ot = api('GET', '/repos/%s/%s/git/trees/%s?recursive=1' % (OWNER, REPO, base_tree_sha), timeout=120)
-        if _s0 == 200:
-            for _it in (_ot.get('tree') or []):
-                if _it.get('type') == 'blob':
-                    old_map[_it['path']] = _it['sha']
 local_paths = set(rel for _, rel in files)
 tree = []
 for _p, rel in files:

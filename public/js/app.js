@@ -7045,7 +7045,11 @@ function switchSettingsGroup(name) {
     }
     if (name === 'bangumi' && window.BangumiPanel) window.BangumiPanel.render();   // round173e：Bangumi 同步面板
     // round91：进入「扫描路径」时渲染网盘目录绑定
-    if (name === 'paths') { renderCloudDirBindings(); refreshBiliStatus(); }
+    if (name === 'paths') renderCloudDirBindings();
+    /* v6.9.26：「账号与登录」挂在「数据源」组（B 站/ESJ/文库/Kmoe/夸克 都是源）。
+       旧代码把 refreshBiliStatus() 放在 paths 组，而 B 站面板实际在 sources 组 ——
+       元素永远找不到，这行从上线起就没生效过。 */
+    if (name === 'sources') refreshAccounts();
     // 进入「个性化」时刷新动画卡缩略图（round38）+ 动效库面板（round49）
     if (name === 'customize' && animState.loaded) refreshAnimSettings();
     if (name === 'customize') fxEnsureInit();
@@ -8288,8 +8292,15 @@ async function loadUpdateManual(force) {
 }
 
 /* ================================================================
- * B 站登录态（设置 → 数据源 → 哔哩哔哩）
- * 画质/会员番完全取决于登录态：
+ * 【已弃用 · v6.9.26】B 站旧的手填 SESSDATA 面板
+ * ------------------------------------------------------------------
+ * 已被「账号与登录」（refreshAccounts / accLogin / accSaveManual）取代：
+ * 新面板支持点登录自动抓 Cookie，5 个源统一管理。
+ * 下面三个函数已经没有入口了（biliLoginState / biliCookieInput 元素也删了），
+ * 它们会直接 return。**不要在这里改 B 站登录逻辑**，改 utils/accounts.js。
+ * 保留它们只是因为移除涉及大段中文串，收益低于风险。
+ *
+ * 历史背景（原注释）：画质/会员番完全取决于登录态 ——
  *   未登录 360P(番剧)/720P(投稿) → 登录 1080P+ → 大会员 4K + 会员番
  * ================================================================ */
 let _biliStatusAt = 0;
@@ -8358,6 +8369,177 @@ async function biliLogout() {
     } catch (e) {
         showNotification('退出失败', e.message);
     }
+}
+
+/* ================================================================
+ * 账号与登录（v6.9.26）
+ * ------------------------------------------------------------------
+ * 统一替代三套旧流程：
+ *   · B 站手填 SESSDATA
+ *   · ESJ / 轻小说文库 的 Playwright 验证（发行版里浏览器没打包，根本打不开）
+ *   · Kmoe / 夸克 手填整串 Cookie
+ * 现在一律走 /api/accounts/:id/login：主进程开 Electron 窗口 → 用户正常登录
+ * → 自动抓 Cookie → 后端落盘并当场验证（验证不过就回滚，不留假状态）。
+ * ================================================================ */
+let _accCache = null;
+let _accAt = 0;
+let _accBusy = '';
+
+const ACC_GROUP_LABEL = { anime: '追番', reading: '阅读', cloud: '网盘' };
+
+function accExpireText(ts) {
+    if (!ts) return '';
+    const left = Number(ts) - Date.now();
+    if (!(left > 0)) return '已过期';
+    const d = Math.floor(left / 86400000);
+    if (d >= 2) return d + ' 天后到期';
+    const h = Math.floor(left / 3600000);
+    if (h >= 1) return h + ' 小时后到期';
+    return '不到 1 小时到期';
+}
+
+function accRowHtml(it) {
+    const st = it.status || {};
+    const logged = !!st.loggedIn;
+    let badge = '未登录';
+    let color = 'var(--text-muted)';
+    if (logged) {
+        badge = st.checkedAt ? '已登录' : '已保存 · 未验证';
+        color = 'var(--primary)';
+    } else if (st.error && st.error !== '还没有登录') {
+        badge = '已失效';
+        color = 'var(--danger)';
+    }
+    const bits = [];
+    if (st.user) bits.push(st.user);
+    if (st.detail) bits.push(st.detail);
+    if (logged && st.expiresAt) bits.push(accExpireText(st.expiresAt));
+    if (!logged && st.error && st.error !== '还没有登录') bits.push(st.error);
+    const sub = bits.length ? escapeHtml(bits.join(' · ')) : escapeHtml(it.note || '');
+
+    const btns = [];
+    if (_accBusy === it.id) {
+        btns.push('<span class="cv-acc-wait">窗口已打开，请在弹出的窗口里完成登录…</span>');
+    } else {
+        btns.push('<button type="button" class="btn btn-sm cv-acc-login" onclick="accLogin(\'' + escapeAttr(it.id) + '\')">'
+            + (logged ? '重新登录' : '登录') + '</button>');
+        if (logged) {
+            btns.push('<button type="button" class="btn btn-sm btn-secondary" onclick="accCheck(\'' + escapeAttr(it.id) + '\')">验证</button>');
+            btns.push('<button type="button" class="btn btn-sm btn-secondary" onclick="accLogoutAccount(\'' + escapeAttr(it.id) + '\')">退出</button>');
+        }
+    }
+    return '<div class="cv-acc-row' + (logged ? ' is-on' : '') + '">'
+        + '<div class="cv-acc-main">'
+        + '<div class="cv-acc-name">' + escapeHtml(it.name)
+        + '<span class="cv-acc-tag">' + escapeHtml(ACC_GROUP_LABEL[it.group] || '') + '</span></div>'
+        + '<div class="cv-acc-sub">' + sub + '</div>'
+        + '</div>'
+        + '<div class="cv-acc-side">'
+        + '<span class="cv-acc-badge" style="color:' + color + '">' + badge + '</span>'
+        + '<div class="cv-acc-btns">' + btns.join('') + '</div>'
+        + '</div>'
+        + '</div>';
+}
+
+function renderAccountsList() {
+    const box = document.getElementById('accountsList');
+    if (!box) return;
+    const items = (_accCache && _accCache.items) || [];
+    if (!items.length) { box.innerHTML = '<div class="cv-acc-empty">没有可管理的账号</div>'; return; }
+    let html = '';
+    if (_accCache && !_accCache.bridgeAlive) {
+        html += '<div class="cv-acc-hint">当前环境没有桌面登录窗口（开发模式直跑 server.js），请展开下面「高级」手动填 Cookie。</div>';
+    }
+    html += items.map(accRowHtml).join('');
+    box.innerHTML = html;
+}
+
+/** 拉账号列表。force=true 才真的去各站点验一遍登录态（默认只读本地 Cookie） */
+async function refreshAccounts(force) {
+    const box = document.getElementById('accountsList');
+    if (!box) return;
+    if (!force && _accCache && Date.now() - _accAt < 15000) return;
+    if (force) box.innerHTML = '<div class="cv-acc-empty">正在向各站点验证登录态…</div>';
+    try {
+        const r = await request('/api/accounts' + (force ? '?probe=1' : ''), { timeout: force ? 60000 : 15000 });
+        if (!r || r.code !== 0) throw new Error((r && r.msg) || '接口返回异常');
+        _accCache = r.data || {};
+        _accAt = Date.now();
+        renderAccountsList();
+    } catch (e) {
+        box.innerHTML = '<div class="cv-acc-empty" style="color:var(--danger)">账号列表加载失败：' + escapeHtml(e.message) + '</div>';
+    }
+}
+
+async function accLogin(id) {
+    if (_accBusy) { showNotification('请先完成当前打开的登录窗口'); return; }
+    _accBusy = id;
+    renderAccountsList();
+    try {
+        // 180s 是后端等用户完成登录的上限；前端留 15s 余量
+        const r = await request('/api/accounts/' + encodeURIComponent(id) + '/login', { method: 'POST', timeout: 195000 });
+        if (r && r.code === 0) showNotification('登录成功', r.msg || '登录态已保存');
+        else showNotification('登录未完成', (r && r.msg) || '请重试');
+    } catch (e) {
+        showNotification('登录失败', e.message);
+    } finally {
+        _accBusy = '';
+        _accAt = 0;
+        refreshAccounts(true);
+    }
+}
+
+async function accCheck(id) {
+    try {
+        const r = await request('/api/accounts/' + encodeURIComponent(id) + '/check', { timeout: 30000 });
+        const d = (r && r.data) || {};
+        if (r && r.code === 0 && d.ok) showNotification('登录有效', d.user || d.detail || '站点确认已登录');
+        else showNotification('登录已失效', (d && d.error) || (r && r.msg) || '请重新登录');
+    } catch (e) {
+        showNotification('验证失败', e.message);
+    }
+    _accAt = 0;
+    refreshAccounts(false);
+}
+
+async function accLogoutAccount(id) {
+    if (!confirm('退出后需要重新登录，确定？')) return;
+    try {
+        const r = await request('/api/accounts/' + encodeURIComponent(id) + '/logout', { method: 'POST', timeout: 15000 });
+        if (r && r.code === 0) showNotification('已退出', r.msg || '');
+        else showNotification('退出失败', (r && r.msg) || '');
+    } catch (e) {
+        showNotification('退出失败', e.message);
+    }
+    _accAt = 0;
+    refreshAccounts(true);
+}
+
+async function accSaveManual() {
+    const sel = document.getElementById('accManualTarget');
+    const ta = document.getElementById('accManualCookie');
+    const id = sel ? sel.value : '';
+    const raw = ta ? ta.value.trim() : '';
+    if (!id) { showNotification('请选择要保存到哪个源'); return; }
+    if (!raw) { showNotification('请先粘贴 Cookie'); return; }
+    try {
+        const r = await request('/api/accounts/' + encodeURIComponent(id) + '/cookie', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cookie: raw }),
+            timeout: 30000,
+        });
+        if (r && r.code === 0) {
+            showNotification('已保存并验证通过', r.msg || '');
+            if (ta) ta.value = '';
+        } else {
+            showNotification('保存失败', (r && r.msg) || '');
+        }
+    } catch (e) {
+        showNotification('保存失败', e.message);
+    }
+    _accAt = 0;
+    refreshAccounts(true);
 }
 
 function openUpdateManualRelease() {
@@ -9133,28 +9315,37 @@ function renderSettings(config) {
                         </p>
                     </div>
 
-                    <!-- B 站（哔哩哔哩）：作为在线源接入，画质/会员番取决于登录态。
-                         未登录最高 720P（UGC）/ 360P（番剧）；填 SESSDATA 后 1080P+，会员番需大会员。 -->
+                    <!-- v6.9.26：账号与登录 —— 统一入口。
+                         点「登录」由 Electron 主进程开窗口（自带 Chromium），
+                         用户在窗口里正常登录 → 自动抓 Cookie 落盘，不用再翻 F12 复制 SESSDATA。
+                         旧的手填通道保留在「高级」折叠区里当兜底。 -->
                     <div class="settings-group">
-                        <div class="settings-group-title">📺 哔哩哔哩（B站）</div>
-                        <div class="settings-item">
-                            <label>登录状态</label>
-                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                                <span id="biliLoginState" style="font-size:12.5px;color:var(--text-muted);">检查中…</span>
-                                <button type="button" class="btn btn-sm btn-secondary" onclick="refreshBiliStatus(true)" style="font-size:12px;">刷新</button>
-                                <button type="button" class="btn btn-sm btn-secondary" onclick="biliLogout()" style="font-size:12px;">退出登录</button>
-                            </div>
+                        <div class="settings-group-title" style="display:flex;align-items:center;justify-content:space-between;">
+                            <span>🔑 账号与登录</span>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="refreshAccounts(true)" style="font-size:12px;">↻ 刷新</button>
                         </div>
-                        <div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px;">
-                            <label style="margin-bottom:2px;">SESSDATA / Cookie</label>
-                            <textarea id="biliCookieInput" rows="2" placeholder="粘贴整段 Cookie（SESSDATA=...; bili_jct=...），或只填 SESSDATA 的值" style="width:100%;box-sizing:border-box;font:12.5px/1.5 var(--font-mono);padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-elevated);color:var(--text);resize:vertical;"></textarea>
-                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                                <button type="button" class="btn btn-sm" style="background:var(--primary);color:var(--on-primary,#fff);" onclick="biliSaveLogin()">保存并验证</button>
-                                <span class="settings-hint-tip" style="font-size:11.5px;color:var(--text-muted);">
-                                    取法：浏览器登录 B 站 → F12 → Application → Cookies → bilibili.com → 复制 SESSDATA
-                                </span>
-                            </div>
+                        <p style="font-size:12px;color:var(--text-muted);margin:6px 0 2px;">
+                            登录一次长期保持。点「登录」会弹出一个应用内窗口，在里面正常登录即可；
+                            抓到登录 Cookie 后会自动保存并当场验证，验证不过不会留下假状态。
+                        </p>
+                        <div id="accountsList" class="cv-acc-list">
+                            <div class="cv-acc-empty">加载中…</div>
                         </div>
+                        <details class="cv-acc-advanced">
+                            <summary>高级：手动填 Cookie（登录窗打不开时用）</summary>
+                            <div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px;margin-top:8px;">
+                                <textarea id="accManualCookie" rows="2" placeholder="粘贴整段 Cookie（SESSDATA=...; bili_jct=...）" class="cv-acc-textarea"></textarea>
+                                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                    <select id="accManualTarget" class="settings-input" style="max-width:180px;font-size:12.5px;">
+                                        <option value="bilibili">哔哩哔哩</option>
+                                        <option value="kmoe">Kmoe 漫画</option>
+                                        <option value="quark">夸克网盘</option>
+                                    </select>
+                                    <button type="button" class="btn btn-sm" style="background:var(--primary);color:var(--on-primary,#fff);" onclick="accSaveManual()">保存并验证</button>
+                                    <span style="font-size:11.5px;color:var(--text-muted);">B 站取法：F12 → Application → Cookies → bilibili.com → SESSDATA</span>
+                                </div>
+                            </div>
+                        </details>
                     </div>
 
                     <div class="settings-group">

@@ -133,7 +133,8 @@ const TYPE_LABEL = {
     dbHeal: '数据库自愈',
     update: '应用更新',
     operation: '操作反馈',
-    animeUpdate: '追番更新'
+    animeUpdate: '追番更新',
+    account: '账号提醒'      // v6.9.26：登录态失效提醒（点进去可回设置重新登录）
 };
 
 router.get('/groups', (req, res) => {

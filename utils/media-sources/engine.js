@@ -239,7 +239,11 @@ function setDisabledSources(ids) {
 
 // round185 A2：人机验证过后的 cookie。过验证用的是有头浏览器（见 verify.js），
 // 过完把 storageState 的 cookies 落盘，之后 fetch 请求自动带上——否则用户白过一遍验证。
-const COOKIE_DIR = path.join(__dirname, '..', '..', 'data', 'media-sources', 'cookies');
+// v6.9.26：加 CV_COOKIE_DIR 覆盖口，验收脚本据此把 cookie 写进临时目录，
+//          不会覆盖用户真实的登录态（与 CV_CACHE_ROOT 同一套思路）。
+const COOKIE_DIR = process.env.CV_COOKIE_DIR
+    ? path.resolve(String(process.env.CV_COOKIE_DIR))
+    : path.join(__dirname, '..', '..', 'data', 'media-sources', 'cookies');
 
 function cookieFileOf(sourceId) {
     return path.join(COOKIE_DIR, encodeURIComponent(String(sourceId)) + '.json');
