@@ -519,6 +519,7 @@ app.use('/api/series', require('./routes/series-catalog'));   // v6.9.18：三�
 app.use('/api/series', require('./routes/series-search'));   // v6.9.2：追番页在线番剧库搜索（须在主 router 的 /:id 前）
 app.use('/api/series', require('./routes/series'));   // round173：追番数据层（series/season/episode/follows/progress）
 app.use('/api/online', require('./routes/online'));  // 手机端「在线优先」聚合门面（继续观看跨媒体聚合）
+app.use('/api/bilibili', require('./routes/bilibili'));  // B站登录态管理（搜索/播放走 media-source 的 bilibili factory）
 app.use('/api/wiki', require('./routes/wiki'));       // v4：萌娘百科资料页（搜索/正文清洗/镜像降级）
 app.use('/api/gamekee', require('./routes/gamekee')); // v4：GameKee 资料页（/v1 JSON + 正文清洗）
 app.use('/api/galgame', require('./routes/galgame')); // v4：GALGAME 资料库（Kungal/InariGal）

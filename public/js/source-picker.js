@@ -23,6 +23,7 @@
         'maccms': '苹果CMS',
         'rss': 'BT/RSS',
         'alist': 'AList 私有源',
+        'bilibili': '哔哩哔哩',
     };
 
     let host = null;

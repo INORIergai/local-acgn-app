@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.24'
+TAG = 'v6.9.25'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,17 +35,18 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.24：追番搜索加次元城源（修复「次元城能搜到、应用搜不到」）
+COMMIT_MSG = """v6.9.25：B站（哔哩哔哩）作为在线源接入
 
-- 根因：追番在线搜索只走 Bangumi，本机 bgm.tv 常超时且当季新番收录不全
-- 新增 utils/cycanime-search.js：次元城 /api/videos/search（端点写死，关键词只进
-  searchParams），作为追番搜索的第一源，Bangumi 降为兜底
-- 结果落库为 series（provider=cycanime + providerId=video_id），与周表导入收敛到同一行
-- 搜索面板源标签改为动态显示（原来写死「Bangumi」，实际数据可能来自次元城）
-- 主搜索框 0 结果时新增「在追番库搜索「xxx」」按钮（主搜索只搜本地库，
-  当季新番本地往往还没有，给一条在线搜索的出路）
+- 新增 utils/bilibili.js：wbi 签名搜索（番剧 PGC）+ 用户上传搜索（UGC）
+  + 番剧详情/分P + playurl（fnval=1 合流 mp4，可直接走现有 seg 代理）
+- 新增 utils/bilibili-source.js：把 B 站做成 media-source factory（bili:// scheme）
+  → 追番页/番剧解析页/源选择器自动支持，无需改播放器
+- 新增 routes/bilibili.js：登录态管理（填 SESSDATA / 验证 / 退出）
+- 设置 → 数据源 加「哔哩哔哩」配置区（画质提示 + 登录状态）
+- 实测：未登录 UGC 720P / 番剧 360P 可播；填 SESSDATA 后 1080P+，会员番需大会员
+- 别名/缩词搜索可命中（「女神大人」→ 完整标题）
 
-版本：6.9.24"""
+版本：6.9.25"""
 
 
 def get_token():

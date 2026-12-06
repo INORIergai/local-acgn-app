@@ -7045,7 +7045,7 @@ function switchSettingsGroup(name) {
     }
     if (name === 'bangumi' && window.BangumiPanel) window.BangumiPanel.render();   // round173e：Bangumi 同步面板
     // round91：进入「扫描路径」时渲染网盘目录绑定
-    if (name === 'paths') renderCloudDirBindings();
+    if (name === 'paths') { renderCloudDirBindings(); refreshBiliStatus(); }
     // 进入「个性化」时刷新动画卡缩略图（round38）+ 动效库面板（round49）
     if (name === 'customize' && animState.loaded) refreshAnimSettings();
     if (name === 'customize') fxEnsureInit();
@@ -8287,6 +8287,79 @@ async function loadUpdateManual(force) {
     return updManualCache;
 }
 
+/* ================================================================
+ * B 站登录态（设置 → 数据源 → 哔哩哔哩）
+ * 画质/会员番完全取决于登录态：
+ *   未登录 360P(番剧)/720P(投稿) → 登录 1080P+ → 大会员 4K + 会员番
+ * ================================================================ */
+let _biliStatusAt = 0;
+
+async function refreshBiliStatus(force) {
+    const el = document.getElementById('biliLoginState');
+    if (!el) return;
+    // 进设置页会调一次，10 秒内不重复打接口
+    if (!force && Date.now() - _biliStatusAt < 10000) return;
+    _biliStatusAt = Date.now();
+    el.textContent = '检查中…';
+    el.style.color = 'var(--text-muted)';
+    try {
+        const r = await request('/api/bilibili/status', { timeout: 20000 });
+        const d = (r && r.data) || {};
+        if (d.isLogin) {
+            el.textContent = '已登录 · ' + (d.uname || '') + ' · ' + (d.vipLabel || '') + '（' + d.qualityHint + '）';
+            el.style.color = 'var(--primary)';
+        } else if (d.hasCookie) {
+            el.textContent = 'Cookie 已失效（' + (d.error || 'B站判定未登录') + '）';
+            el.style.color = 'var(--danger)';
+        } else {
+            el.textContent = '未登录 · ' + (d.qualityHint || '最高 720P / 360P');
+            el.style.color = 'var(--text-muted)';
+        }
+    } catch (e) {
+        el.textContent = '状态查询失败：' + e.message;
+        el.style.color = 'var(--danger)';
+    }
+}
+
+async function biliSaveLogin() {
+    const ta = document.getElementById('biliCookieInput');
+    const el = document.getElementById('biliLoginState');
+    const raw = ta ? ta.value.trim() : '';
+    if (!raw) { showNotification('请先粘贴 Cookie / SESSDATA'); return; }
+    if (el) { el.textContent = '验证中…'; el.style.color = 'var(--text-muted)'; }
+    try {
+        const r = await request('/api/bilibili/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cookie: raw }),
+            timeout: 25000
+        });
+        if (r && r.code === 0) {
+            showNotification('B站登录成功', r.msg || '');
+            if (ta) ta.value = '';
+            _biliStatusAt = 0;
+            refreshBiliStatus(true);
+        } else {
+            showNotification('保存失败', (r && r.msg) || '未知错误');
+            _biliStatusAt = 0;
+            refreshBiliStatus(true);
+        }
+    } catch (e) {
+        showNotification('保存失败', e.message);
+    }
+}
+
+async function biliLogout() {
+    try {
+        const r = await request('/api/bilibili/logout', { method: 'POST', timeout: 15000 });
+        showNotification('已退出', (r && r.msg) || '');
+        _biliStatusAt = 0;
+        refreshBiliStatus(true);
+    } catch (e) {
+        showNotification('退出失败', e.message);
+    }
+}
+
 function openUpdateManualRelease() {
     const repo = (updManualCache && updManualCache.repo) || 'INORIergai/local-acgn-app';
     window.open('https://github.com/' + repo + '/releases/latest', '_blank');
@@ -9058,6 +9131,30 @@ function renderSettings(config) {
                         <p style="font-size:12px;color:var(--text-muted);margin:6px 0 2px;">
                             自由勾选追番搜源要问哪些站点（含 Kazumi 规则源）。关掉的源不参与聚合搜索，随时可再打开。设置与追番页顶部的「🔌 在线源」是同一份配置。
                         </p>
+                    </div>
+
+                    <!-- B 站（哔哩哔哩）：作为在线源接入，画质/会员番取决于登录态。
+                         未登录最高 720P（UGC）/ 360P（番剧）；填 SESSDATA 后 1080P+，会员番需大会员。 -->
+                    <div class="settings-group">
+                        <div class="settings-group-title">📺 哔哩哔哩（B站）</div>
+                        <div class="settings-item">
+                            <label>登录状态</label>
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <span id="biliLoginState" style="font-size:12.5px;color:var(--text-muted);">检查中…</span>
+                                <button type="button" class="btn btn-sm btn-secondary" onclick="refreshBiliStatus(true)" style="font-size:12px;">刷新</button>
+                                <button type="button" class="btn btn-sm btn-secondary" onclick="biliLogout()" style="font-size:12px;">退出登录</button>
+                            </div>
+                        </div>
+                        <div class="settings-item" style="flex-direction:column;align-items:stretch;gap:6px;">
+                            <label style="margin-bottom:2px;">SESSDATA / Cookie</label>
+                            <textarea id="biliCookieInput" rows="2" placeholder="粘贴整段 Cookie（SESSDATA=...; bili_jct=...），或只填 SESSDATA 的值" style="width:100%;box-sizing:border-box;font:12.5px/1.5 var(--font-mono);padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-elevated);color:var(--text);resize:vertical;"></textarea>
+                            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                <button type="button" class="btn btn-sm" style="background:var(--primary);color:var(--on-primary,#fff);" onclick="biliSaveLogin()">保存并验证</button>
+                                <span class="settings-hint-tip" style="font-size:11.5px;color:var(--text-muted);">
+                                    取法：浏览器登录 B 站 → F12 → Application → Cookies → bilibili.com → 复制 SESSDATA
+                                </span>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="settings-group">

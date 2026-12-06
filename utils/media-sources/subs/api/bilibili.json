@@ -1,0 +1,10 @@
+{
+  "factoryId": "bilibili",
+  "version": 1,
+  "arguments": {
+    "name": "哔哩哔哩",
+    "description": "B站番剧（PGC）+ 用户上传（UGC）。未登录可播 360P~720P；在设置里填 SESSDATA 后可 1080P+（会员番需大会员）。",
+    "tier": 1,
+    "media": "anime"
+  }
+}

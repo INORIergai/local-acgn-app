@@ -683,6 +683,8 @@ async function searchOn(source, keyword, opts = {}) {
        搜索语义与公网源不同：AList 没有全文搜索，这里按关键词过滤目录/文件名
        （大小写不敏感），命中才返回，所以「搜不到」是常态而不是故障。 */
     if (source.factoryId === 'alist') return searchOnAlist(source, keyword, opts);
+    /* B站（bilibili.com）：番剧(PGC) + 用户上传(UGC)，内部 bili:// URL scheme */
+    if (source.factoryId === 'bilibili') return require('../bilibili-source').searchOn(source, keyword, opts);
     if (source.factoryId === 'kazumi') {
         // Kazumi 原生规则：XPath 或 JSON API，规则形态由 source.def 顶层字段决定
         const kz = require('./kazumi');
@@ -1112,6 +1114,7 @@ async function episodesOf(source, detailUrl, opts = {}) {
     /* v6.9.9：MacCMS 分集 —— 从详情接口的 vod_play_url 解析（$$$ 线路 / # 分集 / $ 名称） */
     if (source.factoryId === 'maccms') return episodesOfMacCms(source, detailUrl, opts);
     if (source.factoryId === 'alist') return episodesOfAlist(source, detailUrl, opts);
+    if (source.factoryId === 'bilibili') return require('../bilibili-source').episodesOf(source, detailUrl, opts);
     if (source.factoryId === 'kazumi') {
         const kz = require('./kazumi');
         const r = await kz.episodes(source.def, detailUrl, { grab, timeout: opts.timeout || 15000 });
@@ -1413,6 +1416,7 @@ async function resolveVideo(source, episodeUrl, opts = {}) {
        但它长得像视频直链，若不先分流，会被下面的 isDirectVideo 短路成
        「直接把这个路径当流地址」→ 播放器拿到一个相对路径必然失败（实测踩过）。 */
     if (source.factoryId === 'alist') return resolveVideoAlist(source, episodeUrl, opts);
+    if (source.factoryId === 'bilibili') return require('../bilibili-source').resolveVideo(source, episodeUrl, opts);
     /* v6.9.18：MacCMS 的 vod_play_url 大多直接就是 m3u8/mp4 直链。
        以前这里仍当成「播放页」去请求，然后拿站点规则里的地址正则去 HTML 里抠 ——
        MacCMS 源没有 matchVideo 规则，于是永远返回「该源没有配置地址正则」，
@@ -1708,7 +1712,7 @@ const SUB_REPO_RAW = 'https://raw.githubusercontent.com/creamycake-anime/animeko
  * 本 engine 只理解下列 factory 的最高版本；上游若发布更高版本的定义，
  * 说明格式已变、本引擎解析会出错，必须跳过而不是写进 override 覆盖可用源。
  * 无版本字段的旧定义仍接受（向后兼容）。 */
-const FACTORY_MAX_VERSION = Object.freeze({ 'web-selector': 2, 'json-api': 1, rss: 1 });
+const FACTORY_MAX_VERSION = Object.freeze({ 'web-selector': 2, 'json-api': 1, rss: 1, bilibili: 1 });
 function schemaSupported(def) {
     if (!def || typeof def !== 'object') return false;
     const factory = String(def.factoryId || def.factory || '');
@@ -1733,7 +1737,8 @@ const REQUIRED_FIELDS = Object.freeze({
     'json-api': ['arguments.searchConfig.baseUrl'],
     rss: ['arguments.searchConfig.searchUrl'],
     'web-selector': ['arguments.searchConfig.searchUrl'],
-    alist: ['arguments.base']
+    alist: ['arguments.base'],
+    bilibili: ['arguments.name']
 });
 const REQUIRED_FIELDS_KAZUMI = Object.freeze(['name', 'baseURL']);   // 搜索字段二选一，见 requiredFieldsError
 

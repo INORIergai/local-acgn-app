@@ -291,8 +291,11 @@ router.get('/episodes', async (req, res) => {
     const url = String(req.query.url || '');
     const s = engine.getSource(id);
     if (!s) return res.json({ code: -1, msg: '未知源：' + id });
-    if (!/^https?:\/\//i.test(url)) return res.json({ code: -1, msg: '地址不合法' });
-    if (hostBlocked(url)) return res.json({ code: -1, msg: '地址不合法（内网/保留地址）' });
+    /* bili:// 是 B 站源专用的内部 scheme（只在本进程解析，不发网络请求）。
+       只放行 bilibili factory 自己的结果页；其它源一律按原规则校验 http(s) + 非私网。 */
+    const internalBili = s.factoryId === 'bilibili' && /^bili:\/\//i.test(url);
+    if (!internalBili && !/^https?:\/\//i.test(url)) return res.json({ code: -1, msg: '地址不合法' });
+    if (!internalBili && hostBlocked(url)) return res.json({ code: -1, msg: '地址不合法（内网/保留地址）' });
     const r = await engine.episodesOf(s, url, { timeout: 15000 });
     res.json({ code: 0, data: { sourceId: id, sourceName: s.name, url, episodes: r.episodes, error: r.error || '' } });
 });
@@ -306,8 +309,10 @@ router.get('/resolve', async (req, res) => {
         const url = String(req.query.url || '');
         const s = engine.getSource(id);
         if (!s) return res.json({ code: -1, msg: '未知源：' + id });
-        if (!/^https?:\/\//i.test(url)) return res.json({ code: -1, msg: '地址不合法' });
-        if (hostBlocked(url)) return res.json({ code: -1, msg: '地址不合法（内网/保留地址）' });
+        // 同上：bili:// 只放行 bilibili factory
+        const internalBili = s.factoryId === 'bilibili' && /^bili:\/\//i.test(url);
+        if (!internalBili && !/^https?:\/\//i.test(url)) return res.json({ code: -1, msg: '地址不合法' });
+        if (!internalBili && hostBlocked(url)) return res.json({ code: -1, msg: '地址不合法（内网/保留地址）' });
 
         // browser=0 → 只用静态正则（快，但多数现代站点抽不到）；默认失败时开浏览器兜底
         const r = await engine.resolveVideo(s, url, {
