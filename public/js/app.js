@@ -15209,6 +15209,8 @@ function switchView(view) {
     // round173b：离开追番页时收起独立视图 + 卸载事件监听（避免点别的视图还触发追番的委托）
     /* v6.9.9：追番与追剧共用同一个视图实例，离开任一个都要收起 */
     if (view !== 'series' && view !== 'drama' && view !== 'comicdrama' && window.SeriesView && typeof window.SeriesView.hide === 'function') window.SeriesView.hide();
+    // v6.9.27：离开红果短剧时收起视图并停掉播放/解密轮询
+    if (view !== 'hongguo' && window.HongguoView && typeof window.HongguoView.hide === 'function') window.HongguoView.hide();
     // v4：次元资料两个独立视图同理
     if (view !== 'wiki' && window.WikiView && typeof window.WikiView.hide === 'function') window.WikiView.hide();
     if (view !== 'gamekee' && window.GameKeeView && typeof window.GameKeeView.hide === 'function') window.GameKeeView.hide();
@@ -15397,6 +15399,13 @@ function switchView(view) {
             if (window.SeriesView && window.SeriesView.show) {
                 window.SeriesView.show({ type: 'comicdrama' });
             }
+            break;
+        // v6.9.27：红果短剧（免费免登录，独立视图；协议来自开源 openhongguo）
+        case 'hongguo':
+            document.getElementById('sortSelect').parentElement.style.display = 'none';
+            hideGallery();
+            updateToolbarTitle('🟥 红果短剧');
+            if (window.HongguoView && window.HongguoView.show) window.HongguoView.show();
             break;
         // v4：次元资料（萌娘百科 / GameKee）—— 独立视图，原生排版远程正文
         case 'wiki':

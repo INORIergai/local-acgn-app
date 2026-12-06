@@ -208,6 +208,45 @@ function exportAndroid() {
     console.log(`  ✓ android-dist/ → payload/android-dist/（${copied} 个文件，跳过 ${skipped} 个历史 APK）`);
 }
 
+/**
+ * 同步缺失的生产依赖（v6.9.27）
+ * ------------------------------------------------------------------
+ * payload/node_modules 不是每次重建的（cleanExcept 会刻意保留它，
+ * 因为里面的 better-sqlite3 是按 Electron ABI 编的，重装会坏）。
+ * 代价是：**新增 npm 依赖不会自动进包** —— 实测 v6.9.27 在根目录
+ * 装了 openhongguo，payload 里没有，打出来的 EXE 一 require 就崩。
+ *
+ * 这里按根 package.json 的 dependencies 逐个检查，缺的从根 node_modules 复制。
+ * 只处理顶层包名：本项目生产依赖都是扁平安装，够用；将来若引入带嵌套
+ * 依赖的包，需要改成按 npm tree 展开。
+ */
+function syncMissingProdDeps() {
+    let rootPkg = {};
+    try {
+        rootPkg = JSON.parse(fs.readFileSync(path.join(SRC, 'package.json'), 'utf8'));
+    } catch (e) {
+        console.warn('  ⚠️ 读不到根 package.json，跳过依赖同步');
+        return;
+    }
+    const deps = Object.keys(rootPkg.dependencies || {});
+    const dstNM = path.join(DST, 'node_modules');
+    fs.mkdirSync(dstNM, { recursive: true });
+    const added = [];
+    for (const name of deps) {
+        const srcDir = path.join(SRC, 'node_modules', name);
+        const dstDir = path.join(dstNM, name);
+        if (!fs.existsSync(srcDir)) continue;
+        if (fs.existsSync(dstDir)) continue;
+        copyDir(srcDir, dstDir);
+        added.push(name);
+    }
+    if (added.length) {
+        console.log('  ✓ 补齐缺失的生产依赖：' + added.join(', '));
+    } else {
+        console.log('  ✓ 生产依赖齐全（' + deps.length + ' 个）');
+    }
+}
+
 function main() {
     console.log('清理旧导出（保留 node_modules）...');
     fs.mkdirSync(DST, { recursive: true });
@@ -215,6 +254,7 @@ function main() {
 
     console.log('复制白名单目录/文件 ...');
     for (const d of COPY_DIRS) copyDir(path.join(SRC, d), path.join(DST, d));
+    syncMissingProdDeps();
     for (const f of COPY_FILES) {
         const s = path.join(SRC, f);
         if (fs.existsSync(s)) copyFileSanitized(s, path.join(DST, f));

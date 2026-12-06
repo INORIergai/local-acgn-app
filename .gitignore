@@ -32,6 +32,10 @@ config.test.json
 quark-cookie.json
 *cookie*.json
 
+# ===== 运行时数据（设备档案 / 缓存 / 用户自建源）=====
+# data/hongguo/anonymous.json 是红果匿名设备档案，等同于登录态，绝不入库
+data/
+
 # ===== 系统 / 编辑器 =====
 .DS_Store
 Thumbs.db

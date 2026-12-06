@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.26'
+TAG = 'v6.9.27'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,25 +36,26 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.26：一键登录 —— 统一账号中心（Electron 窗口抓 Cookie）
+COMMIT_MSG = """v6.9.27：红果短剧接入（免登录 + CENC 解密）
 
-- 新增 utils/accounts.js：统一账号注册表（B站/ESJ Zone/轻小说文库/Kmoe/夸克）
-  + 每个源的登录有效性探针（nav / my / u.php / 主页退出入口 / 网盘接口）
-- 新增 routes/accounts.js：/api/accounts 列表、/:id/login|cookie|logout|check
-- packaging/main.js 新增「登录桥」：点登录 → 主进程开 Electron 窗口
-  → 用户正常登录 → 自动抓 Cookie 写回 → 后端落盘并当场验证
-  · 替代原来基于 Playwright 的 verify.js —— **浏览器本体没打包进 EXE**，
-    安装版点「验证登录」一直报 Executable doesn't exist，等于坏的
-  · 桥目录 RUNTIME/login-bridge/，与 pending-switch.json 同一套文件桥模式
-  · 所有桥路径经白名单 + resolve/startsWith 边界校验
-- 设置 → 数据源 → 「账号与登录」：5 个源统一列表，徽标显示已登录/已失效，
-  支持登录/重新登录/验证/退出；保留「高级：手动填 Cookie」兜底
-- 新增 utils/accounts-keepalive.js：启动 10 分钟后首检、之后每 12 小时一次，
-  登录失效写一条「账号提醒」通知（24 小时内不重复）
-- 阅读源列表的 🔑 登录也改成优先走新登录桥，旧 Playwright 通道降级为开发树兜底
-- engine.js 新增 CV_COOKIE_DIR 覆盖口（验收隔离用）
+- 新增 utils/hongguo.js：openhongguo SDK（Go→WASM）封装 —— 匿名设备、免登录
+- 新增 utils/hongguo-play.js：ffmpeg CENC 解密 + LRU 缓存
+  · copy 模式（HEVC 直出，实测 2.9MB/1.1s）与 h264 降级（9.2MB/1.7s）两条路
+  · 缓存上限 2GB，超出按 mtime 删最旧
+- 新增 utils/hongguo-cover.js：红果封面是 HEIC，后端转 JPEG 并缓存（白名单域名）
+- 新增 routes/hongguo.js：status/search/covers/series/episodes/danmaku/
+  prepare/prepare-status/stream/reset-device/cache
+- 新增 public/js/hongguo-view.js + css/hongguo.css：独立视图
+  （搜索→详情→分集→播放，自带 video 层与断点续播）
+- server.js 挂载 /api/hongguo；侧栏加「🟥 红果短剧」入口
+- prepare-export.js 新增 syncMissingProdDeps()：**新增 npm 依赖不会自动进包**
+  （payload/node_modules 是保留而非重建），这里按 dependencies 补齐
+- .gitignore 加 data/（红果匿名设备档案等同登录态）
 
-版本：6.9.26"""
+调研：docs/reports/mydouyin-reverse-engineering-2026-12-06.md
+验收：.runtime/verify-hongguo.js 86 项
+
+版本：6.9.27"""
 
 
 def get_token():

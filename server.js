@@ -520,6 +520,7 @@ app.use('/api/series', require('./routes/series-search'));   // v6.9.2：追番�
 app.use('/api/series', require('./routes/series'));   // round173：追番数据层（series/season/episode/follows/progress）
 app.use('/api/online', require('./routes/online'));  // 手机端「在线优先」聚合门面（继续观看跨媒体聚合）
 app.use('/api/bilibili', require('./routes/bilibili'));  // B站登录态管理（搜索/播放走 media-source 的 bilibili factory）
+app.use('/api/hongguo', require('./routes/hongguo'));    // v6.9.27：红果短剧（openhongguo WASM，匿名免登录 + CENC 解密）
 app.use('/api/accounts', require('./routes/accounts'));   // v6.9.26：统一账号/一键登录（Electron 窗口抓 Cookie，替代未打包的 Playwright）
 app.use('/api/wiki', require('./routes/wiki'));       // v4：萌娘百科资料页（搜索/正文清洗/镜像降级）
 app.use('/api/gamekee', require('./routes/gamekee')); // v4：GameKee 资料页（/v1 JSON + 正文清洗）

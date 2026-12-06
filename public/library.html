@@ -213,6 +213,8 @@
     <link rel="stylesheet" href="css/round173-mobile-v6.css">
     <link rel="stylesheet" href="css/app-shell.css">
     <link rel="stylesheet" href="css/workspace.css">
+    <!-- v6.9.27：红果短剧视图 -->
+    <link rel="stylesheet" href="css/hongguo.css">
     <!-- ★ round190：中窗口排版与细节打磨（脉搏台账 2×2 / 聊天头副标题 / md 代码块 / 小按钮） -->
     <link rel="stylesheet" href="css/round190-polish.css">
     <link rel="stylesheet" href="css/palette.css">
@@ -446,6 +448,10 @@
                 <!-- v6.9.10：追漫剧（动画剧集 / 漫剧） -->
                 <div class="nav-item" data-view="comicdrama">
                     <span>🎭 追漫剧</span>
+                </div>
+                <!-- v6.9.27：红果短剧（免费免登录，独立视图；协议来自开源 openhongguo） -->
+                <div class="nav-item" data-view="hongguo">
+                    <span>🟥 红果短剧</span>
                 </div>
                 <div class="nav-item" data-view="comic">
                     <span>📚 漫画库</span>
@@ -902,6 +908,8 @@
 
             <!-- round173b：追番页独立视图容器 -->
             <div id="seriesView" style="display:none;"></div>
+            <!-- v6.9.27：红果短剧独立视图（自包含：搜索/详情/解密播放） -->
+            <div id="hongguoView" class="hg-view" style="display:none;"></div>
             <!-- v6.9.9：追剧（与追番同一套视图，type=drama / 多源搜 MacCMS 剧集源） -->
             <div id="dramaView" style="display:none;"></div>
             <!-- v6.9.10：追漫剧（动画剧集/漫剧，type=comicdrama） -->
@@ -1543,6 +1551,8 @@
     <script src="js/app-shell.js"></script>
     <!-- round173b：追番页模块（必须在 app.js 之后，供 switchView('series') 调用） -->
     <script src="js/series-view.js"></script>
+    <!-- v6.9.27：红果短剧视图（自包含，switchView('hongguo') 调用） -->
+    <script src="js/hongguo-view.js"></script>
     <!-- v4：次元资料（萌娘百科 / GameKee），同样在 app.js 之后 -->
     <script src="js/wiki-hub.js"></script>
     <script src="js/galgame-view.js"></script>
