@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.30'
+TAG = 'v6.9.31'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,30 +36,36 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.30：登录态判据修正 + 网盘入口可见 + 本机浏览器兜底
+COMMIT_MSG = """v6.9.31：B 站影视全面接入（电影/电视剧/纪录片/综艺）
 
-修 bug：
-- Kmoe「登录了还显示未登录」：probe 判据写成「主页有 退出/logout」，实测 kzo.moe
-  连登录后都没有这两个词。改成和 utils/crawler/kmoe.js 的 checkLogin() 同一套：
-  主页出现 `/u/` + `主頁`。登录页也从主页改到 `/login.php`（真正的表单登录页）
-- ESJ「打开是黑的」：不是渲染问题，是 www.esjzone.cc 国内 DNS 被污染
-  （解析到 199.59.149.204 假 IP），连接建不起来 → Electron 停在
-  chrome-error://chromewebdata/，body 为空、背景透明 = 纯黑窗口。
-  修法：packaging/main.js 登录窗加 did-fail-load，把错误码翻译成人话
-  （-118 超时/-105 解析失败/-101 被重置…），并在窗口里渲染说明页 +
-  「配代理」「手动填 Cookie」两条出路
+- utils/bilibili.js 新增：
+  · searchFt()：search_type=media_ft（影视），返回 seasonType 2电影/3纪录/5电视剧/7综艺
+  · getIndex()：pgc/season/index/result —— 支持 area/style_id/year/release_date/
+    season_status/order/sort，等价于 B 站官方索引页的筛选
+  · getIndexConditions()：筛选选项（缓存 6h；不传 type=1 会 -400）
+  · getSeasonFull()：完整详情（评分/地区/类型/演职员/多季/权限），
+    只保留 section_type=0 的正片，集名走 show_title||long_title||title
+  · detectPreview()：★ 双判据识别「试看片段」
+    （is_preview=1 或 durl 总长 < timelength*0.95）
+- 修 bug：playPgc/playUgc 之前只判断「有没有 durl」，大会员内容在未登录时
+  会静默播 3~6 分钟试看就断（用户以为播放器坏了）。
+  现在 isPreview/previewMs/fullMs/acceptQuality 一路透传到 /resolve 和前端提示。
+  实测《让子弹飞》完整 7915s、试看 361s，判定准确。
+- 修 bug：engine.loadSources 里 `media: isMacCms ? ... : 'anime'` 写死，
+  导致源定义的 arguments.media 被忽略 → 新增影视源挂不到追剧页
+- 新增 utils/media-sources/subs/api/bilibili-ft.json（media=drama, scope=ft）
+- bilibili-source.js：
+  · searchOn 按 scope 分流（ft → searchFt + searchUgc）
+  · 新增 bili://season/<id> scheme（与 bangumi 等价，语义区分影视）
+  · episodesOf 改用 getSeasonFull，集时长毫秒→秒
+  · resolveVideo 透传 isPreview/previewSeconds/fullSeconds/acceptQuality
+- routes/media-source.js /resolve 返回 preview/previewSeconds/fullSeconds/
+  quality/acceptQuality
+- public/js/series-view.js 播放前对试看内容弹明确提示
 
-新能力：
-- 网盘来源页：123 云盘/百度网盘 未授权时也显示卡片（原来只有已授权才渲染，
-  用户以为不支持），点「去授权」跳到 settings→cookies 的授权区
-- 账号中心新增「用本机浏览器验证」：复用 userId 本机 Chrome/Edge/ego-lite 的
-  登录态与真实指纹（utils/crawler/user-browser.js 早就有这个能力，只是没接过来）
-  · 只走 GET /:id/check?viaBrowser=1 显式触发
-  · 不进自动巡检 —— 它会 spawn 有头浏览器，放巡检里会把「检查登录状态」挂住
+验收：.runtime/verify-bili-api.js 55 项全绿（含试看识别端到端实测）
 
-验收：verify-accounts 78 / verify-bili-quality 9 / verify-hongguo 102 全绿
-
-版本：6.9.30"""
+版本：6.9.31"""
 
 
 def get_token():

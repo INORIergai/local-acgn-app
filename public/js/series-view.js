@@ -1554,10 +1554,22 @@
             window.__svSeason = season;
             window.__svPlayingEpisode = p.id || 0;
             window.__svPlayingTitle = season.title;
+            /* v6.9.31：B 站大会员内容在未登录/非会员时只给 3~6 分钟试看。
+               必须明确告知，否则用户看到 6 分钟突然停住会以为播放器坏了。 */
+            if (d.data && d.data.preview) {
+                const secs = Number(d.data.previewSeconds) || 0;
+                const full = Number(d.data.fullSeconds) || 0;
+                const mm = secs ? Math.round(secs / 60) : 0;
+                notify('本集为大会员试看',
+                    (mm ? ('只能播放前 ' + mm + ' 分钟') : '只能播放试看片段')
+                    + (full ? ('（完整约 ' + Math.round(full / 60) + ' 分钟）') : '')
+                    + ' · 登录大会员账号后可看完整');
+            }
             closeDetail();
             if (typeof window.showVideoPlayer === 'function') {
                 window.showVideoPlayer(d.data.streamUrl, season.title + ' · 第' + ep.episodeNo + '集',
-                    d.data.kind, startAt, p.id || 0, { keepSeason: true });
+                    d.data.kind, startAt, p.id || 0,
+                    { keepSeason: true, preview: !!(d.data && d.data.preview) });
             } else {
                 notify('播放器不可用', '请刷新页面后重试');
             }

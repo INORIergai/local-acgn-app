@@ -1,0 +1,11 @@
+{
+  "factoryId": "bilibili",
+  "version": 1,
+  "arguments": {
+    "name": "哔哩哔哩影视",
+    "description": "B站 PGC 电影 / 电视剧 / 纪录片 / 综艺（官方采购内容，免登录可看免费片）",
+    "tier": 1,
+    "media": "drama",
+    "scope": "ft"
+  }
+}

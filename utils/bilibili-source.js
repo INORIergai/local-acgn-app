@@ -28,6 +28,9 @@ function parseUrl(raw) {
     if (!seg.length) return null;
     const kind = seg[0];
     if (kind === 'bangumi') return { kind: 'bangumi', id: Number(seg[1]) || 0, cid: 0 };
+    /* v6.9.31：season 与 bangumi 等价，但语义上用于「影视」（media_ft）。
+       保留两个名字是为了让源定义读起来清楚，底层同一套 PGC 接口。 */
+    if (kind === 'season') return { kind: 'bangumi', id: Number(seg[1]) || 0, cid: 0, ft: true };
     if (kind === 'ep') return { kind: 'ep', id: Number(seg[1]) || 0, cid: 0 };
     if (kind === 'ugc') {
         return {
@@ -42,6 +45,7 @@ function parseUrl(raw) {
 /** 构造内部 URL（纯字符串拼，不出网，不受 URL 拼接限制影响） */
 function makeUrl(kind, id, cid) {
     if (kind === 'bangumi') return SCHEME + 'bangumi/' + Number(id);
+    if (kind === 'season') return SCHEME + 'season/' + Number(id);
     if (kind === 'ep') return SCHEME + 'ep/' + Number(id);
     if (kind === 'ugc') return SCHEME + 'ugc/' + String(id);
     if (kind === 'ugc-ep') return SCHEME + 'ugc/' + String(id) + '/' + Number(cid);
@@ -63,9 +67,16 @@ async function searchOn(source, keyword, opts = {}) {
     let pgcErr = '';
     let ugcErr = '';
 
+    /* v6.9.31：源定义里的 arguments.scope === 'ft' 表示「影视」（电影/电视剧/
+       纪录片/综艺），走 media_ft；否则保持原有「番剧 + UGC」行为。 */
+    const scope = String((source && source.def && source.def.arguments && source.def.arguments.scope) || '');
+
     // 两个源并行；任一成功就算成功（B 站 API 偶发单侧风控）
     const [r1, r2] = await Promise.all([
-        bili.searchBangumi(kw, { limit }).catch((e) => { pgcErr = e.message; return []; }),
+        (scope === 'ft'
+            ? bili.searchFt(kw, { limit })
+            : bili.searchBangumi(kw, { limit })
+        ).catch((e) => { pgcErr = e.message; return []; }),
         bili.searchUgc(kw, { limit }).catch((e) => { ugcErr = e.message; return []; })
     ]);
     pgc = r1;
@@ -73,17 +84,31 @@ async function searchOn(source, keyword, opts = {}) {
 
     const items = [];
     for (const it of pgc) {
-        items.push({
-            name: it.title,
-            url: makeUrl('bangumi', it.seasonId),
-            cover: it.cover,
-            sourceId: source.id,
-            sourceName: source.name,
-            tier: source.tier,
-            kind: 'web',
-            badge: '番剧',
-            remark: it.indexShow || (it.eps ? ('全 ' + it.eps + ' 集') : '')
-        });
+        if (scope === 'ft') {
+            items.push({
+                name: it.title,
+                url: makeUrl('season', it.seasonId),
+                cover: it.cover,
+                sourceId: source.id,
+                sourceName: source.name,
+                tier: source.tier,
+                kind: 'web',
+                badge: it.typeName || '影视',      // 电影 / 电视剧 / 纪录片 / 综艺
+                remark: [it.areas, it.score ? ('★' + it.score) : ''].filter(Boolean).join(' · ')
+            });
+        } else {
+            items.push({
+                name: it.title,
+                url: makeUrl('bangumi', it.seasonId),
+                cover: it.cover,
+                sourceId: source.id,
+                sourceName: source.name,
+                tier: source.tier,
+                kind: 'web',
+                badge: '番剧',
+                remark: it.indexShow || (it.eps ? ('全 ' + it.eps + ' 集') : '')
+            });
+        }
     }
     for (const it of ugc) {
         items.push({
@@ -109,7 +134,12 @@ async function searchOn(source, keyword, opts = {}) {
 /**
  * 取剧集列表。
  *   bili://bangumi/<seasonId> → PGC 集列表（ep_id）
+ *   bili://season/<seasonId>  → 同上，但语义是「影视」（电影/电视剧/纪录片/综艺）
  *   bili://ugc/<bvid>         → UGC 分P（cid）
+ *
+ * ★ v6.9.31：改用 getSeasonFull —— 只保留 section_type===0 的正片
+ *   （原 getSeason 不区分，会把花絮/预告也当集数），
+ *   并且集名用 show_title || long_title || title，不再拼出「第 正片 集」这种怪名字。
  */
 async function episodesOf(source, detailUrl, opts = {}) {
     const u = parseUrl(detailUrl);
@@ -117,21 +147,26 @@ async function episodesOf(source, detailUrl, opts = {}) {
 
     if (u.kind === 'bangumi') {
         let s;
-        try { s = await bili.getSeason(u.id); }
+        try { s = await bili.getSeasonFull(u.id); }
         catch (e) { return { episodes: [], error: e.message, state: 'error' }; }
-        const episodes = s.episodes.map((e, i) => ({
-            name: (e.title ? ('第 ' + e.title + ' 集') : ('第 ' + (i + 1) + ' 集'))
-                + (e.longTitle ? ' · ' + e.longTitle : '')
-                + (e.badge ? ' [' + e.badge + ']' : ''),
-            sort: Number(e.title) || (i + 1),
-            url: makeUrl('ep', e.epId),
-            channel: source.name,
-            channelTier: source.tier,
-            badge: e.badge || ''
-        }));
+        const episodes = s.episodes.map((e, i) => {
+            // 数字标题（1/2/3）= 集号；非数字（正片/普通话/方言）= 版本名
+            const num = parseInt(String(e.title || ''), 10);
+            const isNum = Number.isFinite(num);
+            const label = e.showTitle || e.longTitle || e.title || '';
+            return {
+                name: (label || ('第 ' + (i + 1) + ' 集')) + (e.badge ? ' [' + e.badge + ']' : ''),
+                sort: isNum ? num : (i + 1),
+                url: makeUrl('ep', e.epId),
+                channel: source.name,
+                channelTier: source.tier,
+                badge: e.badge || '',
+                duration: Math.round((e.duration || 0) / 1000)   // B 站给毫秒，这里统一成秒
+            };
+        });
         return {
             episodes,
-            error: episodes.length ? '' : '该番剧暂无可播放集',
+            error: episodes.length ? '' : '该作品暂无可播放集',
             state: episodes.length ? 'success' : 'noResult'
         };
     }
@@ -199,6 +234,13 @@ async function resolveVideo(source, episodeUrl, opts = {}) {
             via: 'direct',
             quality: play.qualityName,
             format: play.format,
+            /* v6.9.31：把「试看」透传给前端。
+               大会员内容未登录时，B 站照样返回一个可播 URL，但只有 3~6 分钟。
+               不透传的话用户会以为播放器坏了（原实现就是这样静默播 6 分钟）。 */
+            isPreview: !!play.isPreview,
+            previewSeconds: Math.round((play.previewMs || 0) / 1000),
+            fullSeconds: Math.round((play.fullMs || 0) / 1000),
+            acceptQuality: play.acceptQuality || [],
             error: ''
         };
     } catch (e) {

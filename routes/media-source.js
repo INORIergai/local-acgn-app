@@ -341,7 +341,15 @@ router.get('/resolve', async (req, res) => {
                 sourceId: id,
                 sourceName: s.name,
                 from: r.from || url,
-                via: r.via || 'regex'
+                via: r.via || 'regex',
+                /* v6.9.31：B 站大会员内容在未登录/非会员时返回「试看片段」
+                   （`is_preview=1`，通常 3~6 分钟）。必须透传，否则用户会以为
+                   播放器坏了 —— 前端据此显示持久提示而不静默继续。 */
+                preview: r.isPreview === true,
+                previewSeconds: Number(r.previewSeconds) || 0,
+                fullSeconds: Number(r.fullSeconds) || 0,
+                quality: r.quality || '',
+                acceptQuality: Array.isArray(r.acceptQuality) ? r.acceptQuality : []
             }
         });
     } catch (e) {

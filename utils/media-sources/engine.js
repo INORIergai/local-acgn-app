@@ -616,8 +616,11 @@ function loadSources(force) {
             version: def.version || 1,
             kind: def.factoryId === 'rss' ? 'bt' : 'web',
             /* v6.9.9：maccms 源按 media 分「追剧」还是「追番」，
-               默认 drama（这类源绝大多数是影视剧，不是新番）。 */
-            media: isMacCms ? String(args.media || 'drama') : 'anime',
+               默认 drama（这类源绝大多数是影视剧，不是新番）。
+               v6.9.31：原来写死 `isMacCms ? ... : 'anime'`，导致 bilibili 源定义里的
+               arguments.media 被忽略 —— 新增的「B站影视」源挂不到追剧页。
+               改成所有 factory 都尊重 arguments.media。 */
+            media: String(args.media || (isMacCms ? 'drama' : 'anime')),
             tier: typeof args.tier === 'number' ? args.tier : (isKazumi ? 2 : 9),
             host,
             searchUrl: searchEntry,

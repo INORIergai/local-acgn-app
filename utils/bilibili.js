@@ -230,6 +230,229 @@ async function searchUgc(keyword, opt = {}) {
 
 /* ================= 详情 ================= */
 
+/** 把 playurl/详情里常见的 `//i0.hdslb.com/...` 补成 https */
+function httpsPic(u) {
+    return String(u || '').replace(/^\/\//, 'https://');
+}
+
+/**
+ * 搜影视（PGC：电影 / 电视剧 / 纪录片 / 综艺）（v6.9.31）
+ * ------------------------------------------------------------------
+ * ★ search_type=media_ft 就是「影视」，对应 season_type：
+ *   2=电影 3=纪录片 5=电视剧 7=综艺
+ * 而 media_bangumi 是 1=番剧 4=国创。两者字段结构一致，所以共用一套映射。
+ *
+ * 注意：media_ft / media_bangumi 在短时间高频请求时会偶发返回 0 条（风控），
+ * 这不是「真的没有」，调用方要做重试/降级，不能把空结果永久缓存。
+ */
+async function searchFt(keyword, opt = {}) {
+    const kw = cleanKw(keyword);
+    if (!kw) return [];
+    const w = await getWbiKeys();
+    if (!w.imgKey || !w.subKey) throw new Error('B站 wbi 签名不可用');
+    const page = Math.max(1, Number(opt.page) || 1);
+    const qs = signedQuery({ search_type: 'media_ft', keyword: kw, page: page }, mixinKey(w.imgKey, w.subKey));
+    const j = await requestJson('https://api.bilibili.com/x/web-interface/wbi/search/type?' + qs, {
+        cookie: await baseCookie()
+    });
+    const list = (j.data && Array.isArray(j.data.result)) ? j.data.result : [];
+    const limit = Math.min(30, Math.max(1, Number(opt.limit) || 18));
+    return list.slice(0, limit).map((it) => ({
+        seasonId: Number(it.season_id) || Number(it.pgc_season_id) || 0,
+        mediaId: Number(it.media_id) || 0,
+        title: stripTags(it.title),
+        originalTitle: stripTags(it.org_title || ''),
+        cover: httpsPic(it.cover),
+        areas: String(it.areas || ''),
+        styles: String(it.styles || ''),
+        staff: String(it.staff || ''),
+        cv: String(it.cv || ''),
+        desc: String(it.desc || ''),
+        // season_type: 2 电影 / 3 纪录片 / 5 电视剧 / 7 综艺
+        seasonType: Number(it.season_type) || 0,
+        typeName: String(it.season_type_name || ''),
+        eps: Number(it.ep_size) || 0,
+        pubtime: Number(it.pubtime) || 0,
+        score: Number(it.media_score && it.media_score.score) || 0,
+        scoreCount: Number(it.media_score && it.media_score.user_count) || 0,
+        badges: Array.isArray(it.badges) ? it.badges.map((b) => String(b && b.text || '')).filter(Boolean) : [],
+        gotoUrl: String(it.goto_url || ''),
+        indexShow: String(it.index_show || ''),
+    })).filter((x) => x.seasonId > 0 && x.title);
+}
+
+/**
+ * PGC 索引 / 筛选（v6.9.31）——这是「影视库」语义的关键
+ * ------------------------------------------------------------------
+ * 与搜索不同，这个接口支持 地区/类型/年份/付费/排序，等价于 B 站官方索引页。
+ *
+ * @param {object} o
+ *   seasonType  1番剧 2电影 3纪录片 4国创 5电视剧 7综艺（必填）
+ *   page/pageSize
+ *   area        地区代码（见 AREA_MAP），可逗号分隔
+ *   styleId     类型代码（剧情=10050 等；用 conditions() 取，别硬编码）
+ *   year        番剧/国创用 year=[2024,2025)
+ *   releaseDate 电影/电视剧/纪录片用 [2024-01-01 00:00:00,2025-01-01 00:00:00)
+ *   seasonStatus 1免费 2,6付费 4,6大会员
+ *   order       0更新时间 1弹幕 2播放 3追剧 4评分 5开播 6上映
+ *   sort        0降序 1升序
+ */
+async function getIndex(o = {}) {
+    const st = Number(o.seasonType);
+    if (!st) throw new Error('seasonType 必填');
+    const p = new URLSearchParams();
+    p.set('season_type', String(st));
+    // ★ type=1 必传，否则 condition 接口返回 -400；result 也保持一致
+    p.set('type', '1');
+    p.set('page', String(Math.max(1, Number(o.page) || 1)));
+    p.set('pagesize', String(Math.min(50, Math.max(1, Number(o.pageSize) || 20))));
+    if (o.area) p.set('area', String(o.area));
+    if (o.styleId) p.set('style_id', String(o.styleId));
+    if (o.year) p.set('year', String(o.year));
+    if (o.releaseDate) p.set('release_date', String(o.releaseDate));
+    if (o.seasonStatus) p.set('season_status', String(o.seasonStatus));
+    if (o.order !== undefined) p.set('order', String(o.order));
+    if (o.sort !== undefined) p.set('sort', String(o.sort));
+    if (o.seasonVersion) p.set('season_version', String(o.seasonVersion));
+
+    const j = await requestJson('https://api.bilibili.com/pgc/season/index/result?' + p.toString(), {
+        cookie: await baseCookie()
+    });
+    const d = j.data || {};
+    const list = Array.isArray(d.list) ? d.list : [];
+    return {
+        total: Number(d.total) || 0,
+        hasMore: !!d.has_next || (Number(d.total) || 0) > ((Number(o.page) || 1) * (Number(o.pageSize) || 20)),
+        items: list.map((it) => ({
+            seasonId: Number(it.season_id) || 0,
+            mediaId: Number(it.media_id) || 0,
+            title: stripTags(it.title || ''),
+            subTitle: stripTags(it.subTitle || ''),
+            cover: httpsPic(it.cover),
+            seasonType: Number(it.season_type) || st,
+            indexShow: String(it.index_show || ''),
+            badge: String(it.badge || ''),
+            score: Number(it.score) || 0,
+            isFinish: Number(it.is_finish) || 0,
+            firstEpId: Number(it.first_ep && it.first_ep.ep_id) || 0,
+            link: String(it.link || ''),
+        })).filter((x) => x.seasonId > 0 && x.title),
+    };
+}
+
+/** 索引筛选选项（缓存 6 小时；不传 type=1 会 -400） */
+const _condCache = new Map();
+async function getIndexConditions(seasonType) {
+    const st = Number(seasonType);
+    if (!st) throw new Error('seasonType 必填');
+    const hit = _condCache.get(st);
+    if (hit && Date.now() - hit.at < 6 * 3600 * 1000) return hit.data;
+    const j = await requestJson(
+        'https://api.bilibili.com/pgc/season/index/condition?season_type=' + st + '&type=1',
+        { cookie: await baseCookie() }
+    );
+    const d = j.data || {};
+    const filters = (Array.isArray(d.filter) ? d.filter : []).map((f) => ({
+        field: String(f.field || ''),
+        name: String(f.name || ''),
+        values: (Array.isArray(f.values) ? f.values : []).map((v) => ({
+            keyword: String(v.keyword || ''),
+            name: String(v.name || ''),
+        })),
+    }));
+    const data = { seasonType: st, filters: filters };
+    _condCache.set(st, { at: Date.now(), data: data });
+    return data;
+}
+
+/**
+ * 番剧/影视详情（完整版，v6.9.31）
+ * ------------------------------------------------------------------
+ * 相比 getSeason 多返回：评分/地区/类型/演职员/开播信息/多季/权限，
+ * 并给每集补 showTitle / sectionType / aid / bvid / cid。
+ *
+ * ★ 只保留 section_type===0 的正片；花絮/相关视频在 section[] 里。
+ * ★ 电影常有「普通话/方言」多个 ep，调用方要选默认（episodes[0] 或 first_ep）。
+ */
+async function getSeasonFull(seasonIdOrOpts) {
+    let qs;
+    let sid = 0;
+    if (typeof seasonIdOrOpts === 'object' && seasonIdOrOpts) {
+        if (seasonIdOrOpts.epId) {
+            qs = 'ep_id=' + Number(seasonIdOrOpts.epId);
+        } else {
+            sid = Number(seasonIdOrOpts.seasonId) || 0;
+            if (!sid) throw new Error('seasonId 非法');
+            qs = 'season_id=' + sid;
+        }
+    } else {
+        sid = Number(seasonIdOrOpts) || 0;
+        if (!sid) throw new Error('seasonId 非法');
+        qs = 'season_id=' + sid;
+    }
+    const j = await requestJson('https://api.bilibili.com/pgc/view/web/season?' + qs, {
+        cookie: await baseCookie()
+    });
+    const r = j.result || {};
+    const allEps = (Array.isArray(r.episodes) ? r.episodes : []);
+    const episodes = allEps
+        // section_type 0 = 正片；非 0 是花絮/预告/相关视频
+        .filter((e) => Number(e.section_type || 0) === 0)
+        .map((e) => ({
+            epId: Number(e.id) || 0,
+            aid: Number(e.aid) || 0,
+            bvid: String(e.bvid || ''),
+            cid: Number(e.cid) || 0,
+            title: String(e.title || ''),
+            longTitle: String(e.long_title || ''),
+            showTitle: String(e.show_title || e.long_title || e.title || ''),
+            cover: httpsPic(e.cover),
+            badge: String(e.badge || ''),
+            // duration 是毫秒
+            duration: Number(e.duration) || 0,
+            pubTime: Number(e.pub_time) || 0,
+            sectionType: Number(e.section_type) || 0,
+        }))
+        .filter((e) => e.epId > 0);
+
+    const pub = r.publish || {};
+    return {
+        seasonId: Number(r.season_id) || sid,
+        mediaId: Number(r.media_id) || 0,
+        title: String(r.title || r.season_title || ''),
+        // jp_title/alias 实测经常为空，原名建议从搜索结果的 org_title 取
+        originalTitle: String(r.jp_title || ''),
+        cover: httpsPic(r.cover),
+        bkgCover: httpsPic(r.bkg_cover),
+        overview: String(r.evaluate || ''),
+        areas: (Array.isArray(r.areas) ? r.areas : []).map((a) => String(a && a.name || '')).filter(Boolean),
+        styles: (Array.isArray(r.styles) ? r.styles : []).map(String),
+        actors: String(r.actors || ''),
+        staff: String(r.staff || ''),
+        score: Number(r.rating && r.rating.score) || 0,
+        scoreCount: Number(r.rating && r.rating.count) || 0,
+        isFinish: Number(pub.is_finish) || 0,
+        pubTime: String(pub.pub_time || ''),
+        pubTimeShow: String(pub.pub_time_show || ''),
+        // rights.is_preview=1 表示整季含会员/试看内容
+        isPreviewSeason: Number(r.rights && r.rights.is_preview) || 0,
+        total: Number(r.total),
+        // 多季导航（不要自动全导入：柯南有几十季）
+        seasons: (Array.isArray(r.seasons) ? r.seasons : []).map((s) => ({
+            seasonId: Number(s.season_id) || 0,
+            title: String(s.season_title || s.title || ''),
+            cover: httpsPic(s.cover),
+        })).filter((s) => s.seasonId > 0),
+        // 花絮/相关视频（不是正片，单独给出）
+        sections: (Array.isArray(r.section) ? r.section : []).map((s) => ({
+            title: String(s.title || ''),
+            type: Number(s.type) || 0,
+            count: Array.isArray(s.episodes) ? s.episodes.length : 0,
+        })),
+        episodes: episodes,
+    };
+}
+
 /** 番剧详情：返回集列表（ep_id / 标题 / 是否会员） */
 async function getSeason(seasonId) {
     const sid = Number(seasonId);
@@ -288,8 +511,32 @@ function pickDurl(data) {
 }
 
 /**
- * PGC 番剧播放地址（fnval=1 合流 mp4）。
- * @returns {Promise<{url, quality, qualityName, format, isVipOnly}>}
+ * 判断返回的是不是「试看片段」（v6.9.31）
+ * ------------------------------------------------------------------
+ * 大会员内容在未登录/非会员时，playurl 仍返回 code=0 + 一个 durl，
+ * 但 is_preview=1，且 durl[0].length（毫秒）只有 3~6 分钟。
+ * 原实现只判断「有没有 durl」，于是会员集静默播 3 分钟就断 —— 用户以为播放器坏了。
+ *
+ * 双判据：is_preview==1 或 分段总长 < 完整时长 * 0.95（后者兜住 is_preview 缺失）。
+ */
+function detectPreview(r) {
+    const data = r || {};
+    const fullMs = Number(data.timelength) || 0;
+    const segMs = Array.isArray(data.durl)
+        ? data.durl.reduce((n, d) => n + (Number(d && d.length) || 0), 0)
+        : 0;
+    const byFlag = Number(data.is_preview) === 1;
+    const byLength = fullMs > 0 && segMs > 0 && segMs < fullMs * 0.95;
+    return {
+        isPreview: !!(byFlag || byLength),
+        previewMs: (byFlag || byLength) ? segMs : 0,
+        fullMs: fullMs,
+    };
+}
+
+/**
+ * PGC 番剧/影视播放地址（fnval=1 合流 mp4）。
+ * @returns {Promise<{url, quality, qualityName, format, isPreview, previewMs, fullMs, acceptQuality}>}
  */
 async function playPgc(epId, opt = {}) {
     const id = Number(epId);
@@ -305,19 +552,26 @@ async function playPgc(epId, opt = {}) {
     if (!picked) {
         throw new Error('B站未返回可播放地址（该集可能需要大会员，或地区限制）');
     }
+    const pv = detectPreview(r);
     return {
         url: picked.url,
         quality: picked.quality,
         qualityName: QN_NAME[picked.quality] || String(picked.quality),
         format: picked.format,
-        // 番剧库整体是否付费（price>0）；单集 badge 由调用方从 getSeason 拿到
-        isVipOnly: Number(r.payment && r.payment.price) > 0
+        // 试看标记要一路透传到前端，否则用户不知道「为什么只有 3 分钟」
+        isPreview: pv.isPreview,
+        previewMs: pv.previewMs,
+        fullMs: pv.fullMs,
+        acceptQuality: Array.isArray(r.accept_quality) ? r.accept_quality : [],
+        /* 备注：payment.price 对大会员内容也是 0（实测），不能用它判断付费。
+           保持字段存在只为兼容旧调用方。 */
+        isVipOnly: false
     };
 }
 
 /**
  * UGC 播放地址（fnval=1 合流 mp4）。
- * @returns {Promise<{url, quality, qualityName, format}>}
+ * @returns {Promise<{url, quality, qualityName, format, isPreview, previewMs, fullMs}>}
  */
 async function playUgc(bvid, cid, opt = {}) {
     const bv = String(bvid || '').trim();
@@ -330,13 +584,19 @@ async function playUgc(bvid, cid, opt = {}) {
         + '&cid=' + c + '&qn=' + qn + '&fnval=1&fnver=0&fourk=0',
         { cookie: await baseCookie() }
     );
-    const picked = pickDurl(j.data || {});
+    const data = j.data || {};
+    const picked = pickDurl(data);
     if (!picked) throw new Error('B站未返回可播放地址');
+    const pv = detectPreview(data);
     return {
         url: picked.url,
         quality: picked.quality,
         qualityName: QN_NAME[picked.quality] || String(picked.quality),
-        format: picked.format
+        format: picked.format,
+        isPreview: pv.isPreview,
+        previewMs: pv.previewMs,
+        fullMs: pv.fullMs,
+        acceptQuality: Array.isArray(data.accept_quality) ? data.accept_quality : []
     };
 }
 
@@ -349,9 +609,10 @@ module.exports = {
     UA, REFERER, QN_NAME,
     hasLogin, userCookie, baseCookie,
     searchBangumi, searchUgc,
-    getSeason, getPages,
+    searchFt, getIndex, getIndexConditions,
+    getSeason, getSeasonFull, getPages,
     playPgc, playUgc,
     streamHeaders,
     // 纯函数，供单测
-    cleanKw, mixinKey, signedQuery, keyFromUrl, pickDurl
+    cleanKw, mixinKey, signedQuery, keyFromUrl, pickDurl, detectPreview
 };
