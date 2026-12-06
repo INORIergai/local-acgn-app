@@ -1,9 +1,9 @@
 {
-  "versionCode": 19,
-  "versionName": "5.9.4",
-  "apkSha256": "0cc50d2743900f15ffccc4e8489b4e55c7edd50e97e8d885ac25e0859a040028",
-  "apkSize": 19665530,
-  "apkFileName": "CinemaVault-v5.9.4-Android.apk",
+  "versionCode": 20,
+  "versionName": "5.9.5",
+  "apkSha256": "b9d509c4368f57ef1fc20c0a0073cf235511e597e1b75550a58620a685070e91",
+  "apkSize": 19667722,
+  "apkFileName": "CinemaVault-v5.9.5-Android.apk",
   "minSdk": 24,
-  "changelog": "本机在线源 P2：规则在线更新（从 KazumiRules 拉最新有效规则，一键刷新）+ 源站登录（WebView 登录一次，Cookie 自动复用到搜索/剧集/嗅探，覆盖登录墙与 Cloudflare 质询）；规则请求默认带真实 Chrome UA"
+  "changelog": "本机在线源：搜索结果补封面缩略图（启发式抓取结果里的图片，带 Referer 防盗链）+ 取集失败的源在列表里标记提示；规则在线更新与源站登录"
 }
