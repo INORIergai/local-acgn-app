@@ -1,9 +1,9 @@
 {
-  "versionCode": 15,
-  "versionName": "5.9.0",
-  "apkSha256": "9315eff47569d4d6699ac99cdbce084d4f4c392e4b5605a5bc7c6616ddae14a7",
-  "apkSize": 19092014,
-  "apkFileName": "CinemaVault-v5.9.0-Android.apk",
+  "versionCode": 16,
+  "versionName": "5.9.1",
+  "apkSha256": "a84604ff49efb955a53017e1739d9c92f90f2922af30a5b0e6003a81659c47f2",
+  "apkSize": 19089682,
+  "apkFileName": "CinemaVault-v5.9.1-Android.apk",
   "minSdk": 24,
-  "changelog": "同步桌面端 6.9.19/6.9.20：搜索联想与热搜 · 多季选择器 · 整部与单集自评 · AniList 相关作品 · 今日更新与播出倒计时 · 源健康与一键恢复 · 继续观看预测排序 · 修复打字时底部导航栏被键盘顶走"
+  "changelog": "发现页去掉连接门槛：打开即是在线内容首页（追更中心/热播/分类照常渲染），未连接或连不上只在顶部给一条内联提示 + 「去设置」；连接电脑入口收进「我的 → 影库连接」"
 }
