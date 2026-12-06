@@ -15,6 +15,7 @@
  * 返回结构与其它 factory 完全一致，所以追番页、番剧解析页、源选择器无需改动。
  */
 const bili = require('./bilibili');
+const config = require('./config');
 
 const SCHEME = 'bili://';
 
@@ -165,16 +166,29 @@ async function episodesOf(source, detailUrl, opts = {}) {
  *   /resolve 路由会用 newToken 统一处理（与其它 factory 一致），
  *   否则代理 URL 会被路由的「必须是 http(s)」检查拒掉。
  */
+/** 默认画质：优先用户设置（config.bilibili.quality），否则 80 = 1080P。
+ *  每次调用现读 config，设置页改完即时生效（config 是内存对象引用）。 */
+function defaultQn() {
+    try {
+        const q = Number(config.bilibili && config.bilibili.quality);
+        // B 站 qn：6=240P 16=360P 32=480P 64=720P 74=720P60 80=1080P
+        //          112=1080P+ 116=1080P60 120=4K 125=HDR 126=杜比 127=8K
+        if (Number.isFinite(q) && q >= 6 && q <= 127) return q;
+    } catch (e) { /* 忽略 */ }
+    return 80;
+}
+
 async function resolveVideo(source, episodeUrl, opts = {}) {
     const u = parseUrl(episodeUrl);
     if (!u) return { url: '', error: 'B站地址无法识别' };
 
     try {
+        const qn = Number(opts.qn) || defaultQn();
         let play;
         if (u.kind === 'ep') {
-            play = await bili.playPgc(u.id, { qn: opts.qn || 80 });
+            play = await bili.playPgc(u.id, { qn: qn });
         } else if (u.kind === 'ugc-ep') {
-            play = await bili.playUgc(u.id, u.cid, { qn: opts.qn || 80 });
+            play = await bili.playUgc(u.id, u.cid, { qn: qn });
         } else {
             return { url: '', error: '该地址不是单集页' };
         }

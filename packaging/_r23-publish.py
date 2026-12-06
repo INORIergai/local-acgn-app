@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.28'
+TAG = 'v6.9.29'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,36 +36,21 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.28：红果短剧修复（代码审查 7 个 P1）
+COMMIT_MSG = """v6.9.29：B 站播放画质可配置
 
-审查发现并修复：
-- P1-1 SSRF：/cover 原用 redirect:'follow'，只校验最终落点，中间跳转已打到内网。
-  改成 redirect:'manual' 逐跳 safeUrl 校验（协议+端口+域名白名单），最多 3 跳
-- P1-2 XSS：详情页分集标题 ep.title 是裸 innerHTML，补 esc()
-- P1-3 详情页无封面：SDK 字段是 cover_url/heat/content_type，路由原样透传，
-  前端读 c.cover/c.score/c.showType 全 undefined。路由层归一化
-- P1-4 缓存命中前强制联网：prepare 先 resolveFor 再查缓存，断网/配额用尽时
-  已解密内容播不了。改成「精确清晰度缓存直接返回 → 联网失败再回退任意缓存」
-- P1-5 关窗后后台自动播放：加播放代次 seq，closePlayer 自增使在途 await 失效
-- P1-6 封面缓存按签名 URL 做 key：同一张图存成多份（13 个文件 6 对重复），
-  且无上限。改成 origin+pathname 归一化 + 256MB sweep + /cache 同时清封面
-- P1-7 ffmpeg 不在安装包：/status 增加 ffmpeg 可用性，/prepare 对 FFMPEG_MISSING
-  返回专门文案，前端顶栏提示
+- utils/bilibili-source.js 新增 defaultQn()：从 config.bilibili.quality 读默认画质，
+  每次 resolve 现读（设置改完即时生效）；原来 qn 写死 80
+- routes/bilibili.js 新增 POST /quality（写 config + 同步内存对象），
+  GET /status 增加 quality 字段
+- 设置 → 数据源 → 「📺 B 站播放画质」下拉：
+  360P / 480P / 720P / 1080P / 1080P+ / 1080P60 / 4K
+  · 未登录最高 720P（UGC）/ 360P（番剧）
+  · 登录 1080P，大会员 1080P+/1080P60/4K
+- 验收：.runtime/verify-bili-quality.js 9 项（含非法 qn 拒绝与回读）
 
-顺带修的 P2：
-- has_more 字段名（原读 hasMore 永远 false）
-- 分集字段 number/cover_url/playable（原 index/duration 不存在）
-- h264 转码补 -pix_fmt yuv420p
-- fmtDur 的 "0:60"；断点续播真的 seek 到上次秒数
-- prepare-status 连续 unknown 10 次即失败（服务端重启后不再白轮询 5 分钟）
-- 前端 HEVC 播放失败自动降级 H.264 重试一次
+（v6.9.28 的红果审查修复一并带上）
 
-新增功能：
-- 播放器顶栏清晰度切换（360p–1080p），切换后从原位置续播
-
-验收：.runtime/verify-hongguo.js 102 项（新增 16 项审查驱动回归）
-
-版本：6.9.28"""
+版本：6.9.29"""
 
 
 def get_token():

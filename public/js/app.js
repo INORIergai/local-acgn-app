@@ -7049,7 +7049,7 @@ function switchSettingsGroup(name) {
     /* v6.9.26：「账号与登录」挂在「数据源」组（B 站/ESJ/文库/Kmoe/夸克 都是源）。
        旧代码把 refreshBiliStatus() 放在 paths 组，而 B 站面板实际在 sources 组 ——
        元素永远找不到，这行从上线起就没生效过。 */
-    if (name === 'sources') refreshAccounts();
+    if (name === 'sources') { refreshAccounts(); refreshBiliQuality(); }
     // 进入「个性化」时刷新动画卡缩略图（round38）+ 动效库面板（round49）
     if (name === 'customize' && animState.loaded) refreshAnimSettings();
     if (name === 'customize') fxEnsureInit();
@@ -8372,6 +8372,38 @@ async function biliLogout() {
 }
 
 /* ================================================================
+ * B 站播放画质（v6.9.29）
+ * 原来 qn 写死 80（1080P）：未登录会被降级、大会员也享受不到 1080P+/4K。
+ * 现在把选择权交给用户，存 config.bilibili.quality，播放时现读。
+ * ================================================================ */
+async function refreshBiliQuality() {
+    const sel = document.getElementById('biliQuality');
+    if (!sel) return;
+    try {
+        const r = await request('/api/bilibili/status', { timeout: 15000 });
+        const d = (r && r.data) || {};
+        const q = Number(d.quality) || 80;
+        sel.value = String(q);
+    } catch (e) { /* 保持默认，不影响用户改设置 */ }
+}
+
+async function saveBiliQuality(qn) {
+    const q = Number(qn);
+    if (!Number.isFinite(q)) return;
+    try {
+        const r = await request('/api/bilibili/quality', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ qn: q }),
+        });
+        if (r && r.code === 0) showNotification('已保存', 'B 站默认清晰度已更新，下次播放生效');
+        else showNotification('保存失败', (r && r.msg) || '未知错误');
+    } catch (e) {
+        showNotification('保存失败', e.message);
+    }
+}
+
+/* ================================================================
  * 账号与登录（v6.9.26）
  * ------------------------------------------------------------------
  * 统一替代三套旧流程：
@@ -9312,6 +9344,27 @@ function renderSettings(config) {
                         </div>
                         <p style="font-size:12px;color:var(--text-muted);margin:6px 0 2px;">
                             自由勾选追番搜源要问哪些站点（含 Kazumi 规则源）。关掉的源不参与聚合搜索，随时可再打开。设置与追番页顶部的「🔌 在线源」是同一份配置。
+                        </p>
+                    </div>
+
+                    <!-- v6.9.29：B 站播放画质（原来 qn 写死 80，用户没法选） -->
+                    <div class="settings-group">
+                        <div class="settings-group-title">📺 B 站播放画质</div>
+                        <div class="settings-item">
+                            <label>默认清晰度</label>
+                            <select class="settings-input" id="biliQuality" style="max-width:220px;" onchange="saveBiliQuality(this.value)">
+                                <option value="16">360P</option>
+                                <option value="32">480P</option>
+                                <option value="64">720P</option>
+                                <option value="80">1080P（默认）</option>
+                                <option value="112">1080P+（大会员）</option>
+                                <option value="116">1080P60（大会员）</option>
+                                <option value="120">4K（大会员）</option>
+                            </select>
+                        </div>
+                        <p style="font-size:12px;color:var(--text-muted);margin:6px 0 2px;">
+                            播放 B 站时向服务端请求的清晰度。未登录最高 720P（UGC）/ 360P（番剧），
+                            登录后 1080P，大会员才有 1080P+ / 4K。改完立刻生效，不用重启。
                         </p>
                     </div>
 

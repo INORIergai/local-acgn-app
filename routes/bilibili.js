@@ -81,6 +81,13 @@ router.get('/status', async (req, res) => {
             data: Object.assign({}, info, {
                 hasCookie: has,
                 cookieCount: (info2 && info2.count) || 0,
+                // 当前默认画质（设置页下拉据此初始化）
+                quality: (function () {
+                    try {
+                        const q = Number(require('../utils/config').bilibili && require('../utils/config').bilibili.quality);
+                        return (Number.isFinite(q) && q >= 6 && q <= 127) ? q : 80;
+                    } catch (e) { return 80; }
+                })(),
                 // 画质预期（给用户解释「为什么只有 480P」）
                 qualityHint: info.isLogin
                     ? (info.vipStatus > 0 ? '登录中（大会员）：1080P+ / 4K 与会员番可用' : '登录中：1080P 可用；会员番需大会员')
@@ -124,6 +131,37 @@ router.post('/logout', (req, res) => {
     try {
         engine.clearHostCookies(HOST);
         res.json({ code: 0, msg: '已清除 B 站登录态（画质回到未登录水平）' });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+/**
+ * 设置默认播放画质（v6.9.29）
+ * ------------------------------------------------------------------
+ * 之前 qn 写死 80（1080P），用户没法选：
+ *   · 未登录时 1080P 会被降级，不如直接要 720P 少一次协商
+ *   · 大会员想默认 1080P+/4K 也没入口
+ * 这里单独一个接口写 config.bilibili.quality，utils/bilibili-source.js
+ * 每次 resolve 现读，改完即时生效（不用重启）。
+ */
+router.post('/quality', (req, res) => {
+    try {
+        const q = Number(req.body && req.body.qn);
+        // B 站 qn 合法区间：6(240P) ~ 127(8K)
+        if (!Number.isFinite(q) || q < 6 || q > 127) {
+            return res.json({ code: -1, msg: '画质参数不合法' });
+        }
+        const fs = require('fs');
+        const configMod = require('../utils/config');
+        let cfg;
+        try { cfg = JSON.parse(fs.readFileSync(configMod.configPath, 'utf8')); } catch (e) { cfg = {}; }
+        if (!cfg.bilibili || typeof cfg.bilibili !== 'object') cfg.bilibili = {};
+        cfg.bilibili.quality = q;
+        fs.writeFileSync(configMod.configPath, JSON.stringify(cfg, null, 4), 'utf8');
+        // 同步内存对象，让 bilibili-source 的 defaultQn() 立刻看到
+        configMod.bilibili = cfg.bilibili;
+        res.json({ code: 0, msg: '已设置为 qn=' + q, data: { quality: q } });
     } catch (e) {
         res.json({ code: -1, msg: e.message });
     }
