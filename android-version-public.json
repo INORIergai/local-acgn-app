@@ -1,9 +1,9 @@
 {
-  "versionCode": 17,
-  "versionName": "5.9.2",
-  "apkSha256": "9b5a07c2523576fe88eeef22b777cc53f785f006c39abb13b8cb921929aded66",
-  "apkSize": 19091738,
-  "apkFileName": "CinemaVault-v5.9.2-Android.apk",
+  "versionCode": 18,
+  "versionName": "5.9.3",
+  "apkSha256": "9faa4a5b878dd2b32529090b3d4e4c619e71db8f1103621f004ddf438207f993",
+  "apkSize": 19658198,
+  "apkFileName": "CinemaVault-v5.9.3-Android.apk",
   "minSdk": 24,
-  "changelog": "发现页去掉连接门槛：打开即是在线内容首页（追更中心/热播/分类照常渲染），未连接或连不上只在顶部给一条内联提示 + 「去设置」；连接电脑入口收进「我的 → 影库连接」；更新检查改双通道（PC 与 GitHub 同时查、取更高版本），电脑不在线也能收到新版本"
+  "changelog": "本机在线源 P1（无需电脑）：内置 Kazumi 最新 10 条有效规则，本地 XPath/JSONPath 解析搜索与剧集，WebView 嗅探播放地址（含 MacCMS player_aaaa 与播放按钮自动点击）；发现页未连接时直接给「本机在线源」入口；播放器支持 Referer/UA；更新检查双通道"
 }
