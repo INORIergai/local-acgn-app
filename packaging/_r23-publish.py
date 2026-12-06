@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.22'
+TAG = 'v6.9.23'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,19 +35,15 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.22：通知 tab 重做（修复徽标 99+ 但列表空白）
+COMMIT_MSG = """v6.9.23：重命名补女优名
 
-- 根因：通知 tab 复用弹层 .notification-panel（默认 display:none），
-  面板里没人加 .show → 顶栏徽标显示 99+ 但点进去永远空白
-- 改为按类型分组：发现新作 1760 / 新作监视 943 / 扫描完成 101 / 应用更新 1
-  （2805 条未读全是同质流水，逐条看没意义，按类别批量处理才有用）
-- 新增后端：/api/notification/groups（分组统计）、/list（按类型分页）、
-  /read-type（本类已读）、DELETE /type/:type（清空本类）
-- 默认只看未读，可切「看全部」；每组可单独已读/清空；列表分页加载
-- 删除已废弃的 #notificationPanel 弹层与第二个铃铛 handler（与 app-shell 冲突）
-- 全部 textContent 渲染（title/content 来自后端，不进 innerHTML）
+- 自动重命名（设置 → 文件重命名）：格式从「番号 标题」改为「番号 标题 - 女优名」
+- 批量重命名（设置 → 工具维护）：修复女优名永远为空 —— getAllMovies 是
+  SELECT * FROM movies，不含关联表数据，现在兜底查 movie_actress
+- 文件名生成抽成纯函数 buildAutoRenameFileName（可单测，9 例）
+- 长标题截断时优先保留女优名（用户靠女优名找片，长标题比女优名次要）
 
-版本：6.9.22"""
+版本：6.9.23"""
 
 
 def get_token():

@@ -5,7 +5,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { getAllMovies, getMovieById, getMovieByPath, db, withFtsHeal } = require('./db');
+const { getAllMovies, getMovieById, getMovieByPath, db, withFtsHeal, getMovieActresses } = require('./db');
 const { searchMovie, extractAvId, cleanMovieName } = require('./poster-fetcher');
 const { toHostPath } = require('./path-map');
 const config = require('./config');
@@ -53,11 +53,20 @@ function generateNewFileName(movie, info) {
   const title = info.title || movie.title || '';
 
   // 女优名
+  // ★ 2026-12-06 修复「重命名后没有女优名」：
+  //   movie 来自 getAllMovies（`SELECT * FROM movies`），**不含**关联表的女优 —— 
+  //   原来只查 movie.actresses 永远拿到 undefined，于是「 - 女优名」这段永远为空。
+  //   现在：搜索结果优先 → movie 内联（若调用方塞了）→ 兜底查 movie_actress 关联表。
   let actressName = '';
   if (info.actresses && info.actresses.length > 0) {
-    actressName = info.actresses.map(a => a.name || a).join('、');
+    actressName = info.actresses.map((a) => (a && a.name) || a).filter(Boolean).join('、');
   } else if (movie.actresses && movie.actresses.length > 0) {
-    actressName = movie.actresses.map(a => a.name).join('、');
+    actressName = movie.actresses.map((a) => (a && a.name) || a).filter(Boolean).join('、');
+  } else {
+    try {
+      const rows = getMovieActresses.all(movie.id) || [];
+      actressName = rows.map((a) => a && a.name).filter(Boolean).join('、');
+    } catch (e) { /* 关联表读取失败就当没有女优，不影响重命名 */ }
   }
 
   // 构建文件名
@@ -428,6 +437,7 @@ module.exports = {
   startBatchRename,
   getRenameStatus,
   generateNewFileName,
+  needsRename,
   sanitizeFileName,
   sanitizeRenameStem,
   renameOneMovie

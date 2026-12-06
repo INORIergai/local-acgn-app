@@ -29,6 +29,39 @@ const { extractActressAvatarsFromMoviePage, avatarFileName, AVATAR_DIR } = requi
 const { downloadImage } = require('./crawler/base');
 const config = require('./config');
 
+/* ============================================================================
+   自动重命名的文件名生成（纯函数，可单测）
+   ----------------------------------------------------------------------------
+   格式：`番号 标题 - 女优名 [CDn].ext`
+     · 女优名：多女优用「、」连接，与批量重命名（utils/rename-service.js）一致
+     · 女优名可能是字符串数组（NFO actors / 关联表 name）或对象数组（网络源 {name}）
+     · 总长压到 ~180 字符（Windows 路径长度保护）；**先截标题不截女优名** ——
+       用户靠女优名找片，女优名比长标题重要
+   ========================================================================== */
+const AUTO_RENAME_MAX_LEN = 180;
+
+function buildAutoRenameFileName({ avid, title, actresses, cdPart, ext }) {
+  const safeAvid = String(avid || '').trim();
+  if (!safeAvid) return '';
+  const clean = (s) => String(s || '').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+  let safeTitle = clean(title);
+  const actressName = (Array.isArray(actresses) ? actresses : [])
+    .map((a) => (a && a.name) || a)
+    .filter(Boolean)
+    .join('、');
+  const actressPart = clean(actressName) ? ' - ' + clean(actressName) : '';
+  const cd = cdPart ? ' ' + String(cdPart).trim().toUpperCase() : '';
+  const extension = String(ext || '');
+  // 固定部分（番号 + 女优 + CD + 扩展名）先占位，剩下的预算给标题
+  const fixed = safeAvid.length + 1 + actressPart.length + cd.length + extension.length;
+  const budget = AUTO_RENAME_MAX_LEN - fixed;
+  if (safeTitle.length > budget) safeTitle = safeTitle.slice(0, Math.max(0, budget)).trim();
+  // 标题为空时不要留双空格（"ABC-123  - 女优" → "ABC-123 - 女优"）
+  const titlePart = safeTitle ? ' ' + safeTitle : '';
+  return `${safeAvid}${titlePart}${actressPart}${cd}${extension}`;
+}
+
+
 /* round131：入库后置自愈流水线（①补全 ②海报 ③校验 ④打标）
    —— 懒加载 + 全包 try：这条链路任何异常都不许影响入库本身。
    同时注入"扫描忙闲"闸：批量扫描期间先攒队列，扫完再跑，避免两条网络链路互抢。 */
@@ -565,21 +598,26 @@ async function processSingleFile(filePath, type = 'jav', opts = {}) {
     console.log(`[热度计算失败] ${fileName}:`, e.message);
   }
 
-  // 【round47】新入库 AV 自动重命名为「番号 标题」（设置 config.rename.autoRename，默认关）。
+  // 【round47】新入库 AV 自动重命名为「番号 标题 - 女优名」（设置 config.rename.autoRename，默认关）。
   // 只在扫描入库路径生效（手动重刮 isRescrape 不改名：文件可能正被播放器占用，
   // 且用户对旧文件名的偏好应当尊重）。改名后同步 db.filePath/fileName 与 NFO/同名封面 sidecar。
+  // ★ 2026-12-06：补上女优名。此前只拼「番号 标题」，用户报「重命名只有番号和名字」。
+  // 文件名生成逻辑抽到 buildAutoRenameFileName（纯函数，见文件顶部）。
   if (config.rename?.autoRename && (type || 'jav') === 'jav' && !isRescrape
       && finalAvid && netTitleReal && !titleIsCodeOnly(finalTitle)) {
     try {
       const ext = path.extname(filePath);
       // 多分片保留 CD 标记（ABC-123 cd1 / CD2），避免同番号多片同名冲突
       const cdMatch = fileName.match(/[-_.\s]?(cd\d+)[^.]*$/i);
-      const cdPart = cdMatch ? ' ' + cdMatch[1].toUpperCase() : '';
-      let safeTitle = String(finalTitle).replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
-      // Windows 路径长度保护：文件名整体截到 ~180 字符
-      const maxTitle = 180 - finalAvid.length - cdPart.length - ext.length - 1;
-      if (safeTitle.length > maxTitle) safeTitle = safeTitle.slice(0, Math.max(0, maxTitle)).trim();
-      const newFileName = `${finalAvid} ${safeTitle}${cdPart}${ext}`;
+      const cdPart = cdMatch ? cdMatch[1] : '';
+      const newFileName = buildAutoRenameFileName({
+        avid: finalAvid,
+        title: finalTitle,
+        actresses: finalActresses,
+        cdPart,
+        ext
+      });
+
       const newPath = path.join(path.dirname(filePath), newFileName);
       if (newFileName !== fileName && !fs.existsSync(newPath)) {
         const oldStem = path.basename(filePath, ext);
@@ -1216,5 +1254,6 @@ module.exports = {
   processSingleAnimeFile,
   getVideoFiles,
   startRescrapeFailed,
-  getRescrapeStatus
+  getRescrapeStatus,
+  buildAutoRenameFileName
 };

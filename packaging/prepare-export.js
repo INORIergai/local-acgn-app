@@ -186,8 +186,26 @@ function exportAndroid() {
         console.warn('  ⚠️ 缺少 android-dist/（手机端暂时拿不到安装包，但不会误发旧版）');
         return;
     }
-    copyDir(ANDROID_DIST, path.join(DST, 'android-dist'));
-    console.log('  ✓ android-dist/ → payload/android-dist/');
+    /* ★ 2026-12-06：android-dist/ 里会堆历次构建的 APK（实测 7 个版本 ≈ 167MB），
+       整个目录复制会让 EXE 体积凭空涨 100MB+。改成白名单：
+         · CinemaVault-Android.apk            —— 「最新」别名，服务端按它下发
+         · CinemaVault-v<当前版本>-Android.apk —— Release 上传用
+         · android-version.json / changelog.txt
+       历史版本（v5.7.0 / v5.8.0 …）不再进包 —— 它们已经发过 Release 了。 */
+    const keepApkV = 'CinemaVault-v' + info.versionName + '-Android.apk';
+    const keep = new Set(['CinemaVault-Android.apk', keepApkV, 'android-version.json', 'changelog.txt']);
+    const dstAndroid = path.join(DST, 'android-dist');
+    fs.mkdirSync(dstAndroid, { recursive: true });
+    let copied = 0;
+    let skipped = 0;
+    for (const name of fs.readdirSync(ANDROID_DIST)) {
+        if (!keep.has(name)) { skipped++; continue; }
+        const s = path.join(ANDROID_DIST, name);
+        if (!fs.statSync(s).isFile()) continue;
+        copyFileSanitized(s, path.join(dstAndroid, name));
+        copied++;
+    }
+    console.log(`  ✓ android-dist/ → payload/android-dist/（${copied} 个文件，跳过 ${skipped} 个历史 APK）`);
 }
 
 function main() {
