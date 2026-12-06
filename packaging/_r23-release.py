@@ -218,6 +218,10 @@ upload_url = release['upload_url'].split('{')[0]
 
 for name, subs in ASSETS:
     p = asset_path(name, subs) or os.path.join(_HERE, 'dist', name)
+    # Android APK 的回退：android-dist 里通常只留 `CinemaVault-Android.apk`（构建脚本的产出名），
+    # 没有带版本号的那份。找不到时回退到不带版本的名字，但仍按带版本号的名字上传。
+    if not os.path.exists(p) and name.startswith('CinemaVault-v') and name.endswith('-Android.apk'):
+        p = asset_path('CinemaVault-Android.apk', subs) or p
     if not os.path.exists(p):
         print('✗ 找不到 %s（已找过 exe\\%s 与 packaging\\dist）' % (name, '/exe\\'.join(subs)))
         continue
