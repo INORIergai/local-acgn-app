@@ -1,9 +1,9 @@
 {
-  "versionCode": 18,
-  "versionName": "5.9.3",
-  "apkSha256": "9faa4a5b878dd2b32529090b3d4e4c619e71db8f1103621f004ddf438207f993",
-  "apkSize": 19658198,
-  "apkFileName": "CinemaVault-v5.9.3-Android.apk",
+  "versionCode": 19,
+  "versionName": "5.9.4",
+  "apkSha256": "0cc50d2743900f15ffccc4e8489b4e55c7edd50e97e8d885ac25e0859a040028",
+  "apkSize": 19665530,
+  "apkFileName": "CinemaVault-v5.9.4-Android.apk",
   "minSdk": 24,
-  "changelog": "本机在线源 P1（无需电脑）：内置 Kazumi 最新 10 条有效规则，本地 XPath/JSONPath 解析搜索与剧集，WebView 嗅探播放地址（含 MacCMS player_aaaa 与播放按钮自动点击）；发现页未连接时直接给「本机在线源」入口；播放器支持 Referer/UA；更新检查双通道"
+  "changelog": "本机在线源 P2：规则在线更新（从 KazumiRules 拉最新有效规则，一键刷新）+ 源站登录（WebView 登录一次，Cookie 自动复用到搜索/剧集/嗅探，覆盖登录墙与 Cloudflare 质询）；规则请求默认带真实 Chrome UA"
 }
