@@ -248,3 +248,18 @@ html[data-v4skin="whale"] .ms-tab.on { color: #06101C; }
     .ai-ss-card, .ms-source-card { transition: none; }
     .ai-ss-load i { animation: none; }
 }
+
+/* ---- 主搜索框 0 结果 → 去追番库搜索（2026-12-06）----
+   主搜索只搜本地库；当季新番本地往往还没有，给一条在线搜索的出路。 */
+.ai-ss-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.ai-ss-goto {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 34px; padding: 0 16px;
+    border: 1px solid var(--primary); border-radius: 999px;
+    background: var(--primary); color: var(--on-primary, #fff);
+    font: 500 12.5px/1 var(--font-ui); cursor: pointer; white-space: nowrap;
+    transition: filter var(--dur-micro, 120ms) var(--ease-out, ease);
+}
+.ai-ss-goto:hover { filter: brightness(1.08); }
+.ai-ss-goto:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .ai-ss-goto { transition: none; } }

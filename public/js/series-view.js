@@ -2060,7 +2060,8 @@
             const r2 = await api('/api/series/search-online?kw=' + encodeURIComponent(kw) + '&limit=10', { timeout: 16000 });
             if (seq !== S.searchSeq) return;
             if (!r2 || r2.code !== 0) throw new Error((r2 && r2.msg) || '番剧库不可用');
-            renderSearchPanel({ kw, local, online: r2.data || [], onlineState: 'ok' });
+            // 后端会告诉我们这份结果来自哪个源（cycanime 优先，bangumi 兜底）
+            renderSearchPanel({ kw, local, online: r2.data || [], onlineState: 'ok', source: r2.source || '' });
         } catch (e) {
             if (seq !== S.searchSeq) return;
             renderSearchPanel({ kw, local, online: [], onlineState: 'fail', msg: e.message });
@@ -2109,7 +2110,9 @@
         panel.innerHTML = (localRows
                 ? '<div class="svsr-sec"><div class="svsr-head">我的番剧</div>' + localRows + '</div>'
                 : '')
-            + '<div class="svsr-sec"><div class="svsr-head">在线番剧库 <span>Bangumi</span></div>' + onlineBlock + '</div>'
+            /* 源名动态显示：次元城优先，Bangumi 兜底 —— 不要写死 Bangumi，
+               否则用户看到的是「Bangumi」但数据其实来自次元城（2026-12-06 修） */
+            + '<div class="svsr-sec"><div class="svsr-head">在线番剧库 <span>' + esc(st.source === 'cycanime' ? '次元城' : 'Bangumi') + '</span></div>' + onlineBlock + '</div>'
             + '<div class="svsr-foot"><button class="svsr-source" data-act="search-source" data-kw="' + esc(kw) + '">'
             + '🔍 用在线源直接搜「' + esc(kw) + '」</button></div>';
     }

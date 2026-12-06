@@ -19440,7 +19440,35 @@ async function renderAISearchFallback(q, seq) {
         box.querySelector('.ai-ss-hint').textContent = privacy === 'exclude'
             ? '当前处于「隐藏成人内容」状态，语义召回也只搜公开片库'
             : '本地语义召回 0 条';
-        box.querySelector('.ai-ss-grid').innerHTML = '<div class="ai-ss-empty">连语义召回也没找到。换个说法试试，比如「雨夜看的致郁系老番」。</div>';
+        /* 主搜索框只搜本地库。用户想找的「当季新番」往往本地还没有 ——
+           给一条去在线番剧库搜索的出路，否则用户以为应用搜不到。
+           （2026-12-06：次元城能搜到的番在大搜索框搜不到，用户报障） */
+        box.querySelector('.ai-ss-grid').innerHTML =
+            '<div class="ai-ss-empty">连语义召回也没找到。换个说法试试，比如「雨夜看的致郁系老番」。</div>'
+            + '<div class="ai-ss-actions">'
+            + '<button type="button" class="ai-ss-goto" data-ss-goto-series="1">在追番库搜索「' + escapeHtml(q) + '」</button>'
+            + '</div>';
+        const gotoBtn = box.querySelector('[data-ss-goto-series]');
+        if (gotoBtn) {
+            gotoBtn.addEventListener('click', () => {
+                const kw = String(q || '').trim();
+                if (typeof switchView === 'function') switchView('series');
+                // 等追番页渲染出搜索框再填词（它按视图懒加载）
+                let tries = 0;
+                const put = () => {
+                    tries++;
+                    const inp = document.getElementById('svSearchInput');
+                    if (inp) {
+                        inp.value = kw;
+                        inp.dispatchEvent(new Event('input', { bubbles: true }));
+                        inp.focus();
+                        return;
+                    }
+                    if (tries < 30) setTimeout(put, 120);
+                };
+                setTimeout(put, 150);
+            });
+        }
         return;
     }
     box.querySelector('.ai-ss-hint').textContent = r.source === 'ai'

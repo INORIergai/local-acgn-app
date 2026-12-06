@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.23'
+TAG = 'v6.9.24'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -35,15 +35,17 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.23：重命名补女优名
+COMMIT_MSG = """v6.9.24：追番搜索加次元城源（修复「次元城能搜到、应用搜不到」）
 
-- 自动重命名（设置 → 文件重命名）：格式从「番号 标题」改为「番号 标题 - 女优名」
-- 批量重命名（设置 → 工具维护）：修复女优名永远为空 —— getAllMovies 是
-  SELECT * FROM movies，不含关联表数据，现在兜底查 movie_actress
-- 文件名生成抽成纯函数 buildAutoRenameFileName（可单测，9 例）
-- 长标题截断时优先保留女优名（用户靠女优名找片，长标题比女优名次要）
+- 根因：追番在线搜索只走 Bangumi，本机 bgm.tv 常超时且当季新番收录不全
+- 新增 utils/cycanime-search.js：次元城 /api/videos/search（端点写死，关键词只进
+  searchParams），作为追番搜索的第一源，Bangumi 降为兜底
+- 结果落库为 series（provider=cycanime + providerId=video_id），与周表导入收敛到同一行
+- 搜索面板源标签改为动态显示（原来写死「Bangumi」，实际数据可能来自次元城）
+- 主搜索框 0 结果时新增「在追番库搜索「xxx」」按钮（主搜索只搜本地库，
+  当季新番本地往往还没有，给一条在线搜索的出路）
 
-版本：6.9.23"""
+版本：6.9.24"""
 
 
 def get_token():
