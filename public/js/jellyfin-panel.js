@@ -67,17 +67,27 @@
     } catch (e) { msg('请求异常：' + e.message, false); }
   }
 
-  /** 注入入口按钮（幂等） */
+  /** 注入入口按钮（幂等）
+   * ★ v6.9.32 修：原来写 `document.querySelector('[data-view="series"]') || #seriesView`，
+   *   而 `[data-view="series"]` 命中的是**侧栏那个 nav-item**，于是按钮被塞进侧栏、
+   *   把「追番」两字挤成竖排（用户看到的乱图）。
+   *   只认内容容器 #seriesView，而且必须等 .sv-head-actions 渲染出来再插。 */
   function injectButton() {
-    if (document.getElementById('jfEntry')) return;
-    const view = document.querySelector('[data-view="series"]') || document.getElementById('seriesView');
+    const old = document.getElementById('jfEntry');
+    if (old) {
+      // 清掉历史错误注入（旧版把它塞进了侧栏 nav-item）
+      if (old.closest('.nav-item')) old.remove();
+      else return;
+    }
+    const view = document.getElementById('seriesView');
     if (!view) return;
+    const bar = view.querySelector('.sv-head-actions');
+    if (!bar) return;               // 头部还没渲染，等 series-view 渲染完那次调用
     const btn = document.createElement('button');
     btn.id = 'jfEntry'; btn.className = 'sg-entry'; btn.type = 'button';
     btn.innerHTML = '📡 Jellyfin';
     btn.addEventListener('click', open);
-    const bar = view.querySelector('.sv-head-actions');
-    (bar || view).appendChild(btn);
+    bar.appendChild(btn);
   }
 
   window.JellyfinPanel = { open, close, injectButton };

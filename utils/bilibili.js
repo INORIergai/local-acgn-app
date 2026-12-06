@@ -315,11 +315,22 @@ async function getIndex(o = {}) {
     if (o.sort !== undefined) p.set('sort', String(o.sort));
     if (o.seasonVersion) p.set('season_version', String(o.seasonVersion));
 
-    const j = await requestJson('https://api.bilibili.com/pgc/season/index/result?' + p.toString(), {
-        cookie: await baseCookie()
-    });
-    const d = j.data || {};
-    const list = Array.isArray(d.list) ? d.list : [];
+    const url = 'https://api.bilibili.com/pgc/season/index/result?' + p.toString();
+    /* ★ 短时间连打多个 season_type 会被风控返回空 list（但 code 仍是 0、total 仍是真实值）。
+       实测：串行连查 6 个类型时，第 7 类「综艺」偶发 items=0 而 total=600。
+       所以看到 total>0 但 list 为空时重试一次（退避 600ms）。 */
+    let last = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const j = await requestJson(url, { cookie: await baseCookie() });
+        const d = j.data || {};
+        const list = Array.isArray(d.list) ? d.list : [];
+        const total = Number(d.total) || 0;
+        last = { d, list, total };
+        if (list.length || total === 0) break;
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 600));
+    }
+    const d = last ? last.d : {};
+    const list = last ? last.list : [];
     return {
         total: Number(d.total) || 0,
         hasMore: !!d.has_next || (Number(d.total) || 0) > ((Number(o.page) || 1) * (Number(o.pageSize) || 20)),

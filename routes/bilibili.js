@@ -137,6 +137,78 @@ router.post('/logout', (req, res) => {
 });
 
 /**
+ * 影视分类浏览（v6.9.32）
+ * ------------------------------------------------------------------
+ *   GET /api/bilibili/catalog?type=movie|tv|doc|variety|anime|guochuang
+ *       &area=&style=&year=&order=&page=
+ *
+ * 对应 B 站官方索引页（电影/电视剧/纪录片/综艺/番剧/国创），
+ * 支持地区/类型/年份/排序筛选 —— 这是「影视库」语义的核心。
+ */
+const CATALOG_TYPES = Object.freeze({
+    movie: 2,      // 电影
+    tv: 5,         // 电视剧
+    doc: 3,        // 纪录片
+    variety: 7,    // 综艺
+    anime: 1,      // 番剧
+    guochuang: 4,  // 国创
+});
+
+router.get('/catalog', async (req, res) => {
+    try {
+        const typeKey = String(req.query.type || 'movie');
+        const st = CATALOG_TYPES[typeKey];
+        if (!st) {
+            return res.json({ code: -1, msg: '未知类型：' + typeKey + '（可选 ' + Object.keys(CATALOG_TYPES).join('/') + '）' });
+        }
+        const opts = {
+            seasonType: st,
+            page: Math.max(1, Number(req.query.page) || 1),
+            pageSize: Math.min(50, Math.max(1, Number(req.query.pageSize) || 24)),
+        };
+        // 只放行短字符串，避免把任意内容拼进查询参数
+        const area = String(req.query.area || '');
+        if (/^[0-9,]{1,24}$/.test(area)) opts.area = area;
+        const style = String(req.query.style || '');
+        if (/^[0-9,]{1,24}$/.test(style)) opts.styleId = style;
+        const order = Number(req.query.order);
+        if (Number.isFinite(order) && order >= 0 && order <= 6) opts.order = order;
+        // 付费筛选：1=免费 / 2,6=付费 / 4,6=大会员
+        const status = String(req.query.status || '');
+        if (/^[0-9,]{1,12}$/.test(status)) opts.seasonStatus = status;
+
+        /* ★ 年份参数因分类而异：番剧/国创用 year=[2024,2025)，
+           电影/电视剧/纪录片用 release_date=[...,...)。两者不能混用。 */
+        const year = String(req.query.year || '');
+        if (/^\d{4}$/.test(year)) {
+            const y = Number(year);
+            if (st === 1 || st === 4) {
+                opts.year = '[' + y + ',' + (y + 1) + ')';
+            } else {
+                opts.releaseDate = '[' + y + '-01-01 00:00:00,' + (y + 1) + '-01-01 00:00:00)';
+            }
+        }
+
+        const [d, cond] = await Promise.all([
+            bili.getIndex(opts),
+            bili.getIndexConditions(st).catch(() => ({ filters: [] })),
+        ]);
+        res.json({
+            code: 0,
+            data: {
+                seasonType: st,
+                type: typeKey,
+                total: d.total,
+                hasMore: d.hasMore,
+                items: d.items,
+                filters: cond.filters || [],
+            },
+        });
+    } catch (e) {
+        res.json({ code: -1, msg: e.message });
+    }
+});
+/**
  * 设置默认播放画质（v6.9.29）
  * ------------------------------------------------------------------
  * 之前 qn 写死 80（1080P），用户没法选：

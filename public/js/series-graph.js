@@ -184,18 +184,27 @@
     canvas.onmouseleave = () => { hover = null; dragging = null; const t = document.getElementById('sgTip'); if (t) t.style.display = 'none'; draw(); };
   }
 
-  /** 往追番视图注入入口按钮（幂等），由 series-view.js 的 init 调用 */
+  /** 往追番视图注入入口按钮（幂等），由 series-view.js 的 init 调用
+   * ★ v6.9.32 修：原来 `document.querySelector('[data-view="series"]')` 命中的是
+   *   **侧栏 nav-item**，按钮被塞进侧栏，「🕸 系列关系图」竖排成 5 行、和「追番」
+   *   挤在一起 —— 用户刷新时看到的乱图就是它。
+   *   只认内容容器 #seriesView，且必须等头部按钮组渲染出来。 */
   function injectButton() {
-    if (document.getElementById('sgEntry')) return;
-    const view = document.querySelector('[data-view="series"]') || document.getElementById('seriesView');
+    const old = document.getElementById('sgEntry');
+    if (old) {
+      // 清掉历史错误注入（旧版把它塞进了侧栏 nav-item）
+      if (old.closest('.nav-item')) old.remove();
+      else return;
+    }
+    const view = document.getElementById('seriesView');
     if (!view) return;
+    const bar = view.querySelector('.sv-head-actions');
+    if (!bar) return;               // 头部还没渲染，等下次
     const btn = document.createElement('button');
     btn.id = 'sgEntry'; btn.className = 'sg-entry'; btn.type = 'button';
     btn.innerHTML = '🕸 系列关系图';
     btn.addEventListener('click', open);
-    // v4：优先放进首页头部按钮组（底部裸追加会在新布局里显得孤立）
-    const bar = view.querySelector('.sv-head-actions');
-    (bar || view).appendChild(btn);
+    bar.appendChild(btn);
   }
 
   window.SeriesGraph = { open, close, injectButton };

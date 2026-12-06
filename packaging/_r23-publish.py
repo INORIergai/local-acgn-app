@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.31'
+TAG = 'v6.9.32'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,36 +36,36 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.31：B 站影视全面接入（电影/电视剧/纪录片/综艺）
+COMMIT_MSG = """v6.9.32：修侧栏乱图 + B站影视分类页 + 红果推荐页
 
-- utils/bilibili.js 新增：
-  · searchFt()：search_type=media_ft（影视），返回 seasonType 2电影/3纪录/5电视剧/7综艺
-  · getIndex()：pgc/season/index/result —— 支持 area/style_id/year/release_date/
-    season_status/order/sort，等价于 B 站官方索引页的筛选
-  · getIndexConditions()：筛选选项（缓存 6h；不传 type=1 会 -400）
-  · getSeasonFull()：完整详情（评分/地区/类型/演职员/多季/权限），
-    只保留 section_type=0 的正片，集名走 show_title||long_title||title
-  · detectPreview()：★ 双判据识别「试看片段」
-    （is_preview=1 或 durl 总长 < timelength*0.95）
-- 修 bug：playPgc/playUgc 之前只判断「有没有 durl」，大会员内容在未登录时
-  会静默播 3~6 分钟试看就断（用户以为播放器坏了）。
-  现在 isPreview/previewMs/fullMs/acceptQuality 一路透传到 /resolve 和前端提示。
-  实测《让子弹飞》完整 7915s、试看 361s，判定准确。
-- 修 bug：engine.loadSources 里 `media: isMacCms ? ... : 'anime'` 写死，
-  导致源定义的 arguments.media 被忽略 → 新增影视源挂不到追剧页
-- 新增 utils/media-sources/subs/api/bilibili-ft.json（media=drama, scope=ft）
-- bilibili-source.js：
-  · searchOn 按 scope 分流（ft → searchFt + searchUgc）
-  · 新增 bili://season/<id> scheme（与 bangumi 等价，语义区分影视）
-  · episodesOf 改用 getSeasonFull，集时长毫秒→秒
-  · resolveVideo 透传 isPreview/previewSeconds/fullSeconds/acceptQuality
-- routes/media-source.js /resolve 返回 preview/previewSeconds/fullSeconds/
-  quality/acceptQuality
-- public/js/series-view.js 播放前对试看内容弹明确提示
+修 bug（用户截图反馈的「刷新时出现乱图」）：
+- jellyfin-panel.js / series-graph.js 用 `querySelector('[data-view="series"]')`
+  找挂载点，而这个选择器命中的是**侧栏 nav-item**（不是 #seriesView 内容容器），
+  于是「🕸 系列关系图」和「📡 Jellyfin」被 append 进侧栏，文字被挤成竖排。
+  改为只认 #seriesView + 必须等 .sv-head-actions 渲染；
+  另加自愈：检测到按钮历史上被塞进 .nav-item 就移除重插。
+  验收：52 个 nav-item，0 个带按钮、0 个宽度 < 90px。
 
-验收：.runtime/verify-bili-api.js 55 项全绿（含试看识别端到端实测）
+新能力：
+- 侧栏新增「📽 B站影视」（data-view="bili-ft"）
+  · routes/bilibili.js 新增 GET /api/bilibili/catalog
+    （type=movie|tv|doc|variety|anime|guochuang，支持 area/style/year/status/order/page）
+    · 年份参数按分类不同：番剧/国创用 year=[y,y+1)，影视用 release_date=[...)
+  · public/js/bili-view.js + css/bili.css：类型 tab / 筛选胶囊 / 3:4 海报网格
+  · 点卡片 → POST /api/series/upsert（provider=bilibili, providerId=season:<id>）
+    → 跳追剧/追番详情，选集/播放/进度全部复用现有链路
+- 红果推荐页：进入即加载 discover（红果书城），底部「加载更多」翻页
+  · routes/hongguo.js /discover 支持 cursor/channel
+  · public/js/hongguo-view.js 新增 loadDiscover() 与模式区分
 
-版本：6.9.31"""
+修 bug：
+- utils/bilibili.js getIndex()：短时间连查多个 season_type 会被风控返回空 list
+  （code=0、total 真实但 list 空，实测「综艺」偶发 items=0/total=600）→ 加退避重试
+- 红果封面首次加载走 HEIC→JPEG 转码，加淡入动画避免「先灰后跳」
+
+验收：verify-v6932.js 59 项；全量 303 项（红果102/账号78/B站接口55/本轮59/画质9）
+
+版本：6.9.32"""
 
 
 def get_token():

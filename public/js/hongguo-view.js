@@ -43,7 +43,7 @@
     const S = {
         mounted: false,
         loading: false,
-        mode: 'search',      // search | detail
+        mode: 'discover',    // discover | search | detail
         keyword: '',
         items: [],
         hot: [],
@@ -53,6 +53,9 @@
         prepTimer: 0,
         playSeq: 0,          // 播放代次：关窗/换集时自增，让在途的 await 全部失效
         quality: QUALITY,    // 当前清晰度（播放器顶栏可切）
+        discoverCursor: '',
+        discoverHasMore: false,
+        discoverLoading: false,
     };
 
     function esc(s) {
@@ -171,7 +174,12 @@
             const ep = e.target.closest('[data-hg-ep]');
             if (ep) { playByIndex(Number(ep.getAttribute('data-hg-ep'))); return; }
             const back = e.target.closest('[data-hg-back]');
-            if (back) { S.mode = 'search'; render(); return; }
+            if (back) {
+                S.mode = S.keyword ? 'search' : 'discover';
+                render();
+                return;
+            }
+            if (e.target.closest('#hgMoreBtn')) { loadDiscover(false); return; }
         });
 
         el.querySelector('#hgCloseBtn').addEventListener('click', closePlayer);
@@ -240,6 +248,10 @@
         if (!body) return;
         if (S.loading) { body.innerHTML = '<div class="hg-empty">搜索中…</div>'; return; }
         if (!S.items.length) {
+            if (S.mode === 'discover' && S.discoverLoading) {
+                body.innerHTML = '<div class="hg-empty">正在加载推荐…</div>';
+                return;
+            }
             body.innerHTML = ''
                 + '<div class="hg-empty">'
                 + (S.keyword ? '没有搜到「' + esc(S.keyword) + '」' : '输入关键词搜索红果短剧')
@@ -250,7 +262,42 @@
                     + '</div></div>' : '');
             return;
         }
-        body.innerHTML = '<div class="hg-grid">' + S.items.map(cardHtml).join('') + '</div>';
+        const head = S.mode === 'discover'
+            ? '<div class="hg-sec-title">✨ 为你推荐<span class="hg-sec-sub">红果书城</span></div>'
+            : '';
+        const more = (S.mode === 'discover' && S.discoverHasMore)
+            ? '<div class="hg-more"><button type="button" class="btn btn-sm btn-secondary" id="hgMoreBtn"'
+              + (S.discoverLoading ? ' disabled' : '') + '>'
+              + (S.discoverLoading ? '加载中…' : '加载更多') + '</button></div>'
+            : '';
+        body.innerHTML = head + '<div class="hg-grid">' + S.items.map(cardHtml).join('') + '</div>' + more;
+    }
+
+    /** 推荐流（红果书城）。reset=true 重新拉第一页，false 追加下一页 */
+    async function loadDiscover(reset) {
+        if (S.discoverLoading) return;
+        S.discoverLoading = true;
+        if (reset) {
+            S.discoverCursor = '';
+            S.discoverHasMore = false;
+            if (S.mode !== 'detail') S.mode = 'discover';
+        }
+        renderList();
+        try {
+            const q = '/api/hongguo/discover'
+                + (S.discoverCursor ? ('?cursor=' + encodeURIComponent(S.discoverCursor)) : '');
+            const d = await api(q);
+            const items = d.items || [];
+            S.items = reset ? items : S.items.concat(items);
+            S.discoverCursor = d.cursor || '';
+            S.discoverHasMore = !!d.hasMore;
+        } catch (e) {
+            if (reset) S.items = [];
+            if (typeof showNotification === 'function') showNotification('推荐加载失败', e.message);
+        } finally {
+            S.discoverLoading = false;
+            if (S.mode !== 'detail') renderList();
+        }
     }
 
     function renderDetail() {
@@ -497,16 +544,25 @@
         const el = shell();
         el.style.display = 'block';
         S.mounted = true;
-        if (!S.items.length && !S.keyword) {
-            // 首次进入：拉热搜当引导 + 顺手试一格发现
+
+        // 热搜（引导用，失败不影响主流程）
+        if (!S.hot.length) {
             try {
                 const hot = await api('/api/hongguo/hot');
                 S.hot = (hot && (hot.guesses || hot.items)) || [];
             } catch (e) { S.hot = []; }
-            render();
+        }
+
+        /* v6.9.32：没有搜索词时直接进「推荐」（红果书城），
+           而不是让用户面对一个空白的搜索框。 */
+        if (!S.keyword && !S.items.length) {
+            S.mode = 'discover';
+            renderList();
+            loadDiscover(true);          // 不 await：先出骨架，回来再渲染
         } else {
             render();
         }
+
         try {
             const st = await api('/api/hongguo/status');
             const tip = el.querySelector('#hgCacheTip');

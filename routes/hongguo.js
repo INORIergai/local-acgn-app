@@ -116,7 +116,13 @@ async function fillCovers(items) {
 
 router.get('/discover', async (req, res) => {
     try {
-        const page = await hongguo.discover({});
+        /* v6.9.32：推荐页要能翻页 —— SDK 的 DiscoverOptions 有 cursor/channel */
+        const cursor = String(req.query.cursor || '');
+        const channel = String(req.query.channel || '');
+        const opts = {};
+        if (cursor) opts.cursor = cursor;
+        if (channel) opts.channel = channel;
+        const page = await hongguo.discover(opts);
         ok(res, {
             items: (page.items || []).map(toCard),
             cursor: page.cursor || '',

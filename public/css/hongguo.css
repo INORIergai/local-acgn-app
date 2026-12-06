@@ -85,6 +85,16 @@
     height: 100%;
     object-fit: cover;
     display: block;
+    /* 首次进入时 cover 要走 HEIC→JPEG 转码（每张 ~250ms 并发），
+       淡入比「先灰后跳」自然 */
+    animation: hg-cover-in .28s ease both;
+}
+@keyframes hg-cover-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .hg-card-cover img { animation: none; }
 }
 .hg-card-ph {
     position: absolute;
@@ -139,6 +149,27 @@
     transition: border-color .18s ease, color .18s ease;
 }
 .hg-hot-item:hover { border-color: var(--primary); color: var(--primary); }
+
+/* ---------- 推荐流（v6.9.32） ---------- */
+.hg-sec-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 700;
+    margin: 2px 0 12px;
+}
+.hg-sec-sub {
+    font-size: 11.5px;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+.hg-more {
+    display: flex;
+    justify-content: center;
+    padding: 18px 0 6px;
+}
+.hg-more .btn { min-width: 140px; }
 
 /* ---------- 详情 ---------- */
 .hg-detail > .btn { margin-bottom: 12px; }

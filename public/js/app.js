@@ -15332,6 +15332,8 @@ function switchView(view) {
     if (view !== 'series' && view !== 'drama' && view !== 'comicdrama' && window.SeriesView && typeof window.SeriesView.hide === 'function') window.SeriesView.hide();
     // v6.9.27：离开红果短剧时收起视图并停掉播放/解密轮询
     if (view !== 'hongguo' && window.HongguoView && typeof window.HongguoView.hide === 'function') window.HongguoView.hide();
+    // v6.9.32：离开 B站影视索引时收起
+    if (view !== 'bili-ft' && window.BiliView && typeof window.BiliView.hide === 'function') window.BiliView.hide();
     // v4：次元资料两个独立视图同理
     if (view !== 'wiki' && window.WikiView && typeof window.WikiView.hide === 'function') window.WikiView.hide();
     if (view !== 'gamekee' && window.GameKeeView && typeof window.GameKeeView.hide === 'function') window.GameKeeView.hide();
@@ -15527,6 +15529,13 @@ function switchView(view) {
             hideGallery();
             updateToolbarTitle('🟥 红果短剧');
             if (window.HongguoView && window.HongguoView.show) window.HongguoView.show();
+            break;
+        // v6.9.32：B站影视索引（电影/电视剧/纪录片/综艺/番剧/国创，按地区年份评分筛）
+        case 'bili-ft':
+            document.getElementById('sortSelect').parentElement.style.display = 'none';
+            hideGallery();
+            updateToolbarTitle('📽 B站影视');
+            if (window.BiliView && window.BiliView.show) window.BiliView.show();
             break;
         // v4：次元资料（萌娘百科 / GameKee）—— 独立视图，原生排版远程正文
         case 'wiki':

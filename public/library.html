@@ -215,6 +215,8 @@
     <link rel="stylesheet" href="css/workspace.css">
     <!-- v6.9.27：红果短剧视图 -->
     <link rel="stylesheet" href="css/hongguo.css">
+    <!-- v6.9.32：B站影视索引视图 -->
+    <link rel="stylesheet" href="css/bili.css">
     <!-- ★ round190：中窗口排版与细节打磨（脉搏台账 2×2 / 聊天头副标题 / md 代码块 / 小按钮） -->
     <link rel="stylesheet" href="css/round190-polish.css">
     <link rel="stylesheet" href="css/palette.css">
@@ -444,6 +446,10 @@
                 <!-- v6.9.9：追剧（与追番同构，源换成 MacCMS 剧集站） -->
                 <div class="nav-item" data-view="drama">
                     <span>🎬 追剧</span>
+                </div>
+                <!-- v6.9.32：B站影视索引（电影/电视剧/纪录片/综艺/番剧/国创，按地区年份评分筛） -->
+                <div class="nav-item" data-view="bili-ft">
+                    <span>📽 B站影视</span>
                 </div>
                 <!-- v6.9.10：追漫剧（动画剧集 / 漫剧） -->
                 <div class="nav-item" data-view="comicdrama">
@@ -910,6 +916,8 @@
             <div id="seriesView" style="display:none;"></div>
             <!-- v6.9.27：红果短剧独立视图（自包含：搜索/详情/解密播放） -->
             <div id="hongguoView" class="hg-view" style="display:none;"></div>
+            <!-- v6.9.32：B站影视索引视图（分类浏览 + 筛选） -->
+            <div id="biliView" class="bl-view" style="display:none;"></div>
             <!-- v6.9.9：追剧（与追番同一套视图，type=drama / 多源搜 MacCMS 剧集源） -->
             <div id="dramaView" style="display:none;"></div>
             <!-- v6.9.10：追漫剧（动画剧集/漫剧，type=comicdrama） -->
@@ -1553,6 +1561,8 @@
     <script src="js/series-view.js"></script>
     <!-- v6.9.27：红果短剧视图（自包含，switchView('hongguo') 调用） -->
     <script src="js/hongguo-view.js"></script>
+    <!-- v6.9.32：B站影视索引视图（switchView('bili-ft') 调用） -->
+    <script src="js/bili-view.js"></script>
     <!-- v4：次元资料（萌娘百科 / GameKee），同样在 app.js 之后 -->
     <script src="js/wiki-hub.js"></script>
     <script src="js/galgame-view.js"></script>
