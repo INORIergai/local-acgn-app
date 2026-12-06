@@ -1522,9 +1522,44 @@ function openLoginWindow(req) {
         loginWin = null;
     });
 
+    /* 加载失败要给出人能看懂的原因（v6.9.30）
+       —— 之前只在日志里留一行，用户面对的是一个纯黑窗口，完全不知道为什么。
+       实测 ESJ Zone 在国内 DNS 被污染（返回 199.59.149.204 假地址），
+       表现就是 ERR_CONNECTION_TIMED_OUT + 黑屏。 */
+    win.webContents.on('did-fail-load', (e, code, desc) => {
+        const KNOWN = {
+            '-118': '连接超时 —— 该域名可能被墙或被 DNS 污染（国内访问 esjzone.cc 常见）',
+            '-105': '域名解析失败 —— 检查网络或 DNS',
+            '-106': '网络断开',
+            '-101': '连接被重置',
+            '-102': '连接被拒绝',
+            '-7': '连接超时（可尝试开代理）',
+            '-202': '证书错误（系统时间不对，或代理在中间拦截）',
+            '-501': '证书无效',
+        };
+        const why = KNOWN[String(code)] || (desc || '未知错误');
+        blog('登录页加载失败 code=' + code + ' ' + desc);
+        // 在黑窗口里渲染一块可读的说明，而不是让用户对着空白
+        const html = '<!doctype html><meta charset="utf-8">'
+            + '<body style="margin:0;font:14px/1.7 system-ui,-apple-system,\'Microsoft YaHei\',sans-serif;'
+            + 'background:#111318;color:#e6e8ee;display:flex;align-items:center;justify-content:center;height:100vh;">'
+            + '<div style="max-width:560px;padding:28px 32px;">'
+            + '<div style="font-size:18px;font-weight:600;margin-bottom:12px;">打不开这个登录页</div>'
+            + '<div style="color:#9aa4b2;margin-bottom:14px;">' + why.replace(/[<>&]/g, '') + '</div>'
+            + '<div style="color:#9aa4b2;margin-bottom:18px;">错误码 ' + code + (desc ? ' · ' + String(desc).replace(/[<>&]/g, '') : '') + '</div>'
+            + '<div style="border-top:1px solid #2a2f3a;padding-top:16px;color:#9aa4b2;">'
+            + '<div style="margin-bottom:8px;">可以这样做：</div>'
+            + '<div>· 在「设置 → 代理」里配好代理后重试（海外站点通常必须走代理）</div>'
+            + '<div>· 或关掉这个窗口，用「高级：手动填 Cookie」的方式保存登录态</div>'
+            + '</div></div></body>';
+        try {
+            win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(() => {});
+        } catch (err) { /* 忽略 */ }
+    });
+
     win.loadURL(u.toString()).catch((e) => {
         writeLoginResult(req.id, { ok: false, cookies: [], error: '打开登录页失败: ' + e.message });
-        try { win.close(); } catch (e2) { /* 忽略 */ }
+        // 不立刻关窗：让用户看到上面那块说明，自己决定要不要重试
     });
 }
 

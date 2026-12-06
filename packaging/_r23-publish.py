@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.29'
+TAG = 'v6.9.30'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,21 +36,30 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.29：B 站播放画质可配置
+COMMIT_MSG = """v6.9.30：登录态判据修正 + 网盘入口可见 + 本机浏览器兜底
 
-- utils/bilibili-source.js 新增 defaultQn()：从 config.bilibili.quality 读默认画质，
-  每次 resolve 现读（设置改完即时生效）；原来 qn 写死 80
-- routes/bilibili.js 新增 POST /quality（写 config + 同步内存对象），
-  GET /status 增加 quality 字段
-- 设置 → 数据源 → 「📺 B 站播放画质」下拉：
-  360P / 480P / 720P / 1080P / 1080P+ / 1080P60 / 4K
-  · 未登录最高 720P（UGC）/ 360P（番剧）
-  · 登录 1080P，大会员 1080P+/1080P60/4K
-- 验收：.runtime/verify-bili-quality.js 9 项（含非法 qn 拒绝与回读）
+修 bug：
+- Kmoe「登录了还显示未登录」：probe 判据写成「主页有 退出/logout」，实测 kzo.moe
+  连登录后都没有这两个词。改成和 utils/crawler/kmoe.js 的 checkLogin() 同一套：
+  主页出现 `/u/` + `主頁`。登录页也从主页改到 `/login.php`（真正的表单登录页）
+- ESJ「打开是黑的」：不是渲染问题，是 www.esjzone.cc 国内 DNS 被污染
+  （解析到 199.59.149.204 假 IP），连接建不起来 → Electron 停在
+  chrome-error://chromewebdata/，body 为空、背景透明 = 纯黑窗口。
+  修法：packaging/main.js 登录窗加 did-fail-load，把错误码翻译成人话
+  （-118 超时/-105 解析失败/-101 被重置…），并在窗口里渲染说明页 +
+  「配代理」「手动填 Cookie」两条出路
 
-（v6.9.28 的红果审查修复一并带上）
+新能力：
+- 网盘来源页：123 云盘/百度网盘 未授权时也显示卡片（原来只有已授权才渲染，
+  用户以为不支持），点「去授权」跳到 settings→cookies 的授权区
+- 账号中心新增「用本机浏览器验证」：复用 userId 本机 Chrome/Edge/ego-lite 的
+  登录态与真实指纹（utils/crawler/user-browser.js 早就有这个能力，只是没接过来）
+  · 只走 GET /:id/check?viaBrowser=1 显式触发
+  · 不进自动巡检 —— 它会 spawn 有头浏览器，放巡检里会把「检查登录状态」挂住
 
-版本：6.9.29"""
+验收：verify-accounts 78 / verify-bili-quality 9 / verify-hongguo 102 全绿
+
+版本：6.9.30"""
 
 
 def get_token():

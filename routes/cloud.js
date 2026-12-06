@@ -159,12 +159,48 @@ router.post('/kmoe/login', async (req, res) => {
         const { username, password } = req.body;
         const crawler = getKmoeCrawler();
         const success = await crawler.login(username, password);
-        
-        if (success) {
-            res.json({ code: 0, msg: '登录成功' });
-        } else {
-            res.json({ code: -1, msg: '登录失败' });
+
+        if (!success) {
+            return res.json({ code: -1, msg: '登录失败（账号或密码不对，或站点要求人机验证）' });
         }
+
+        /* ★ v6.9.30 修：登录成功后必须把 cookie 落盘。
+           原来只留在爬虫实例的内存里 —— 进程一重启就丢，
+           表现就是「设置里登录过，进漫画库又说未登录」。 */
+        const jar = crawler.request && crawler.request.cookies;
+        if (jar && typeof jar === 'object') {
+            const cookieStr = Object.entries(jar)
+                .filter(([, v]) => v != null && v !== '')
+                .map(([k, v]) => k + '=' + v)
+                .join('; ');
+            if (cookieStr) {
+                try {
+                    const fs = require('fs');
+                    const configMod = require('../utils/config');
+                    let cfg;
+                    try { cfg = JSON.parse(fs.readFileSync(configMod.configPath, 'utf8')); } catch (e) { cfg = {}; }
+                    cfg.sources = cfg.sources || {};
+                    cfg.sources.kmoe = cfg.sources.kmoe || {};
+                    cfg.sources.kmoe.cookie = cookieStr;
+                    fs.writeFileSync(configMod.configPath, JSON.stringify(cfg, null, 4), 'utf8');
+                    // 同步内存对象，让 utils/accounts.js 的 probe 立刻看到
+                    configMod.sources = cfg.sources;
+                    res.json({
+                        code: 0,
+                        msg: '登录成功，登录态已保存（' + cookieStr.split(';').length + ' 条 Cookie）',
+                        data: { cookieCount: cookieStr.split(';').length },
+                    });
+                    return;
+                } catch (e2) {
+                    return res.json({
+                        code: 0,
+                        msg: '登录成功，但 Cookie 落盘失败（重启后需要重新登录）：' + e2.message,
+                        data: { saved: false },
+                    });
+                }
+            }
+        }
+        res.json({ code: 0, msg: '登录成功（但站点没返回 Cookie，重启后可能需要重新登录）', data: { saved: false } });
     } catch (e) {
         res.json({ code: -1, msg: e.message });
     }

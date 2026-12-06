@@ -38,7 +38,10 @@ router.get('/:id/check', async (req, res) => {
     try {
         const src = accounts.getSource(req.params.id);
         if (!src) return fail(res, '未知账号：' + req.params.id);
-        const r = await accounts.check(src.id, { force: true });
+        /* ?viaBrowser=1：用户点了「用本机浏览器验证」—— 允许拉起本机浏览器
+           （ego-lite / Chrome / Edge）复用其登录态。默认关闭，避免自动巡检弹窗。 */
+        const viaBrowser = String(req.query.viaBrowser || '') === '1';
+        const r = await accounts.check(src.id, { force: true, viaBrowser });
         ok(res, r);
     } catch (e) { fail(res, e.message); }
 });

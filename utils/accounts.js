@@ -96,12 +96,14 @@ const SOURCES = [
         name: 'Kmoe 漫画',
         group: 'reading',
         host: 'kzo.moe',
-        loginUrl: 'https://kzo.moe/',
+        /* 登录页是 /login.php（表单登录：邮箱 + 密码），不是主页。
+           之前指到主页，用户点进去还得自己找入口。 */
+        loginUrl: 'https://kzo.moe/login.php',
         cookieKeys: [],
         store: 'config',
         configPath: ['sources', 'kmoe', 'cookie'],
         manual: true,
-        note: '漫画源；登录后才能下载与在线阅读（站群共用一套账号）',
+        note: '漫画源；用邮箱+密码登录（站群共用一套账号）',
         probe: 'kmoe',
     },
     {
@@ -306,16 +308,45 @@ async function probeBilibili() {
     return { ok: true, user: String(d.uname || ''), detail: vip + ' · Lv' + (Number(d.level_info && d.level_info.current_level) || 0), error: '' };
 }
 
-/** ESJ：访问 /my/，未登录会被重定向到 /my/login */
-async function probeEsjzone() {
+/**
+ * ESJ：访问 /my/，未登录会被重定向到 /my/login
+ * ★ 国内实测 www.esjzone.cc 的 DNS 被污染（2001::5057:c72e / 199.59.149.204 是假地址），
+ *   直连必然 ERR_CONNECTION_TIMED_OUT —— 用户只看到「黑的窗口」。
+ *   这里直连失败自动走本机浏览器兜底；仍失败时给出「域名可能被污染，需要代理」的明确提示。
+ */
+async function probeEsjzone(opts) {
+    const useBrowser = !!(opts && opts.viaBrowser);
     const ck = engine.hostCookieHeader('www.esjzone.cc');
-    const r = await fetchText('https://www.esjzone.cc/my/', {
-        headers: { 'User-Agent': 'Mozilla/5.0', 'Cookie': ck, 'Accept': 'text/html' },
-    });
-    if (/\/my\/login/i.test(r.url)) {
-        return { ok: false, user: '', detail: '', error: '未登录（被跳转到登录页）' };
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+
+    // ① 直连
+    try {
+        const r = await fetchText('https://www.esjzone.cc/my/', {
+            headers: { 'User-Agent': ua, 'Cookie': ck, 'Accept': 'text/html' },
+        });
+        if (r && r.text && r.text.length > 500) {
+            if (/\/my\/login/i.test(r.url)) {
+                return { ok: false, user: '', detail: '', error: '未登录（被跳转到登录页）', via: 'direct' };
+            }
+            return { ok: true, user: '', detail: '已登录', error: '', via: 'direct' };
+        }
+    } catch (e) { /* 需要兜底 */ }
+
+    // ② 本机浏览器兜底（只在用户明确要求时）
+    if (useBrowser) {
+        const b = await fetchViaUserBrowser('https://www.esjzone.cc/my/');
+        if (b.ok) {
+            const logged = !/\/my\/login/i.test(b.url || '') && !/\/my\/login/i.test(b.html || '');
+            if (logged) return { ok: true, user: '', detail: '已登录', error: '', via: b.via };
+            return { ok: false, user: '', detail: '', error: '未登录（浏览器里也停在登录页）', via: b.via };
+        }
     }
-    return { ok: true, user: '', detail: '已登录', error: '' };
+
+    return {
+        ok: false, user: '', detail: '',
+        error: '连不上 www.esjzone.cc —— 该域名在国内常见 DNS 污染（返回假 IP），需要走代理才能打开',
+        via: 'none',
+    };
 }
 
 /**
@@ -337,15 +368,95 @@ async function probeWenku8() {
     return { ok: true, user: '', detail: '已通过人机验证', error: '' };
 }
 
-/** Kmoe：主页出现「退出登录」才算登录成功（未登录是「登录 / 注册」） */
-async function probeKmoe() {
+/**
+ * 探测兜底：当请求直接超时/被拦（国内常见：DNS 污染、IP 封锁），
+ * 用 utils/crawler/user-browser.js 复用用户本机浏览器（ego-lite / Chrome / Edge）的
+ * 登录态与真实指纹再试一次。它优先 connectOverCDP 连已开的 9222 实例。
+ *
+ * ★ 只在「用户主动点验证」时调用（check(.., {viaBrowser:true})）：
+ *   它可能 spawn 一个有头浏览器并在无 9222 实例时等用户过 CF 验证，
+ *   放进自动巡检会让「检查登录状态」挂住几十秒甚至更久。
+ *
+ * @returns {Promise<{ok:boolean, html:string, via:string}>}
+ *   ok=false 表示浏览器通道也不可用（用户没装浏览器 / 没开调试端口 / 也超时）
+ */
+async function fetchViaUserBrowser(url, opts) {
+    let ub;
+    try {
+        ub = require('./crawler/user-browser');
+    } catch (e) {
+        return { ok: false, html: '', via: '', error: '浏览器模块不可用：' + e.message };
+    }
+    try {
+        const ctx = await ub.getContext();
+        if (!ctx) return { ok: false, html: '', via: '', error: '没有可用的真实浏览器（ego-lite / Chrome / Edge）' };
+        const page = await ctx.newPage();
+        try {
+            // networkidle 太严（长连接页面永远不 idle），用 domcontentloaded + 小幅等待
+            await page.goto(url, { waitUntil: 'domcontentloaded', timeout: (opts && opts.timeout) || 30000 });
+            await page.waitForTimeout(1200);
+            const html = await page.content();
+            const title = await page.title();
+            const href = page.url();
+            return { ok: true, html: html, title: title, url: href, via: 'user-browser' };
+        } finally {
+            try { await page.close(); } catch (e) { /* 忽略 */ }
+        }
+    } catch (e) {
+        return { ok: false, html: '', via: '', error: e.message };
+    }
+}
+
+/**
+ * Kmoe：登录后主页会出现「/u/<自己的ID>」个人主页链接 + 「主頁」入口。
+ * ★ 判据必须和 utils/crawler/kmoe.js 的 checkLogin() 一致 ——
+ *   之前这里写了「主页有 退出/logout」，实测三个词一个都不出现（连登录后也没有），
+ *   导致「登录成功也永远显示未登录」。
+ * ★ 直连失败（超时/被拦）时自动走用户浏览器兜底。
+ */
+async function probeKmoe(opts) {
+    const useBrowser = !!(opts && opts.viaBrowser);
     const cfgRaw = getConfigValue(['sources', 'kmoe', 'cookie']);
-    const r = await fetchText('https://kzo.moe/', {
-        headers: { 'User-Agent': 'Mozilla/5.0', 'Cookie': cfgRaw, 'Referer': 'https://kzo.moe/' },
-    });
-    const logged = /退出|logout|authlogout/i.test(r.text);
-    if (!logged) return { ok: false, user: '', detail: '', error: '未登录（主页没有退出入口）' };
-    return { ok: true, user: '', detail: '已登录', error: '' };
+    const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+
+    function judge(html) {
+        const logged = html.includes('/u/') && html.includes('主頁');
+        if (logged) return { ok: true, user: '', detail: '已登录', error: '' };
+        return {
+            ok: false, user: '', detail: '',
+            error: (cfgRaw ? 'Cookie 已保存但站点仍按游客渲染' : '还没有登录') + '（主页没有 /u/ 个人链接）',
+        };
+    }
+
+    // ① 先直连（快，且不启动浏览器）
+    try {
+        const r = await fetchText('https://kzo.moe/', {
+            headers: {
+                'User-Agent': ua,
+                'Accept': 'text/html,application/xhtml+xml',
+                'Cookie': cfgRaw,
+                'Referer': 'https://kzo.moe/',
+            },
+        });
+        if (r.text && r.text.length > 2000) {
+            const v = judge(r.text);
+            v.via = 'direct';
+            return v;
+        }
+    } catch (e) { /* 需要兜底 */ }
+
+    // ② 只有用户明确要求时才拉本机浏览器（可能 spawn 窗口 / 等 CF 验证）
+    if (!useBrowser) {
+        return { ok: false, user: '', detail: '', error: '连不上 kzo.moe（可点「用本机浏览器验证」重试）', via: 'none' };
+    }
+    const b = await fetchViaUserBrowser('https://kzo.moe/');
+    if (b.ok) {
+        const v = judge(b.html);
+        v.via = b.via;
+        if (!v.ok) v.error += ' · 已通过本机浏览器复核';
+        return v;
+    }
+    return { ok: false, user: '', detail: '', error: '连不上 kzo.moe（直连失败，本机浏览器也不可用）', via: 'none' };
 }
 
 /** 夸克：调用户信息接口；未登录 code 非 0 */
@@ -403,7 +514,10 @@ async function check(id, opts) {
     }
     try {
         const fn = PROBES[src.probe];
-        const r = fn ? await fn() : { ok: true, user: '', detail: '已保存', error: '' };
+        /* 把 viaBrowser 透传给 probe：只有用户在界面上点「用本机浏览器验证」时才 true，
+           避免自动巡检拉起浏览器窗口。 */
+        const probeOpts = { viaBrowser: !!(opts && opts.viaBrowser) };
+        const r = fn ? await fn(probeOpts) : { ok: true, user: '', detail: '已保存', error: '' };
         result = Object.assign(result, r, { at: Date.now() });
     } catch (e) {
         result.error = '验证失败：' + e.message;

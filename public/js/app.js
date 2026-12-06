@@ -3886,30 +3886,40 @@ async function showCloudSourceSelect(type = 'comic') {
     } catch (e) { /* 未绑定或接口异常就不显示快捷卡 */ }
 
     // OAuth 网盘（123 / 百度）：已绑定给直达卡，已授权给浏览卡
+    // ★ v6.9.30：原来只有「已绑定」或「已授权」才渲染卡片 —— 没授权时整块是空的，
+    //   用户根本不知道应用支持 123 云盘/百度网盘。现在未授权也显示卡片，点了去授权。
     let oauthCards = '';
     try {
         const st = await (await fetch('/api/cloud/oauth/status')).json();
-        if (st.code === 0 && st.data && st.data.providers) {
-            for (const p of ['pan123', 'baidu']) {
-                const d = st.data.providers[p] || {};
-                if (d.mediaDirs && d.mediaDirs[type] && d.mediaDirs[type].fid !== undefined) {
-                    oauthCards += `
+        const prov = (st && st.code === 0 && st.data && st.data.providers) || {};
+        for (const p of ['pan123', 'baidu']) {
+            const d = prov[p] || {};
+            const pname = p === 'pan123' ? '123云盘' : '百度网盘';
+            if (d.mediaDirs && d.mediaDirs[type] && d.mediaDirs[type].fid !== undefined) {
+                oauthCards += `
             <div class="cloud-source-card" onclick="loadOAuthMediaGrid('${p}','${type}')" style="cursor:pointer;padding:30px;border:2px solid var(--primary);border-radius:16px;text-align:center;min-width:200px;transition:all var(--mv2-d2, 0.3s) var(--mv2-snap, ease);" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform=''">
                 <div style="font-size:48px;margin-bottom:12px;">📂</div>
                 <div style="font-size:18px;font-weight:600;margin-bottom:8px;">我的${typeLabel}目录</div>
-                <div style="font-size:13px;color:var(--text-muted);">${escapeHtml(String(d.mediaDirs[type].name || ''))} · ${p === 'pan123' ? '123云盘' : '百度网盘'}直达</div>
+                <div style="font-size:13px;color:var(--text-muted);">${escapeHtml(String(d.mediaDirs[type].name || ''))} · ${pname}直达</div>
                 <button class="btn" style="margin-top:16px;">进入</button>
             </div>`;
-                }
-                if (d.authorized) {
-                    oauthCards += `
+            } else if (d.authorized) {
+                oauthCards += `
             <div class="cloud-source-card" onclick="loadOAuthFiles('${p}','',true,'${type}')" style="cursor:pointer;padding:30px;border:2px solid var(--border);border-radius:16px;text-align:center;min-width:200px;transition:all var(--mv2-d2, 0.3s) var(--mv2-snap, ease);" onmouseover="this.style.borderColor='var(--primary)';this.style.transform='translateY(-4px)'" onmouseout="this.style.borderColor='var(--border)';this.style.transform=''">
                 <div style="font-size:48px;margin-bottom:12px;">☁️</div>
-                <div style="font-size:18px;font-weight:600;margin-bottom:8px;">${p === 'pan123' ? '123云盘' : '百度网盘'}</div>
+                <div style="font-size:18px;font-weight:600;margin-bottom:8px;">${pname}</div>
                 <div style="font-size:13px;color:var(--text-muted);">官方授权 · 浏览全部文件</div>
                 <button class="btn" style="margin-top:16px;">进入</button>
             </div>`;
-                }
+            } else {
+                // 未授权：给出入口（否则用户不知道有这个源）
+                oauthCards += `
+            <div class="cloud-source-card" onclick="openOAuthSetup('${p}')" style="cursor:pointer;padding:30px;border:2px dashed var(--border);border-radius:16px;text-align:center;min-width:200px;opacity:.8;transition:all var(--mv2-d2, 0.3s) var(--mv2-snap, ease);" onmouseover="this.style.borderColor='var(--primary)';this.style.opacity='1';this.style.transform='translateY(-4px)'" onmouseout="this.style.borderColor='var(--border)';this.style.opacity='.8';this.style.transform=''">
+                <div style="font-size:48px;margin-bottom:12px;">☁️</div>
+                <div style="font-size:18px;font-weight:600;margin-bottom:8px;">${pname}</div>
+                <div style="font-size:13px;color:var(--text-muted);">未授权 · 点这里接入</div>
+                <button class="btn btn-secondary" style="margin-top:16px;">去授权</button>
+            </div>`;
             }
         }
     } catch (e) { /* 状态接口异常不阻塞 */ }
@@ -4639,6 +4649,27 @@ async function oauthSaveCreds(p) {
         showNotification('凭证已保存', OAUTH_PROVIDER_LABEL[p] + '，可以点「授权」了');
         loadOAuthStatus();
     } catch (e) { showNotification('保存失败', e.message, 'error'); }
+}
+
+/**
+ * 从「网盘来源」卡片跳到设置里的授权入口（v6.9.30）
+ * 之前未授权时磁盘来源页什么都不显示，用户以为不支持 123 云盘/百度网盘。
+ */
+function openOAuthSetup(p) {
+    const name = (typeof OAUTH_PROVIDER_LABEL === 'object' && OAUTH_PROVIDER_LABEL[p]) || (p === 'pan123' ? '123云盘' : '百度网盘');
+    if (typeof switchView === 'function') switchView('settings');
+    setTimeout(() => {
+        if (typeof switchSettingsGroup === 'function') switchSettingsGroup('cookies');
+        setTimeout(() => {
+            const el = document.getElementById(p + 'OAuthStatus');
+            if (el) {
+                try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* 忽略 */ }
+                el.style.outline = '2px solid var(--primary)';
+                setTimeout(() => { el.style.outline = ''; }, 2200);
+            }
+        }, 900);
+    }, 700);
+    showNotification('去授权 ' + name, '在「连接与同步 → 网盘授权」里点「⚡ 一键快速授权」即可（123 云盘无需自建应用）');
 }
 
 function oauthCopyRedirect(p) {
@@ -8416,6 +8447,7 @@ async function saveBiliQuality(qn) {
 let _accCache = null;
 let _accAt = 0;
 let _accBusy = '';
+let _accBrowserBusy = '';
 
 const ACC_GROUP_LABEL = { anime: '追番', reading: '阅读', cloud: '网盘' };
 
@@ -8447,17 +8479,24 @@ function accRowHtml(it) {
     if (st.detail) bits.push(st.detail);
     if (logged && st.expiresAt) bits.push(accExpireText(st.expiresAt));
     if (!logged && st.error && st.error !== '还没有登录') bits.push(st.error);
+    // 说明这次验证是怎么走的（直连 / 本机浏览器 / 连不上）
+    if (st.via === 'user-browser') bits.push('经本机浏览器验证');
     const sub = bits.length ? escapeHtml(bits.join(' · ')) : escapeHtml(it.note || '');
 
     const btns = [];
     if (_accBusy === it.id) {
         btns.push('<span class="cv-acc-wait">窗口已打开，请在弹出的窗口里完成登录…</span>');
+    } else if (_accBrowserBusy === it.id) {
+        btns.push('<span class="cv-acc-wait">正在用本机浏览器验证…（首次可能需要几十秒）</span>');
     } else {
         btns.push('<button type="button" class="btn btn-sm cv-acc-login" onclick="accLogin(\'' + escapeAttr(it.id) + '\')">'
             + (logged ? '重新登录' : '登录') + '</button>');
         if (logged) {
             btns.push('<button type="button" class="btn btn-sm btn-secondary" onclick="accCheck(\'' + escapeAttr(it.id) + '\')">验证</button>');
             btns.push('<button type="button" class="btn btn-sm btn-secondary" onclick="accLogoutAccount(\'' + escapeAttr(it.id) + '\')">退出</button>');
+        } else if (st.via === 'none' || /连不上|超时|污染|被拦/.test(st.error || '')) {
+            /* 直连打不开时给一条明路：用本机浏览器（它自带真实指纹与已登录态） */
+            btns.push('<button type="button" class="btn btn-sm btn-secondary" title="复用本机 Chrome / Edge / ego-lite 的登录态与指纹" onclick="accCheckViaBrowser(\'' + escapeAttr(it.id) + '\')">用本机浏览器验证</button>');
         }
     }
     return '<div class="cv-acc-row' + (logged ? ' is-on' : '') + '">'
@@ -8532,6 +8571,35 @@ async function accCheck(id) {
     }
     _accAt = 0;
     refreshAccounts(false);
+}
+
+/**
+ * 用本机浏览器验证（v6.9.30）
+ * 复用本机 Chrome / Edge / ego-lite 的已登录态与真实指纹 —— 国内 DNS 污染或
+ * Cloudflare 拦截时，直连必失败，这条路能过。
+ * ★ 可能拉起有头浏览器窗口（首次需要用户过验证），所以给 3 分钟超时。
+ */
+async function accCheckViaBrowser(id) {
+    if (_accBrowserBusy) { showNotification('请先等上一次浏览器验证结束'); return; }
+    _accBrowserBusy = id;
+    renderAccountsList();
+    try {
+        const r = await request('/api/accounts/' + encodeURIComponent(id) + '/check?viaBrowser=1', { timeout: 190000 });
+        const d = (r && r.data) || {};
+        if (r && r.code === 0 && d.ok) {
+            showNotification('验证通过', (d.user || d.detail || '站点确认已登录') + (d.via === 'user-browser' ? '（经本机浏览器）' : ''));
+        } else if (/连不上|超时|污染/.test((d && d.error) || '')) {
+            showNotification('还是连不上', (d && d.error) || '该域名需要代理，请在设置 → 代理里配置后再试');
+        } else {
+            showNotification('验证未通过', (d && d.error) || (r && r.msg) || '请检查登录态');
+        }
+    } catch (e) {
+        showNotification('验证失败', e.message);
+    } finally {
+        _accBrowserBusy = '';
+        _accAt = 0;
+        refreshAccounts(false);
+    }
 }
 
 async function accLogoutAccount(id) {
