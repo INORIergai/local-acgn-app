@@ -291,6 +291,9 @@
        不能走 renderMovies（那会把日历和时间线一起冲掉）。 */
     if (typeof window.__facetRenderHook === 'function') {
       window.__facetRenderHook(list);
+    } else if (typeof window.cvApplySearchFacet === 'function' && window.cvApplySearchFacet(list)) {
+      /* v6.9.35：搜索态下点了切片 → 分页跟着切片结果重算（内部已渲染第一页），
+         否则分页条还是全量命中的页数，翻页会盖掉筛选结果。 */
     } else if (typeof window.renderMovies === 'function') {
       // 触发网格更新（传入 fromFilter=true 防止破坏 _rawViewMovies 快照）
       window.renderMovies(list, true);

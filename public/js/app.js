@@ -227,6 +227,34 @@ let currentTotalPages = 0;
 window.getCurrentPage = () => currentPage;
 window.getCurrentTotalPages = () => currentTotalPages;
 
+/* v6.9.35：搜索结果分页。
+   旧实现把全量命中一次渲染进网格，分页条却沿用上一个库的总页数
+   （搜到 91 条却显示 41 页）；点第 2 页会走 goToPage→loadMovies，
+   翻出的是与搜索词无关的整库内容（搜 MIMK 第二页出现 MIAB）。
+   现在把全量命中存下来，按 currentPageSize 在前端切片，分页条用真实命中数。 */
+let searchResultsAll = [];   // 搜索接口返回的全量命中（facet 还原用，不随切片变）
+let searchViewList = [];     // 当前参与分页的集合（默认=全量；facet 切片后=切片结果）
+let searchPaged = false;
+
+/* v6.9.35：搜索排序默认从「名称」换成「番号数字序」。
+   AV 的 title 通常不含番号（番号在 cleanName），按 title 排看起来就是
+   "只按首字母"；code 排序取 cleanName，localeCompare numeric 能正确
+   处理 MIMK-9 < MIMK-10。老默认 name:asc 只迁移一次，用户主动选过的不动。 */
+function searchSortPref() {
+    let v = '';
+    try { v = localStorage.getItem('searchSort') || ''; } catch (e) { v = ''; }
+    try {
+        if (!localStorage.getItem('searchSortV2')) {
+            localStorage.setItem('searchSortV2', '1');
+            if (!v || v === 'name:asc') {
+                v = 'code:asc';
+                localStorage.setItem('searchSort', v);
+            }
+        }
+    } catch (e) { /* 忽略 */ }
+    return v || 'code:asc';
+}
+
 // ========== API 封装 ==========
 /* ★ P0：统一请求层 —— 401 拉起门禁、超时、JSON 异常、HTTP 错误都走同一条路。
    业务方法不再各自裸 fetch + res.json()，避免会话过期时「静默空列表」。 */
@@ -298,7 +326,7 @@ const api = {
     async searchMovies(q, signal) {
         // round41 #4：搜索结果排序；round42：下拉移到顶栏搜索框旁，全季/年份筛选已取消
         // r126：顶栏 🔒 总开关处于隐藏态时，搜索结果同步剔除隐私内容（后端 privacy=exclude）
-        const [sortKey, orderKey] = (localStorage.getItem('searchSort') || 'name:asc').split(':');
+        const [sortKey, orderKey] = searchSortPref().split(':');
         const params = new URLSearchParams();
         params.set('q', q);
         params.set('sort', sortKey || 'name');
@@ -1893,11 +1921,49 @@ function renderPagination() {
     pagination.innerHTML = html;
 }
 
+/* v6.9.35：渲染搜索结果的第 page 页（数据已在内存，不再请求后端）。
+   分页条的数字/总数都按真实命中数算，翻页不会再跳到整库列表。 */
+function showSearchPage(page) {
+    const size = Math.max(1, currentPageSize || 50);
+    const total = searchViewList.length;
+    const pages = Math.max(1, Math.ceil(total / size));
+    currentPage = Math.min(Math.max(1, parseInt(page, 10) || 1), pages);
+    currentTotal = total;
+    currentTotalPages = pages;
+    searchPaged = true;
+    const start = (currentPage - 1) * size;
+    /* fromFilter=true：不要用当前切片覆盖 _rawViewMovies（它要保留全量命中，
+       否则 facet「清除切片」还原时只剩当前页）。 */
+    renderMovies(searchViewList.slice(start, start + size), true);
+    renderPagination();
+}
+
+/* v6.9.35：给 facet-filter 的搜索态切片用 —— 分页跟着切片结果走，
+   但全量命中 searchResultsAll 保持不变，清除切片后还能还原。 */
+window.cvApplySearchFacet = function (list) {
+    if (!currentSearchQuery) return false;
+    searchViewList = Array.isArray(list) ? list : [];
+    const size = Math.max(1, currentPageSize || 50);
+    currentPage = 1;
+    currentTotal = searchViewList.length;
+    currentTotalPages = Math.max(1, Math.ceil(currentTotal / size));
+    searchPaged = true;
+    renderMovies(searchViewList.slice(0, size), true);
+    renderPagination();
+    return true;
+};
+
 // 跳转到指定页
 function goToPage(page) {
     if (page < 1 || page > currentTotalPages) return;
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    
+
+    /* v6.9.35：搜索态翻页只在命中集合内切片，绝不回落到整库列表 */
+    if (searchPaged && currentSearchQuery) {
+        showSearchPage(page);
+        return;
+    }
+
     // 根据当前视图调用对应的加载函数
     switch (currentView) {
         case 'favorites':
@@ -2285,7 +2351,11 @@ async function refreshCurrentList() {    const scrollY = window.scrollY;
     
     if (currentSearchQuery) {
         const movies = await api.searchMovies(currentSearchQuery);
-        renderMovies(movies);
+        searchResultsAll = movies;
+        searchViewList = movies;
+        showSearchPage(currentPage || 1);
+        window._rawViewMovies = searchResultsAll;
+        window._rawViewMoviesView = currentView;
         updateToolbarTitle(`搜索: ${currentSearchQuery}`, movies.length);
         requestAnimationFrame(() => window.scrollTo(0, scrollY));
         return;
@@ -15270,6 +15340,9 @@ function switchView(view) {
     currentView = view;
     currentFilter = null; // 切换视图时清除标签/女优筛选上下文
     currentSearchQuery = '';
+    searchResultsAll = [];
+    searchViewList = [];
+    searchPaged = false;
     const searchInput = document.getElementById('searchInput');
     if (searchInput) searchInput.value = '';
     selectedMovies.clear();
@@ -19776,6 +19849,12 @@ function handleSearch(e) {
     if (searchAbort) { searchAbort.abort(); searchAbort = null; }
     if (!q) {
         currentSearchQuery = '';
+        searchResultsAll = [];
+        searchViewList = [];
+        searchPaged = false;
+        currentTotal = 0;
+        currentTotalPages = 0;
+        renderPagination();     // 先隐藏搜索态分页，refresh 后按整库重算
         // 清空搜索词：原地刷新当前列表，保持页码与视窗位置
         rememberViewState(currentView, '');
         refreshCurrentList();
@@ -19822,11 +19901,20 @@ function handleSearch(e) {
             'recent-adult': 'AV', 'hot-adult': 'AV', 'random-adult': 'AV',
             'guess-adult': 'AV', 'unwatched-adult': 'AV' };
         const scope = scopeLabels[searchViewAtQuery] ? `（${scopeLabels[searchViewAtQuery]}库）` : '（全库）';
+        searchResultsAll = movies;
+        searchViewList = movies;
         if (!movies.length) {
+            searchPaged = false;
+            currentTotal = 0;
+            currentTotalPages = 0;
+            renderPagination();
             updateToolbarTitle(`搜索${scope}: ${q}`, 0);
             renderAISearchFallback(q, seq);
         } else {
-            renderMovies(movies);
+            showSearchPage(1);
+            /* showSearchPage 用 fromFilter=true 不会写快照，这里显式存全量命中 */
+            window._rawViewMovies = searchResultsAll;
+            window._rawViewMoviesView = currentView;
             updateToolbarTitle(`搜索${scope}: ${q}`, movies.length);
         }
     }, 300);
@@ -19949,11 +20037,18 @@ function bindEvents() {
     
     // 搜索
     document.getElementById('searchInput').addEventListener('input', handleSearch);
+    /* v6.9.35：回车立即重搜 —— 旧实现只监听 input，输入框内容没变时按回车
+       不会触发任何事件（用户必须先删一个字再补上），看起来就是「没反应」。 */
+    document.getElementById('searchInput').addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        handleSearch({ target: e.target });
+    });
     // round41 #4：搜索排序下拉（记忆上次选择；有搜索词时立即重搜）
     const searchSortSel = document.getElementById('searchSortSelect');
     if (searchSortSel) {
-        searchSortSel.value = localStorage.getItem('searchSort') || 'name:asc';
-        if (searchSortSel.selectedIndex < 0) searchSortSel.value = 'name:asc';
+        searchSortSel.value = searchSortPref();
+        if (searchSortSel.selectedIndex < 0) searchSortSel.value = 'code:asc';
         searchSortSel.addEventListener('change', () => {
             try { localStorage.setItem('searchSort', searchSortSel.value); } catch (e) { /* 忽略 */ }
             const q = document.getElementById('searchInput').value.trim();

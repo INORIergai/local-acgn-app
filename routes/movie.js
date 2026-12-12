@@ -126,9 +126,19 @@ const { fuzzyFilter } = require('../utils/fuzzy-search');
  * sort=name|addedTime|releaseDate|score|hotScore|playCount|relevance
  * order=asc|desc（数值/日期默认 desc，name 默认 asc）
  * name 排序：title 优先、cleanName 兜底，localeCompare 中文拼音序。 */
+/* v6.9.35：番号排序 —— AV 的 title 通常不含番号（番号在 cleanName），
+   按 title 排只能得到"首字母序"，番号数字看着是乱的。
+   这里取 cleanName 做自然排序（numeric:true → MIMK-9 < MIMK-10），
+   cleanName 缺失时退回 fileName/title。 */
+function searchCodeKey(m) {
+    const c = String(m.cleanName || '').trim();
+    if (c) return c;
+    return String(m.fileName || m.title || '');
+}
 const SEARCH_SORTERS = {
     name: (a, b) => String(a.title || a.cleanName || '').localeCompare(
         String(b.title || b.cleanName || ''), 'zh-Hans-CN', { numeric: true }),
+    code: (a, b) => searchCodeKey(a).localeCompare(searchCodeKey(b), 'zh-Hans-CN', { numeric: true }),
     addedTime: (a, b) => (a.addedTime || 0) - (b.addedTime || 0),
     releaseDate: (a, b) => String(a.releaseDate || '').localeCompare(String(b.releaseDate || '')),
     score: (a, b) => (a.score || 0) - (b.score || 0),

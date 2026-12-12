@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.34'
+TAG = 'v6.9.35'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,33 +36,27 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.34：缓存链接自愈（修「换安装目录后打不开 / 两套缓存」）
+COMMIT_MSG = """v6.9.35：搜索分页按真实命中 / 番号数字排序 / 回车重搜
 
-修 bug（本机实测踩中，普通用户也有同样风险）：
-- %APPDATA%/CinemaVault/runtime/cache 是指向缓存根的 junction，旧实现只在
-  6.9.15 首次迁移时建一次，之后**从不校验指向**。用户改安装目录、移动便携版、
-  或手动清缓存后：新代码写新缓存根，而仍写 __dirname/../cache 的老代码
-  （poster-fetcher / routes/movie.js 等）顺着链接写旧目录 -> 长出两套缓存；
-  把旧目录删掉，链接就悬空。
-- 悬空 junction 下 fs.existsSync=false，而 poster-fetcher 在 require 阶段就
-  mkdirSync，Windows 对悬空链接 mkdir 直接 ENOENT -> 整个后端起不来，
-  用户只看到「服务启动失败」，且不会自愈。
+修 bug（用户报障）：
+- 搜索 MIMK 一共 91 条，分页却显示 41 页；翻到第 2 页出现 MIAB 等
+  与搜索词无关的内容。根因：搜索结果被一次性全量渲染，但分页条沿用了
+  上一个整库视图的 currentTotalPages；点页码走 goToPage→loadMovies，
+  加载的是整库列表（41 页 = 2845 部 / 50）。
+  现在前端保存全量命中，按 currentPageSize 切片：91 条 = 2 页，
+  翻页只在命中集合内，不会再串出整库内容。
+- 搜索排序只有"名称 A→Z"，而 AV 的 title 不含番号（番号在 cleanName），
+  所以看起来只有首字母序、数字大小是乱的。新增 sort=code（cleanName
+  自然排序，MIMK-9 < MIMK-10），下拉加「番号 小→大 / 大→小」，
+  搜索默认改用番号序（老默认 name:asc 只迁移一次）。
+- 输入框回车没反应：旧实现只监听 input，内容没变时按回车没有任何事件，
+  必须先删一个字再补上。现在 keydown Enter 立即重搜。
 
-修法：
-- 新增 packaging/cache-migrate.js：每次启动校验 legacy 链接，指向不对就
-  归并后重指、悬空就删链重建、真实老目录迁移后建链；幂等（单测 25 项全绿）。
-- legacy cache 直接映射到缓存根本身（不再是 <CACHE_ROOT>/cache），
-  runtime/cache/posters 与 cacheSub('posters') 收敛成同一目录 ——
-  升级后现有的两套海报缓存会自动合并成一套。
-- poster-fetcher 建缓存目录失败不再抛异常（缓存坏了不能连服务都起不来）。
-- 其余 18 处写死 __dirname/../cache 全部改走 utils/cache-paths
-  （routes/movie.js、new-release.js、scanner.js、crawler/dmm.js、
-  agent/sandbox.js、三个 TTS 引擎）。
+验收：隔离库 + Playwright —— 搜 MIMK 首屏 50 张 / 第 1/2 页 / 共 91 部；
+第 2 页 41 张全部命中；回车请求数 1→2；番号降序首条 MIMK 300；
+清空搜索恢复整库 57 页且翻页正常。
 
-注意：本版改了 packaging/main.js（不在 payload 里），只发全量安装包，
-不发增量补丁；更新器跨版缺 patch 会自动回退全量。
-
-版本：6.9.34"""
+版本：6.9.35"""
 
 
 def get_token():
