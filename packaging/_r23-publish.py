@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.41'
+TAG = 'v6.9.42'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,21 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.41：修全量更新删缓存 + 装完自动打开
+COMMIT_MSG = """v6.9.42：封面缓存被删后自动重建
+
+修 6.9.37 安装器误删 CinemaVault-Cache 留下的后遗症：
+- routes/movie.js 海报路由 404 前先尝试本地恢复（utils/poster-recover.js）：
+  localPosterPath 指向的真实文件、视频同目录 sidecar（-poster.jpg / poster.jpg）。
+- utils/enrich-covers.js 的「缺封面」查询不再只看 posterPath 是否为空，
+  还检查缓存文件是否真的存在；对「有 posterPath 但文件没了」的记录用
+  autoCover(force:true) 重新生成（EPUB/CBZ 解压、PDF 首页渲染），
+  DB 里的文件名保持不变。
+- utils/cover-fallback.js：安装版没有 Playwright Chromium，Windows 上
+  回退到系统 Edge（Chromium 内核）渲染 PDF 首页，否则 PDF 封面永远失败。
+
+实测：空缓存下启动，漫画 PDF 封面按 58 张/秒重新生成，接口返回 200 JPEG。
+
+以下为 6.9.41 的安装器修复：
 
 修 6.9.37 的两个回归：
 - 安装器卸载旧版时会删除整个安装目录，而缓存根 <安装目录>/CinemaVault-Cache

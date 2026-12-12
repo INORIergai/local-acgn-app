@@ -19,9 +19,23 @@
  */
 
 const fs = require('fs');
+const path = require('path');
 const db = require('./db').db;
 const { poolMap } = require('./pool');
 const config = require('./config');
+const { cacheSub } = require('./cache-paths');
+
+/** v6.9.42：posterPath 有值但缓存文件已不在（例如安装器误删过缓存目录） */
+function cacheFileMissing(posterPath) {
+    const p = String(posterPath || '').trim();
+    if (!p) return true;
+    if (/^https?:\/\//i.test(p)) return false;   // 远程 URL 由图片代理负责
+    try {
+        return !fs.existsSync(path.join(cacheSub('posters'), path.basename(p)));
+    } catch (e) {
+        return true;
+    }
+}
 
 function coverConcurrency() {
     const n = Number(config.scan && config.scan.coverConcurrency);
@@ -95,14 +109,18 @@ function extOf(p) {
     return m ? m[0].toLowerCase() : '';
 }
 
-/** 查一批「缺封面」的记录 */
+/** 查一批「缺封面」的记录。
+ *  v6.9.42：除了 posterPath 为空，还要把「posterPath 有值但缓存文件已经不在」的
+ *  记录算进来 —— 6.9.37 的安装器误删过一次 CinemaVault-Cache，DB 里仍留着
+ *  文件名，旧查询看不到这些记录，首页/书架就一直是黑块占位。 */
 function pickRows(types, limit) {
     const list = (types && types.length ? types : VALID_TYPES).filter(t => VALID_TYPES.indexOf(t) >= 0);
     if (!list.length) return [];
+    const { cacheSub } = require('./cache-paths');
+    const path = require('path');
     const ph = list.map(() => '?').join(',');
-    let sql = `SELECT id, filePath, fileName, type FROM movies
+    let sql = `SELECT id, filePath, fileName, type, posterPath FROM movies
                 WHERE type IN (${ph})
-                  AND (posterPath IS NULL OR TRIM(posterPath) = '')
                   AND COALESCE(posterLocked, 0) = 0
                 ORDER BY id`;
     const rows = db.prepare(sql).all(...list);
@@ -110,6 +128,14 @@ function pickRows(types, limit) {
     const out = [];
     for (const r of rows) {
         if (attempted.has(r.filePath)) continue;
+        let missing = !r.posterPath || !String(r.posterPath).trim();
+        if (!missing && !/^https?:\/\//i.test(String(r.posterPath))) {
+            try {
+                const cacheFile = path.join(cacheSub('posters'), path.basename(String(r.posterPath)));
+                missing = !fs.existsSync(cacheFile);
+            } catch (e) { missing = true; }
+        }
+        if (!missing) continue;
         out.push(r);
         if (lim && out.length >= lim) break;
     }
@@ -189,7 +215,12 @@ async function runBatch(types, reason) {
         attempted.add(row.filePath);
         S.current = row.fileName || row.filePath;
         try {
-            return await autoCover(db, row.id, { searchFirst: false });
+            /* v6.9.42：posterPath 还在、但缓存文件丢了 → 必须 force，
+               否则 autoCover 看到 posterPath 非空会直接 skip，封面永远补不回来。 */
+            return await autoCover(db, row.id, {
+                searchFirst: false,
+                force: cacheFileMissing(row.posterPath),
+            });
         } catch (e) {
             return { ok: false, error: e.message };
         }

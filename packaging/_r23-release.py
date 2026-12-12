@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.41'
-TAG = 'v6.9.41'
+VER = '6.9.42'
+TAG = 'v6.9.42'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,22 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v6.9.42 · 封面缓存被删后自动重建
+
+6.9.37 的安装器误删过一次 `CinemaVault-Cache`，海报文件没了，但数据库里仍留着
+文件名 —— 首页/书架于是只显示黑块占位，卡片从封面取的环境色也没了。
+
+这版加了两层恢复：
+
+1. **按需恢复**：海报接口 404 前先找本地源文件（`localPosterPath`、视频同目录的
+   `-poster.jpg` / `poster.jpg`），找到就复制回缓存并正常返回。
+2. **后台重建**：「缺封面」任务不再只看数据库字段，而是检查缓存文件是否真的存在；
+   对「有 posterPath 但文件丢了」的记录强制重新生成封面 ——
+   EPUB/CBZ 解压内嵌图、PDF 渲染首页（Windows 回退到系统 Edge 渲染）。
+   任务在启动后自动跑，封面会陆续回来，不需要你手动清库或重扫。
+
+实测：空缓存下启动，漫画 PDF 封面按约 58 张/秒重新生成，接口返回 200 + JPEG。
 
 ## v6.9.41 · 修全量更新删缓存 + 装完自动打开
 

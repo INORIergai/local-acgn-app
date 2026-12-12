@@ -80,7 +80,22 @@ async function getBrowser() {
     _launching = (async () => {
         const { chromium } = require('playwright');
         const opts = { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] };
-        if (fs.existsSync(FULL_CHROMIUM)) opts.executablePath = FULL_CHROMIUM;
+        if (fs.existsSync(FULL_CHROMIUM)) {
+            opts.executablePath = FULL_CHROMIUM;
+        } else if (process.platform === 'win32') {
+            /* v6.9.42：安装版没有打包 Playwright 的 Chromium，PDF 首页封面一直失败。
+               Windows 上退到系统自带的 Edge（Chromium 内核），pdf.js 渲染不受影响。 */
+            const cands = [
+                path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)',
+                    'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+                path.join(process.env.PROGRAMFILES || 'C:\\Program Files',
+                    'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+                path.join(process.env.LOCALAPPDATA || '',
+                    'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+            ];
+            const edge = cands.find((p) => { try { return fs.existsSync(p); } catch (e) { return false; } });
+            if (edge) opts.executablePath = edge;
+        }
         const b = await chromium.launch(opts);
         b.on('disconnected', () => { if (_browser === b) _browser = null; });
         _browser = b;

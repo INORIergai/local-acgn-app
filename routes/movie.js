@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const path = require('path');
 const { cacheSub } = require('../utils/cache-paths');
+const { recoverPosterFromSource } = require('../utils/poster-recover');
 const fs = require('fs');
 const { cleanMovieName } = require('../utils/poster-fetcher');
 const { spawn } = require('child_process');
@@ -2322,10 +2323,14 @@ router.get('/poster/:hash', (req, res) => {
     }
     const posterPath = path.join(cacheSub('posters'), hash);
     if (fs.existsSync(posterPath)) {
-        res.sendFile(posterPath);
-    } else {
-        res.status(404).end();
+        return res.sendFile(posterPath);
     }
+    /* v6.9.42：缓存被误删时按需从源文件恢复（utils/poster-recover.js，不联网） */
+    const recovered = recoverPosterFromSource(hash);
+    if (recovered) {
+        return res.sendFile(recovered);
+    }
+    res.status(404).end();
 });
 
 // 重命名文件
