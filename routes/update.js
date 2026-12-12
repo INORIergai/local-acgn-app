@@ -95,6 +95,17 @@ router.post('/cancel', (req, res) => {
 router.post('/install', (req, res) => {
     try {
         const name = (req.body && req.body.assetName) || '';
+        /* v6.9.37：应用内点「立即安装」时写一个请求文件（内容=当前安装目录）。
+           6.9.37+ 的安装器读到它会切静默、装回原目录、装完自动打开应用；
+           旧安装器不认这个文件，行为保持不变。 */
+        if (process.platform === 'win32' && /Setup/i.test(String(name))) {
+            try {
+                const fs = require('fs');
+                const path = require('path');
+                fs.writeFileSync(path.join(updater.updateDir(), 'auto-install.txt'),
+                    path.dirname(process.execPath), 'utf8');
+            } catch (e) { /* 写失败不阻断安装 */ }
+        }
         const r = updater.installDownloaded(name);
         // 安装程序已拉起：通知 Electron 主进程主动退出，避免占用 exe 让 NSIS 安装卡住。
         // NSIS 配了 runAfterFinish=true，安装完会自动启动新版；这里只写信号，不拼任何命令。
@@ -152,6 +163,14 @@ router.post('/scan-local', (req, res) => {
 router.post('/install-local', (req, res) => {
     try {
         const name = (req.body && req.body.name) || '';
+        if (process.platform === 'win32' && /Setup/i.test(String(name))) {
+            try {
+                const fs = require('fs');
+                const path = require('path');
+                fs.writeFileSync(path.join(updater.updateDir(), 'auto-install.txt'),
+                    path.dirname(process.execPath), 'utf8');
+            } catch (e) { /* 写失败不阻断安装 */ }
+        }
         const r = updaterManual.installLocalInstaller(updater, name);
         /* 与 /install 一致：安装程序已拉起时通知主进程退出，避免占用 exe */
         if (r.ok && r.mode === 'launch') {

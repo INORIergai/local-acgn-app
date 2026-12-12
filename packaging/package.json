@@ -1,6 +1,6 @@
 {
   "name": "cinema-vault-desktop",
-  "version": "6.9.36",
+  "version": "6.9.37",
   "description": "Cinema Vault · 本地媒体库 桌面版",
   "main": "main.js",
   "author": {
@@ -70,7 +70,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Cinema Vault",
       "runAfterFinish": true,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "include": "installer-custom.nsh"
     },
     "portable": {
       "artifactName": "CinemaVault-Portable-${version}.${ext}",

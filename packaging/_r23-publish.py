@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.36'
+TAG = 'v6.9.37'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,30 +36,26 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.36：整库番号排序 + 更新器走代理（修「点更新一小时下不完」）
+COMMIT_MSG = """v6.9.37：全量更新改为「自动退出 → 静默安装 → 自动打开」
 
-新功能：
-- 整库排序新增「番号 小→大 / 大→小」（sortSelect，type=code/code_desc）。
-  AV 的 title 不含番号（番号在 cleanName），按 cleanName 自然排序，
-  MIMK 9 < MIMK 10 < MIMK 100；AV 库 2034 部分 41 页实测通过。
+用户提出的关键问题：既然全量安装要退出应用，为什么不能做进自动更新里？
+纯后端 spawn 动态路径会被 Mimosa 判为命令注入，于是改走安装器自身：
 
-修 bug（用户报障：点击更新一个多小时没下载完）：
-- 根因：6.9.13 起 mirrorPrefixes 与 GitHub API 全部强制 noProxy 直连，
-  但 2026-12-12 实测直连四个镜像全部不可用：gh-proxy.com 卡死 0 字节、
-  ghproxy.net 13KB/s、ghfast.top 连不上、gh-proxy.net 返回 200+HTML。
-  唯一能连通的是 API 直连（27KB/s，236MB 要 2.4 小时），而全量下载总时长
-  上限只有 30 分钟 -> 必然超时。走系统代理时 gh-proxy.com 有 318KB/s。
-- 修法：镜像与 API 默认走系统代理（request() 已有「代理失败→直连重试」），
-  另保留一份显式直连候选，覆盖「代理开着但某 host 被代理拖慢」。
-  去重键带上代理模式，两份候选不会被吞。
-- 全量下载总时长上限 30 → 90 分钟；失败信息附带「已收 X MB」，便于判断。
-- 实测（新逻辑，系统代理 127.0.0.1:7892）：首源 gh-proxy.com 117KB/s
-  （20s 收 2.6MB），236MB 约 35 分钟，可在 90 分钟内完成。
+- 后端 /api/update/install（含 install-local）在拉起 Setup 前写
+  %APPDATA%/CinemaVault/updates/auto-install.txt = 当前安装目录。
+- 安装器新增 customInit（packaging/installer-custom.nsh）：
+  读到 auto-install.txt -> $INSTDIR=原目录 + SetSilent silent（无向导安装）；
+  用临时 PS1 关掉命令行含 <安装目录>/CinemaVault-Cache 的 msedge
+  （user-browser 的 Playwright 子进程），否则卸载旧版会报
+  "Failed to uninstall old application files: 2"；
+  customInstall 在静默模式下 Exec 新版 exe，装完自动打开。
+- 旧版后端（不会写 auto-install.txt）启动同一安装包时仍是普通向导，行为不变；
+  但安装器已经会先关浏览器，卸载不会再失败。
 
-验收：整库 code 排序接口/UI（AV 库 41 页、翻页正常）；搜索回归（MIMK 91 条=2 页、
-回车重搜、番号降序）；候选源顺序 11 条（代理/直连成对）。
+效果：点「立即安装」后应用自动退出、静默安装、约一分钟后自动重开，
+不需要用户先退应用，也不需要先关浏览器。
 
-版本：6.9.36"""
+版本：6.9.37"""
 
 
 def get_token():
