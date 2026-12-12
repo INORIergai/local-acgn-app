@@ -372,7 +372,7 @@ router.post('/:id/upload-poster', async (req, res) => {
         const timestamp = Date.now();
         const fileHash = crypto.createHash('md5').update(movie.filePath + timestamp).digest('hex');
         const posterFileName = `${fileHash}.${ext}`;
-        const posterSavePath = path.join(__dirname, '../cache/posters', posterFileName);
+        const posterSavePath = path.join(cacheSub('posters'), posterFileName);
 
         // 保存到缓存目录
         fs.writeFileSync(posterSavePath, buffer);
@@ -706,7 +706,7 @@ router.post('/:id/upload-poster-url', async (req, res) => {
         const timestamp = Date.now();
         const fileHash = crypto.createHash('md5').update(movie.filePath + timestamp).digest('hex');
         const posterFileName = `${fileHash}.${ext}`;
-        const posterSavePath = path.join(__dirname, '../cache/posters', posterFileName);
+        const posterSavePath = path.join(cacheSub('posters'), posterFileName);
 
         // 保存到缓存目录
         fs.writeFileSync(posterSavePath, buffer);
@@ -1053,7 +1053,7 @@ router.get('/poster-health', (req, res) => {
         const fs = require('fs');
         const crypto = require('crypto');
         const path = require('path');
-        const cacheDir = path.join(__dirname, '../cache/posters');
+        const cacheDir = path.join(cacheSub('posters'));
 
         // 解析某部影片实际海报文件路径（兼容 Docker /app 前缀、Windows 反斜杠、相对路径）
         const resolvePosterFile = (movie) => {
@@ -1940,7 +1940,7 @@ router.get('/:id/frame-candidates', async (req, res) => {
             const data = [];
             const crypto = require('crypto');
             const { renderPdfFirstPage, extractEpubCover } = require('../utils/cover-fallback');
-            const cacheDir = path.join(__dirname, '../cache/posters');
+            const cacheDir = path.join(cacheSub('posters'));
             if (!fs.existsSync(cacheDir)) fs.mkdirSync(cacheDir, { recursive: true });
 
             if (ext === '.pdf') {
@@ -1987,7 +1987,7 @@ router.get('/:id/frame-candidates', async (req, res) => {
         const data = [];
         for (const t of times) {
             const file = `frame-${movie.id}-${t}.jpg`;
-            const dest = path.join(__dirname, '../cache/posters', file);
+            const dest = path.join(cacheSub('posters'), file);
             try {
                 // 自愈修复：若历史缓存存在但属于纯黑帧残余（<2500B），主动清除重新智能避让截取
                 if (fs.existsSync(dest) && fs.statSync(dest).size < 2500) {
@@ -2039,7 +2039,7 @@ router.post('/:id/change-poster', async (req, res) => {
         const timestamp = Date.now();
         const fileHash = crypto.createHash('md5').update(movie.filePath + timestamp).digest('hex');
         const posterFileName = fileHash + '.jpg';
-        const posterSavePath = path.join(__dirname, '../cache/posters', posterFileName);
+        const posterSavePath = path.join(cacheSub('posters'), posterFileName);
 
         /* round37：旧的「先删后下载」搬到这里之后做——
            ① 先删的话，万一下载失败这部片就直接没封面了；
@@ -2050,7 +2050,7 @@ router.post('/:id/change-poster', async (req, res) => {
         // 本应用自己缓存里的图（例如「截帧」候选）直接复制，不走网络
         const localMatch = /^\/api\/movie\/poster\/([^?]+)/.exec(posterUrl);
         const localSrc = localMatch
-            ? path.join(__dirname, '../cache/posters', path.basename(decodeURIComponent(localMatch[1])))
+            ? path.join(cacheSub('posters'), path.basename(decodeURIComponent(localMatch[1])))
             : null;
         if (localSrc && fs.existsSync(localSrc)) {
             fs.copyFileSync(localSrc, posterSavePath);
@@ -2114,7 +2114,7 @@ router.post('/:id/delete-poster', async (req, res) => {
 
         // 删除缓存目录里的海报文件
         if (movie.posterPath) {
-            const cachePosterPath = path.join(__dirname, '../cache/posters', movie.posterPath);
+            const cachePosterPath = path.join(cacheSub('posters'), movie.posterPath);
             if (fs.existsSync(cachePosterPath)) {
                 try { fs.unlinkSync(cachePosterPath); } catch (e) { }
             }
@@ -2150,7 +2150,7 @@ router.post('/clear-all-posters', async (req, res) => {
         updateStmt.run();
 
         // 删除缓存目录所有文件
-        const cacheDir = path.join(__dirname, '../cache/posters');
+        const cacheDir = path.join(cacheSub('posters'));
         if (fs.existsSync(cacheDir)) {
             const files = fs.readdirSync(cacheDir);
             for (const file of files) {
@@ -2237,7 +2237,7 @@ router.post('/batch-poster/start', async (req, res) => {
                     const timestamp = Date.now();
                     const fileHash = crypto.createHash('md5').update(movie.filePath + timestamp).digest('hex');
                     const posterFileName = fileHash + '.jpg';
-                    const posterSavePath = path.join(__dirname, '../cache/posters', posterFileName);
+                    const posterSavePath = path.join(cacheSub('posters'), posterFileName);
 
                     // 下载新海报
                     await downloadPoster(posterUrl, posterSavePath);
@@ -2300,7 +2300,7 @@ router.get('/poster/:hash', (req, res) => {
     if (!hash || hash.length > 200 || hash.includes('/') || hash.includes('\\') || hash.includes('..')) {
         return res.status(400).end();
     }
-    const posterPath = path.join(__dirname, '../cache/posters', hash);
+    const posterPath = path.join(cacheSub('posters'), hash);
     if (fs.existsSync(posterPath)) {
         res.sendFile(posterPath);
     } else {

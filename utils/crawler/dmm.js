@@ -28,7 +28,8 @@ function plainText(s) {
 }
 
 // 缓存文件路径
-const CACHE_DIR = path.join(__dirname, '../../cache');
+const { cacheRoot } = require('../cache-paths');
+const CACHE_DIR = cacheRoot();
 const CACHE_FILE = path.join(CACHE_DIR, 'dmm_content_ids.json');
 const PREFIX_FILE = path.join(CACHE_DIR, 'dmm_prefix_hints.json');
 

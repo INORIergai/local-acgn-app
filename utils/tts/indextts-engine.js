@@ -12,6 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { cacheSub } = require('../cache-paths');
 const crypto = require('crypto');
 const { spawnManaged, buildChildEnv } = require('./proc');
 
@@ -30,7 +31,7 @@ class IndexTtsEngine {
     this.progressMsg = '';
     this.port = 0;
     this.lastError = '';
-    this.cacheDir = cfg.cacheDir || path.resolve(__dirname, '../../cache/tts-cache');
+    this.cacheDir = cfg.cacheDir || cacheSub('tts-cache');
     try { fs.mkdirSync(this.cacheDir, { recursive: true }); } catch (e) {}
     this._worker = null;
     this._buf = '';

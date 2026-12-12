@@ -55,7 +55,15 @@ call npm run dist || goto :fail
 
 echo.
 echo ============================================
-echo  [5/5] 完成！产物：
+echo  [5/6] 生成增量更新 manifest（可选，失败不影响打包）
+echo ============================================
+rem 从 payload 生成 out\cv-manifest-<ver>.json；release 脚本会自动上传它。
+rem 跨版本 patch（cv-patch-<from>-<to>.zip）仍需「上一版源码」，另行手动生成。
+call node gen-increment-manifest.js
+
+echo.
+echo ============================================
+echo  [6/6] 完成！产物：
 echo ============================================
 dir /b dist\*.exe
 echo.

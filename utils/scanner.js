@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { cacheSub } = require('./cache-paths');
 const {
   db,
   getAllMovies,
@@ -1046,7 +1047,7 @@ async function processSingleAnimeFile(filePath) {
       try {
         const hash = crypto.createHash('md5').update(filePath).digest('hex');
         const cext = path.extname(localCover);
-        const cachePath = path.join(__dirname, '../cache/posters', hash + cext);
+        const cachePath = path.join(cacheSub('posters'), hash + cext);
 
         if (!fs.existsSync(cachePath)) {
           fs.copyFileSync(localCover, cachePath);
@@ -1060,7 +1061,7 @@ async function processSingleAnimeFile(filePath) {
       // 下载网络封面 - 先保存到视频同目录，再复制到缓存
       try {
         const hash = crypto.createHash('md5').update(filePath).digest('hex');
-        const cachePath = path.join(__dirname, '../cache/posters', `${hash}.jpg`);
+        const cachePath = path.join(cacheSub('posters'), `${hash}.jpg`);
 
         // 保存到视频同目录（方便下次扫描直接找到，不用重复刮削）
         const videoDir = path.dirname(filePath);
@@ -1087,7 +1088,7 @@ async function processSingleAnimeFile(filePath) {
     if (!localPosterPath) {
       try {
         const hash = crypto.createHash('md5').update(filePath + '_thumb').digest('hex');
-        const cachePath = path.join(__dirname, '../cache/posters', hash + '.jpg');
+        const cachePath = path.join(cacheSub('posters'), hash + '.jpg');
         await captureVideoThumb(filePath, cachePath, metadata.duration || 0);
         if (fs.existsSync(cachePath)) {
           localPosterPath = cachePath;

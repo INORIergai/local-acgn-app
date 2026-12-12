@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.32'
+TAG = 'v6.9.34'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,36 +36,33 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.32：修侧栏乱图 + B站影视分类页 + 红果推荐页
+COMMIT_MSG = """v6.9.34：缓存链接自愈（修「换安装目录后打不开 / 两套缓存」）
 
-修 bug（用户截图反馈的「刷新时出现乱图」）：
-- jellyfin-panel.js / series-graph.js 用 `querySelector('[data-view="series"]')`
-  找挂载点，而这个选择器命中的是**侧栏 nav-item**（不是 #seriesView 内容容器），
-  于是「🕸 系列关系图」和「📡 Jellyfin」被 append 进侧栏，文字被挤成竖排。
-  改为只认 #seriesView + 必须等 .sv-head-actions 渲染；
-  另加自愈：检测到按钮历史上被塞进 .nav-item 就移除重插。
-  验收：52 个 nav-item，0 个带按钮、0 个宽度 < 90px。
+修 bug（本机实测踩中，普通用户也有同样风险）：
+- %APPDATA%/CinemaVault/runtime/cache 是指向缓存根的 junction，旧实现只在
+  6.9.15 首次迁移时建一次，之后**从不校验指向**。用户改安装目录、移动便携版、
+  或手动清缓存后：新代码写新缓存根，而仍写 __dirname/../cache 的老代码
+  （poster-fetcher / routes/movie.js 等）顺着链接写旧目录 -> 长出两套缓存；
+  把旧目录删掉，链接就悬空。
+- 悬空 junction 下 fs.existsSync=false，而 poster-fetcher 在 require 阶段就
+  mkdirSync，Windows 对悬空链接 mkdir 直接 ENOENT -> 整个后端起不来，
+  用户只看到「服务启动失败」，且不会自愈。
 
-新能力：
-- 侧栏新增「📽 B站影视」（data-view="bili-ft"）
-  · routes/bilibili.js 新增 GET /api/bilibili/catalog
-    （type=movie|tv|doc|variety|anime|guochuang，支持 area/style/year/status/order/page）
-    · 年份参数按分类不同：番剧/国创用 year=[y,y+1)，影视用 release_date=[...)
-  · public/js/bili-view.js + css/bili.css：类型 tab / 筛选胶囊 / 3:4 海报网格
-  · 点卡片 → POST /api/series/upsert（provider=bilibili, providerId=season:<id>）
-    → 跳追剧/追番详情，选集/播放/进度全部复用现有链路
-- 红果推荐页：进入即加载 discover（红果书城），底部「加载更多」翻页
-  · routes/hongguo.js /discover 支持 cursor/channel
-  · public/js/hongguo-view.js 新增 loadDiscover() 与模式区分
+修法：
+- 新增 packaging/cache-migrate.js：每次启动校验 legacy 链接，指向不对就
+  归并后重指、悬空就删链重建、真实老目录迁移后建链；幂等（单测 25 项全绿）。
+- legacy cache 直接映射到缓存根本身（不再是 <CACHE_ROOT>/cache），
+  runtime/cache/posters 与 cacheSub('posters') 收敛成同一目录 ——
+  升级后现有的两套海报缓存会自动合并成一套。
+- poster-fetcher 建缓存目录失败不再抛异常（缓存坏了不能连服务都起不来）。
+- 其余 18 处写死 __dirname/../cache 全部改走 utils/cache-paths
+  （routes/movie.js、new-release.js、scanner.js、crawler/dmm.js、
+  agent/sandbox.js、三个 TTS 引擎）。
 
-修 bug：
-- utils/bilibili.js getIndex()：短时间连查多个 season_type 会被风控返回空 list
-  （code=0、total 真实但 list 空，实测「综艺」偶发 items=0/total=600）→ 加退避重试
-- 红果封面首次加载走 HEIC→JPEG 转码，加淡入动画避免「先灰后跳」
+注意：本版改了 packaging/main.js（不在 payload 里），只发全量安装包，
+不发增量补丁；更新器跨版缺 patch 会自动回退全量。
 
-验收：verify-v6932.js 59 项；全量 303 项（红果102/账号78/B站接口55/本轮59/画质9）
-
-版本：6.9.32"""
+版本：6.9.34"""
 
 
 def get_token():

@@ -24,6 +24,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { cacheSub } = require('../cache-paths');
 const crypto = require('crypto');
 const https = require('https');
 
@@ -74,7 +75,7 @@ class FishAudioEngine {
         this.port = 0;
         this.lastError = '';
         this.progressMsg = '云端引擎（无需加载模型）';
-        this.cacheDir = cfg.cacheDir || path.resolve(__dirname, '../../cache/tts-cache');
+        this.cacheDir = cfg.cacheDir || cacheSub('tts-cache');
         try { fs.mkdirSync(this.cacheDir, { recursive: true }); } catch (e) { }
     }
 

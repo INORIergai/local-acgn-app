@@ -11,6 +11,7 @@ const express = require('express');
 const router = express.Router();
 const path = require('path');
 const fs = require('fs');
+const { cacheSub } = require('../utils/cache-paths');
 const { getChecker } = require('../utils/new-release-checker');
 const { getChecker: getComicChecker } = require('../utils/comic-new-release');
 const { downloadPoster, getPosterCacheName } = require('../utils/poster-fetcher');
@@ -22,7 +23,7 @@ const {
 } = require('../utils/db');
 
 const WINDOW_DAYS = 30;
-const POSTER_DIR = path.resolve(__dirname, '../cache/posters');
+const POSTER_DIR = cacheSub('posters');
 const TYPE_MAP = {
     new_release: 'jav',
     comic_new_release: 'comic',

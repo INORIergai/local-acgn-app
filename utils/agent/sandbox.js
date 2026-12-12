@@ -13,6 +13,7 @@
 
 const path = require('path');
 const fs = require('fs');
+const { cacheRoot } = require('../cache-paths');
 const config = require('../config');
 
 // 权限等级
@@ -49,7 +50,7 @@ function getTrustedRoots() {
   });
 
   // 2. 本地项目 cache 与 posters 目录
-  add(path.resolve(__dirname, '../../cache'));
+  add(cacheRoot());
   add(path.resolve(__dirname, '../../posters'));
 
   return roots;

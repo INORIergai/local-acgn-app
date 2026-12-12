@@ -155,133 +155,29 @@ function pickCacheRoot() {
 const CACHE_ROOT = pickCacheRoot();
 blog(`CACHE_ROOT=${CACHE_ROOT}`);
 
-/* v6.9.16：Windows 上创建目录链接。
- * 为什么不用 fs.symlinkSync(..., 'junction')：实测它会**报告成功但链接并不存在**
- * （之后 lstat/readdir 直接 ENOENT），属于 Node 在 Windows 上的老问题。
- * 系统自带的 `mklink /J` 实测可靠（可读可写可穿透），失败再退回 Node API。 */
-function makeDirJunction(linkPath, targetPath) {
-    try {
-        const { execFileSync } = require('child_process');
-        execFileSync('cmd.exe', ['/c', 'mklink', '/J', linkPath, targetPath],
-            { windowsHide: true, stdio: 'ignore' });
-        if (fs.existsSync(linkPath)) return true;
-    } catch (e) { /* 落到下面的 Node API */ }
-    try {
-        fs.symlinkSync(targetPath, linkPath, 'junction');
-        return fs.existsSync(linkPath);
-    } catch (e2) {
-        blog('创建目录链接失败: ' + (e2 && e2.message));
-        return false;
-    }
-}
-
-/**
- * 把老的 runtime 里的「大件缓存目录」搬到 CACHE_ROOT，并在原处留 junction。
- * 覆盖两类：cache（海报/ACG 封面/站点 cookie）与 .user-browser-data（Playwright profile）。
- * 只做一次（搬完原目录变链接）。任何一步失败都不抛：缓存丢了只是重新下载，
- * 不能因为搬缓存把应用搞得起不来。
- */
-function migrateOneDir(name) {
-    const legacy = path.join(RUNTIME, name);
-    const target = path.join(CACHE_ROOT, name);
-    if (path.resolve(legacy) === path.resolve(target)) return;
-    try {
-        let isLink = false;
-        try { isLink = fs.lstatSync(legacy).isSymbolicLink(); } catch (e) { isLink = false; }
-        if (isLink) return;                       // 已经是链接，无需再搬
-
-        if (fs.existsSync(legacy)) {
-            try { fs.mkdirSync(target, { recursive: true }); } catch (e) { /* 已存在 */ }
-            const entries = fs.readdirSync(legacy);
-            let moved = 0;
-            for (const entry of entries) {
-                const from = path.join(legacy, entry);
-                const to = path.join(target, entry);
-                if (fs.existsSync(to)) continue;   // 目标已有同名内容，保留新的
-                try { fs.renameSync(from, to); moved++; } catch (e) {
-                    /* 跨盘 rename 会 EXDEV：退化成递归复制再删 */
-                    try {
-                        fs.cpSync(from, to, { recursive: true });
-                        fs.rmSync(from, { recursive: true, force: true });
-                        moved++;
-                    } catch (e2) { blog('迁移跳过 ' + name + '/' + entry + ': ' + (e2 && e2.message)); }
-                }
-            }
-            blog(`迁移 ${name}: ${moved}/${entries.length} 项 → ${target}`);
-            try { fs.rmSync(legacy, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
-        }
-        /* 原处建 junction，兼容仍按老路径写的代码（旧版 runtime 或第三方脚本） */
-        if (makeDirJunction(legacy, target)) {
-            blog('已建立 ' + name + ' → CACHE_ROOT 的 junction');
-        } else {
-            blog('junction 未建立（' + name + '），仅新代码可用新位置');
-        }
-    } catch (e) {
-        blog('migrateOneDir 失败（' + name + '）: ' + (e && e.message));
-    }
-}
-
-function migrateRuntimeCache() {
-    migrateOneDir('cache');
-    migrateOneDir('.user-browser-data');
-}
-
-/**
- * v6.9.16 · 异步版迁移（不阻塞主进程）。
- * 逐个文件用 fs.promises 搬，进度写日志；任何失败只跳过那一项。
- * 为什么不用 fs.cpSync：几个 GB 的同步复制会把主进程事件循环堵死，
- * 窗口直接「未响应」，用户会以为程序崩了。
- */
-async function migrateOneDirAsync(name) {
-    const legacy = path.join(RUNTIME, name);
-    const target = path.join(CACHE_ROOT, name);
-    if (path.resolve(legacy) === path.resolve(target)) return;
-    const fsp = fs.promises;
-    let isLink = false;
-    try { isLink = fs.lstatSync(legacy).isSymbolicLink(); } catch (e) { isLink = false; }
-    if (isLink) return;
-
-    if (fs.existsSync(legacy)) {
-        try { await fsp.mkdir(target, { recursive: true }); } catch (e) { /* 已存在 */ }
-        let entries = [];
-        try { entries = await fsp.readdir(legacy); } catch (e) { entries = []; }
-        let moved = 0;
-        let n = 0;
-        for (const entry of entries) {
-            /* v6.9.17：每搬 20 项让出 80ms。
-               3.8GB 缓存里有大量小文件，一口气复制会把磁盘占满 ——
-               用户这时正在播放，视频流读盘被挤到队尾，表现就是「播到一半卡住」。
-               限速后总量不变，但播放不再被拖死。 */
-            if (++n % 20 === 0) await new Promise((r) => setTimeout(r, 80));
-            const from = path.join(legacy, entry);
-            const to = path.join(target, entry);
-            try {
-                if (fs.existsSync(to)) continue;         // 目标已有，保留新的
-                try {
-                    await fsp.rename(from, to);          // 同盘瞬间完成
-                } catch (e) {
-                    /* 跨盘 EXDEV → 递归复制（异步）+ 删除源 */
-                    await fsp.cp(from, to, { recursive: true });
-                    await fsp.rm(from, { recursive: true, force: true });
-                }
-                moved++;
-            } catch (e2) {
-                blog('迁移跳过 ' + name + '/' + entry + ': ' + (e2 && e2.message));
-            }
-        }
-        blog(`迁移 ${name}: ${moved}/${entries.length} 项 → ${target}`);
-        try { await fsp.rm(legacy, { recursive: true, force: true }); } catch (e) { /* 忽略 */ }
-    }
-    if (makeDirJunction(legacy, target)) {
-        blog('已建立 ' + name + ' → CACHE_ROOT 的 junction');
-    } else {
-        blog('junction 未建立（' + name + '），仅新代码可用新位置');
-    }
-}
+/* v6.9.34：缓存根与 runtime 旧路径的对齐已搬到 cache-migrate.js。
+ * 旧实现（migrateOneDir）在「legacy 已经是链接」时直接 return，从不校验
+ * 指向 —— 用户换安装目录 / 移动便携版后，junction 仍指着**旧**缓存根：
+ * 新代码写 A、老代码写 B，长出两套缓存；旧目录一删链接就悬空，而
+ * poster-fetcher 在 require 期就 mkdirSync，Windows 上对悬空链接 mkdir
+ * 直接 ENOENT，后端根本起不来。
+ *
+ * 新实现每次启动都跑一遍（幂等）：指向不对就归并后重指，悬空就重建；
+ * 并且 legacy `cache` 直接映射到 CACHE_ROOT 本身，让
+ * runtime/cache/posters 与 cacheSub('posters') 收敛到同一目录。 */
+const cacheMigrate = require('./cache-migrate');
 
 async function migrateRuntimeCacheAsync() {
-    await migrateOneDirAsync('cache');
-    await migrateOneDirAsync('.user-browser-data');
+    try {
+        await cacheMigrate.ensureLegacyLayout({
+            runtimeDir: RUNTIME,
+            cacheRoot: CACHE_ROOT,
+            log: (msg) => blog('[cache] ' + msg),
+        });
+    } catch (e) {
+        /* 缓存问题永远不允许阻断启动：最坏只是重新下载封面 */
+        blog('缓存对齐失败（不影响使用）: ' + (e && e.message));
+    }
 }
 
 /* ------------------------------------------------------- GPU 崩溃自动降级
@@ -373,11 +269,43 @@ function cmpVersionNum(a, b) {
     }
     return 0;
 }
+
+/* 判断 runtime 里现有的代码，是否就是「本 EXE 自带 payload」的那一份。
+ * 用两个哨兵文件（前端 app.js + 后端 server.js）的内容哈希比对：
+ *   · 都相同          → runtime 就是本 EXE 版本（可能刚被旧 EXE 的同步覆盖降级过）
+ *   · 任一不同        → runtime 是别的（通常更新的）版本，绝不能用旧 payload 覆盖
+ *   · 文件缺失/读不到 → 保守视为「不是本 EXE 版本」（宁可保留现状，也不降级）
+ * 这是判断「版本号虚高 / 旧 EXE 把新版 runtime 拉回旧代码」是否发生的唯一可靠依据，
+ * 因为只靠 app-version.json 里的字符串无法证明 runtime 文件到底是不是那一版。 */
+function runtimeMatchesExePayload() {
+    const sentinels = ['public/js/app.js', 'server.js'];
+    let compared = 0;
+    for (const rel of sentinels) {
+        let ha = null, hb = null;
+        try { ha = crypto.createHash('sha256').update(fs.readFileSync(path.join(RUNTIME, rel))).digest('hex'); } catch (e) { ha = null; }
+        try { hb = crypto.createHash('sha256').update(fs.readFileSync(path.join(PAYLOAD, rel))).digest('hex'); } catch (e) { hb = null; }
+        if (!ha || !hb) continue;
+        if (ha !== hb) return false;
+        compared++;
+    }
+    return compared > 0;
+}
+
 try {
     const prev = readJson(VERSION_FILE);
-    if (prev && prev.version && cmpVersionNum(prev.version, APP_VERSION.version) > 0) {
-        blog(`保留增量更新后的版本号 v${prev.version}（EXE 本体 v${APP_VERSION.version}）`);
-        APP_VERSION.version = String(prev.version);
+    const prevVer = prev && prev.version ? String(prev.version) : '';
+    if (prevVer && cmpVersionNum(prevVer, APP_VERSION.version) > 0) {
+        if (runtimeMatchesExePayload()) {
+            /* ★ 版本号纠正：记录里写着更高版本，但运行目录里的代码其实就是本 EXE 这一份
+             *   —— 典型场景「先用新版跑过一次，之后又被旧 EXE 启动时的同步把 runtime 覆盖回旧代码」。
+             *   此时若继续保留高版本号，更新检查会永远判「已是最新」、用户永远收不到更新，
+             *   前端任何修复都进不来（实测 6.9.16 的 EXE 顶着 6.9.32 的版本号卡死就是这个原因）。
+             *   既然确认 runtime 就是本 EXE 的代码，就按本 EXE 版本上报，让更新能正常触发。 */
+            blog(`版本号纠正：记录为 v${prevVer}，但运行目录是本 EXE v${APP_VERSION.version} 的代码 → 按 v${APP_VERSION.version} 上报`);
+        } else {
+            blog(`保留更高版本号 v${prevVer}（运行目录代码非本 EXE v${APP_VERSION.version}，判定为增量更新后的较新代码）`);
+            APP_VERSION.version = prevVer;
+        }
     }
 } catch (e) { /* 读不到就按 EXE 版本走 */ }
 try {
@@ -1167,6 +1095,18 @@ function ensureRuntime() {
 
     if (!missing && prev === stamp && pending.length === 0) return { copied: false, locked: [] };
 
+    /* ★ 防降级：若运行目录里已记录的代码版本比本 EXE 更新，且运行目录代码确实不是本 EXE
+     *   的 payload，就绝不能用旧 payload 覆盖它。否则会出现「用户装了新版、之后又用旧 EXE
+     *   启动把 runtime 拉回旧代码」，而 app-version 仍停在高版本 ⇒ 更新永远「已是最新」，
+     *   所有前端修复都到不了用户手里。保留较新代码 + 较新版本号才自洽。 */
+    if (!missing && prev) {
+        const prevVer = String(prev).trim().split(':')[0];
+        if (prevVer && cmpVersionNum(prevVer, app.getVersion()) > 0 && !runtimeMatchesExePayload()) {
+            blog(`跳过降级同步：运行目录已是 v${prevVer}，本 EXE 为 v${app.getVersion()} → 保留较新代码`);
+            return { copied: false, locked: [] };
+        }
+    }
+
     log(missing ? '首次启动：展开运行目录 →' : '检测到代码变化：同步 →', RUNTIME);
 
     let r = { written: 0, skipped: 0, locked: [] };
@@ -1597,7 +1537,7 @@ function startServer() {
         CINEMAVAULT_VERSION: APP_VERSION.version,                      // round31：真实版本号
         PORTABLE_EXECUTABLE_DIR: IS_PORTABLE ? (process.env.PORTABLE_EXECUTABLE_DIR || '') : '',
         /* v6.9.15：缓存根下沉（默认跟 exe 同盘），后端所有缓存都读这个变量。
-           见 utils/cache-paths.js 与上面的 pickCacheRoot/migrateRuntimeCache。 */
+           见 utils/cache-paths.js 与上面的 pickCacheRoot/migrateRuntimeCacheAsync。 */
         CV_CACHE_ROOT: CACHE_ROOT,
         /* v6.9.26：登录桥目录 —— 后端把「要登录哪个站」写成 req-*.json，
            主进程轮询后开 Electron 窗口，用户登录完把 cookie 写回 res-*.json。
@@ -2138,11 +2078,13 @@ if (!app.requestSingleInstanceLock()) {
             /* v6.9.16：缓存迁移改成**启动后再跑**，绝不阻塞开机。
                老用户的缓存可能有好几个 GB（实测 3.8 GB），同步搬会让升级后
                第一次启动白屏几分钟。这里延后 4 秒、用异步 IO 搬，
-               期间后端已经按 CV_CACHE_ROOT 往新位置写，互不冲突。 */
+               期间后端已经按 CV_CACHE_ROOT 往新位置写，互不冲突。
+               v6.9.34：不再只是"搬一次"，而是每次启动都校验 junction 指向
+               （归并/重指/悬空重建），换安装目录或删缓存目录都能自愈。 */
             setTimeout(() => {
                 Promise.resolve()
                     .then(() => migrateRuntimeCacheAsync())
-                    .catch((e) => blog('缓存迁移失败（不影响使用）: ' + (e && e.message)));
+                    .catch((e) => blog('缓存对齐失败（不影响使用）: ' + (e && e.message)));
             }, 4000);
             /* 同步不完整（有文件被别的实例占着）不阻断启动 ——
                runtime 里已有可用代码先用着，下次启动会自动补齐。

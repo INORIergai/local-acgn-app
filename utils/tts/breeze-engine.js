@@ -14,6 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { cacheSub } = require('../cache-paths');
 const crypto = require('crypto');
 const { spawnManaged, buildChildEnv } = require('./proc');
 
@@ -31,7 +32,7 @@ class BreezeEngine {
     this.progressMsg = '';  // 给前端轮询的人话进度
     this.port = 0;          // 无 HTTP 端口
     this.lastError = '';
-    this.cacheDir = cfg.cacheDir || path.resolve(__dirname, '../../cache/tts-cache');
+    this.cacheDir = cfg.cacheDir || cacheSub('tts-cache');
     try { fs.mkdirSync(this.cacheDir, { recursive: true }); } catch (e) {}
     this._worker = null;    // spawnManaged 返回值
     this._buf = '';         // stdout 行缓冲

@@ -35,12 +35,21 @@ const TMDB_BASE = 'https://api.themoviedb.org/3';
 const POSTER_BASE = 'https://image.tmdb.org/t/p/w500';
 const TMDB_TIMEOUT = 4000;
 
-// 海报缓存目录
-const POSTER_CACHE_DIR = path.join(__dirname, '../cache/posters');
+// 海报缓存目录（v6.9.34：统一走 cache-paths，不再写死 __dirname/../cache）
+const { cacheSub } = require('./cache-paths');
+const POSTER_CACHE_DIR = cacheSub('posters');
 
-// 确保缓存目录存在
-if (!fs.existsSync(POSTER_CACHE_DIR)) {
-  fs.mkdirSync(POSTER_CACHE_DIR, { recursive: true });
+// 确保缓存目录存在。
+// ★ 这里在 require 阶段执行，必须容忍失败：缓存根不可写、或者
+//   runtime/cache 的 junction 悬空时，Node 对悬空链接 mkdir 会直接
+//   ENOENT —— 一旦抛出去，require 它的 routes/movie.js 会把整个后端起
+//   拖垮（用户只看到「服务启动失败」）。最坏只是封面不缓存，绝不能阻断启动。
+try {
+  if (!fs.existsSync(POSTER_CACHE_DIR)) {
+    fs.mkdirSync(POSTER_CACHE_DIR, { recursive: true });
+  }
+} catch (e) {
+  console.warn('[poster-fetcher] 海报缓存目录不可用，跳过建目录:', e && e.message);
 }
 
 /**
