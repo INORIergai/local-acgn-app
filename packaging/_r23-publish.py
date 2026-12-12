@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.37'
+TAG = 'v6.9.41'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,26 +36,27 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.37：全量更新改为「自动退出 → 静默安装 → 自动打开」
+COMMIT_MSG = """v6.9.41：修全量更新删缓存 + 装完自动打开
 
-用户提出的关键问题：既然全量安装要退出应用，为什么不能做进自动更新里？
-纯后端 spawn 动态路径会被 Mimosa 判为命令注入，于是改走安装器自身：
+修 6.9.37 的两个回归：
+- 安装器卸载旧版时会删除整个安装目录，而缓存根 <安装目录>/CinemaVault-Cache
+  就在里面 —— 一次全量更新会把 3GB 海报缓存与 user-browser profile 一起删掉。
+- customInstall 在安装器还没退出时就 Exec 新 exe，且旧的 quit-for-install.json
+  未清理，拉起的应用会立即退出，表现为「装完没自动打开」。
 
-- 后端 /api/update/install（含 install-local）在拉起 Setup 前写
-  %APPDATA%/CinemaVault/updates/auto-install.txt = 当前安装目录。
-- 安装器新增 customInit（packaging/installer-custom.nsh）：
-  读到 auto-install.txt -> $INSTDIR=原目录 + SetSilent silent（无向导安装）；
-  用临时 PS1 关掉命令行含 <安装目录>/CinemaVault-Cache 的 msedge
-  （user-browser 的 Playwright 子进程），否则卸载旧版会报
-  "Failed to uninstall old application files: 2"；
-  customInstall 在静默模式下 Exec 新版 exe，装完自动打开。
-- 旧版后端（不会写 auto-install.txt）启动同一安装包时仍是普通向导，行为不变；
-  但安装器已经会先关浏览器，卸载不会再失败。
+修法（packaging/installer-custom.nsh）：
+- customInit：先 taskkill CinemaVault.exe、清掉命令行含缓存目录的 msedge，
+  再把 CinemaVault-Cache 同盘 rename 到安装目录同级的 .preserve；
+  然后照旧走静默安装（auto-install.txt）。
+- customInstall：把 .preserve 改回安装目录；静默模式先删 quit-for-install.json，
+  再用 WMI Win32_Process.Create 启动应用 —— 安装器运行在 Job Object 里，
+  Exec/ExecShell 拉起的进程会随安装器退出被结束；WMI 服务创建的进程不受影响。
+- 旧后端拉起安装包时仍走普通向导；缓存暂存/恢复与浏览器清理同样生效。
 
-效果：点「立即安装」后应用自动退出、静默安装、约一分钟后自动重开，
-不需要用户先退应用，也不需要先关浏览器。
+说明：6.9.37 已经删过一次缓存的用户，海报会按需重新生成，库数据不受影响。
+本版安装器有变化，只发全量包。
 
-版本：6.9.37"""
+版本：6.9.41"""
 
 
 def get_token():
