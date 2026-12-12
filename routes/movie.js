@@ -2313,7 +2313,7 @@ router.post('/batch-poster/start', async (req, res) => {
 });
 
 // 海报代理访问（hash 参数只允许安全字符，防止 ../ 目录穿越）
-router.get('/poster/:hash', (req, res) => {
+router.get('/poster/:hash', async (req, res) => {
     const hash = req.params.hash;
     /* ★ 旧正则 /^[\w.-]+$/ 不认中文：漫画的缓存文件名带「阿南小姐…第10话」这类中文，
      *   一律被 400 拒掉（实测 25 次请求全是 400，浏览器只显示碎图）。
@@ -2326,7 +2326,7 @@ router.get('/poster/:hash', (req, res) => {
         return res.sendFile(posterPath);
     }
     /* v6.9.42：缓存被误删时按需从源文件恢复（utils/poster-recover.js，不联网） */
-    const recovered = recoverPosterFromSource(hash);
+    const recovered = await recoverPosterFromSource(hash);
     if (recovered) {
         return res.sendFile(recovered);
     }

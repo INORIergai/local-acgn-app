@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.42'
-TAG = 'v6.9.42'
+VER = '6.9.43'
+TAG = 'v6.9.43'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -92,7 +92,7 @@ GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
 
-## v6.9.42 · 封面缓存被删后自动重建
+## v6.9.43 · 封面按需重建（漫画/小说打开即出图）
 
 6.9.37 的安装器误删过一次 `CinemaVault-Cache`，海报文件没了，但数据库里仍留着
 文件名 —— 首页/书架于是只显示黑块占位，卡片从封面取的环境色也没了。

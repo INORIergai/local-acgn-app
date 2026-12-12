@@ -22,6 +22,15 @@ const { db } = require('./db');
 
 const SAFE_NAME = /^[A-Za-z0-9._\-\u4e00-\u9fa5]{1,200}$/;
 
+/* 漫画/小说按需重建封面要渲染 PDF，比较吃内存 —— 用一条串行链兜住，
+   避免首页同时请求 7 张封面时把 7 个 PDF 同时喂给浏览器。 */
+let _genChain = Promise.resolve();
+function serial(fn) {
+    const p = _genChain.then(fn, fn);
+    _genChain = p.then(() => {}, () => {});
+    return p;
+}
+
 function copyIntoCache(src, dest) {
     try {
         if (!src || !fs.existsSync(src)) return null;
@@ -37,9 +46,9 @@ function copyIntoCache(src, dest) {
 
 /**
  * @param {string} hash 缓存文件名（来自 /api/movie/poster/:hash）
- * @returns {string|null} 恢复后的缓存绝对路径；无法恢复返回 null
+ * @returns {Promise<string|null>} 恢复后的缓存绝对路径；无法恢复返回 null
  */
-function recoverPosterFromSource(hash) {
+async function recoverPosterFromSource(hash) {
     try {
         const name = path.basename(String(hash || ''));
         if (!SAFE_NAME.test(name)) return null;
@@ -62,13 +71,28 @@ function recoverPosterFromSource(hash) {
             if (hit) return hit;
         }
 
-        /* 2) 视频同目录 sidecar（漫画/小说文件本身不是图片，跳过） */
         const type = String(row.type || 'jav').toLowerCase();
+
+        /* 2) 视频同目录 sidecar（漫画/小说文件本身不是图片，跳过） */
         if (row.filePath && type !== 'comic' && type !== 'novel') {
             try {
                 const { findLocalCover } = require('./nfo_utils');
                 const hit = copyIntoCache(findLocalCover(row.filePath), dest);
                 if (hit) return hit;
+            } catch (e) { /* 忽略 */ }
+        }
+
+        /* 3) 漫画/小说：按需从内容页重建（EPUB 解压 / PDF 首页渲染），串行执行 */
+        if (row.filePath && (type === 'comic' || type === 'novel')) {
+            try {
+                const r = await serial(async () => {
+                    const { autoCover } = require('./cover-fallback');
+                    return autoCover(db, row.id, { searchFirst: false, force: true });
+                });
+                if (r && r.ok && r.posterPath) {
+                    const p = path.join(cacheSub('posters'), path.basename(String(r.posterPath)));
+                    if (fs.existsSync(p)) return p;
+                }
             } catch (e) { /* 忽略 */ }
         }
     } catch (e) { /* 恢复失败就当没有，交给前端占位 */ }
