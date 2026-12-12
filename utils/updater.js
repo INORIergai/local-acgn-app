@@ -752,14 +752,22 @@ function candidateDownloadUrls(cfg, asset) {
     const out = [];
     const seen = new Set();
     const add = (u, label, headers, noProxy) => {
-        if (!u || seen.has(u)) return;
-        seen.add(u);
+        if (!u) return;
+        /* 同一个 URL 允许出现两次：默认（走系统代理）与显式直连各一份。
+           去重键必须带上代理模式，否则第二份会被第一条吞掉。 */
+        const key = u + (noProxy ? '|direct' : '|proxy');
+        if (seen.has(key)) return;
+        seen.add(key);
         const entry = { url: u, label };
         if (headers) entry.headers = headers;
-        /* v6.9.13：镜像与 API 一律直连。
-           它们本身在国内可达，走用户代理等于多一跳；实测代理时开时关，
-           每次都先白等一轮超时，是「更新总是失败」的主要干扰源。
-           只有官方原站（github.com）才让代理介入 —— 那才是代理有意义的场景。 */
+        /* v6.9.36 修正（2026-12-12 实测）：6.9.13 时把镜像/API 全部强制直连，
+           因为「镜像在国内、代理时开时关」。现在这条假设不成立了 ——
+           本机直连四个镜像：gh-proxy.com 0 字节卡死、ghproxy.net 13KB/s、
+           ghfast.top 连不上、gh-proxy.net 返回 200+HTML；而走系统代理
+           gh-proxy.com 有 318KB/s（236MB 约 13 分钟）。
+           所以默认改为「走系统代理」，把 request() 里已有的代理失败→直连
+           重试当作兜底；再保留一份显式直连候选，覆盖「代理开着但某 host 被
+           代理拖慢/挡掉」的情况。 */
         if (noProxy) entry.noProxy = true;
         out.push(entry);
     };
@@ -785,16 +793,20 @@ function candidateDownloadUrls(cfg, asset) {
         if (!asset.id || !cfg.repo) return null;
         return {
             url: 'https://api.github.com/repos/' + cfg.repo + '/releases/assets/' + asset.id,
-            label: 'GitHub API 直连',
+            label: 'GitHub API 资产',
             headers: { Accept: 'application/octet-stream' },
         };
     })();
 
-    const addApi = () => { if (apiEntry) add(apiEntry.url, apiEntry.label, apiEntry.headers, true); };
+    const addApi = () => {
+        if (!apiEntry) return;
+        add(apiEntry.url, apiEntry.label, apiEntry.headers, false);          // 优先走系统代理
+        add(apiEntry.url, apiEntry.label + '（直连）', apiEntry.headers, true);
+    };
 
     if (!isBig) addApi();
 
-    // 自定义 downloadPrefix 优先级最高（用户显式指定）
+    // 自定义 downloadPrefix 优先级最高（用户显式指定；多为国内/自建源，保持直连）
     if (cfg.downloadPrefix) {
         add(cfg.downloadPrefix.replace(/\/+$/, '') + '/' + asset.downloadUrl, '自定义镜像', null, true);
     }
@@ -806,9 +818,11 @@ function candidateDownloadUrls(cfg, asset) {
         catch (e) { continue; }
         if (ph === 'localhost' || ph.endsWith('.localhost') || ph.endsWith('.local') ||
             (net.isIP(ph) && isBlockedIp(ph))) continue;
-        add(p.replace(/\/+$/, '') + '/' + asset.downloadUrl, '加速镜像 ' + ph, null, true);
+        const base = p.replace(/\/+$/, '') + '/' + asset.downloadUrl;
+        add(base, '加速镜像 ' + ph, null, false);                              // 走系统代理（失败自动直连重试）
+        add(base, '加速镜像 ' + ph + '（直连）', null, true);
     }
-    /* 大文件：API 直连放在镜像之后、原站之前（慢但可靠）；
+    /* 大文件：API 放在镜像之后、原站之前（慢但可靠）；
        小文件：上面已经排在最前，这里不会重复添加。 */
     if (isBig) addApi();
     // 原站放最后兜底（镜像全挂时才用），避免"原站能连但极慢"拖垮整体体验
@@ -1025,7 +1039,9 @@ function trySource(entry, ctx) {
             if (ok) return resolve(true);
             cleanupTmp();
             if (downloadState.state === 'cancelled') return resolve(false);
-            ctx.errors.push(entry.label + '：' + (err && err.message ? err.message : '失败'));
+            const gotMb = downloadState.received > 0
+                ? '（已收 ' + (downloadState.received / 1048576).toFixed(1) + ' MB）' : '';
+            ctx.errors.push(entry.label + '：' + (err && err.message ? err.message : '失败') + gotMb);
             return resolve(false);
         };
 
@@ -1135,7 +1151,11 @@ async function startDownload(assetName) {
     /* v6.9.13：整次下载的总时长上限。
        单个源已有 12s 建连 + 25s 无数据检测，但如果某个源「慢慢地爬」
        （每秒几百字节），仍可能把界面挂在「开始下载」上很久。 */
-    const deadline = Date.now() + 30 * 60 * 1000;   // 30 分钟（200MB 慢速也够）
+    /* v6.9.36：总时长上限 30 分钟 → 90 分钟。
+       30 分钟是给「200MB、~110KB/s」留的余量；实测慢链路只有 30~50KB/s
+       （236MB 要 80~130 分钟），30 分钟会让本来能下完的源硬生生超时。
+       单个源「25 秒无数据」的即时判定仍然保留，真正卡死的源不会占着不放。 */
+    const deadline = Date.now() + 90 * 60 * 1000;
     for (let i = 0; i < candidates.length; i++) {
         const entry = candidates[i];
         if (downloadState.state === 'cancelled') break;

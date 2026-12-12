@@ -837,6 +837,16 @@ router.get('/', (req, res) => {
             case 'hot':
                 allList.sort((a, b) => (b.hotScore || 0) - (a.hotScore || 0));
                 break;
+            case 'code':
+                /* v6.9.36：整库番号序 —— AV 的 title 不含番号（在 cleanName），
+                   自然排序保证 MIMK 9 < MIMK 10 < MIMK 100。 */
+                allList.sort((a, b) => searchCodeKey(a).localeCompare(
+                    searchCodeKey(b), 'zh-Hans-CN', { numeric: true }));
+                break;
+            case 'code_desc':
+                allList.sort((a, b) => searchCodeKey(b).localeCompare(
+                    searchCodeKey(a), 'zh-Hans-CN', { numeric: true }));
+                break;
             case 'recent':
                 allList.sort((a, b) => (b.addedTime || 0) - (a.addedTime || 0));
                 break;

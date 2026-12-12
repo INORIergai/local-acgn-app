@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.35'
+TAG = 'v6.9.36'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,27 +36,30 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.35：搜索分页按真实命中 / 番号数字排序 / 回车重搜
+COMMIT_MSG = """v6.9.36：整库番号排序 + 更新器走代理（修「点更新一小时下不完」）
 
-修 bug（用户报障）：
-- 搜索 MIMK 一共 91 条，分页却显示 41 页；翻到第 2 页出现 MIAB 等
-  与搜索词无关的内容。根因：搜索结果被一次性全量渲染，但分页条沿用了
-  上一个整库视图的 currentTotalPages；点页码走 goToPage→loadMovies，
-  加载的是整库列表（41 页 = 2845 部 / 50）。
-  现在前端保存全量命中，按 currentPageSize 切片：91 条 = 2 页，
-  翻页只在命中集合内，不会再串出整库内容。
-- 搜索排序只有"名称 A→Z"，而 AV 的 title 不含番号（番号在 cleanName），
-  所以看起来只有首字母序、数字大小是乱的。新增 sort=code（cleanName
-  自然排序，MIMK-9 < MIMK-10），下拉加「番号 小→大 / 大→小」，
-  搜索默认改用番号序（老默认 name:asc 只迁移一次）。
-- 输入框回车没反应：旧实现只监听 input，内容没变时按回车没有任何事件，
-  必须先删一个字再补上。现在 keydown Enter 立即重搜。
+新功能：
+- 整库排序新增「番号 小→大 / 大→小」（sortSelect，type=code/code_desc）。
+  AV 的 title 不含番号（番号在 cleanName），按 cleanName 自然排序，
+  MIMK 9 < MIMK 10 < MIMK 100；AV 库 2034 部分 41 页实测通过。
 
-验收：隔离库 + Playwright —— 搜 MIMK 首屏 50 张 / 第 1/2 页 / 共 91 部；
-第 2 页 41 张全部命中；回车请求数 1→2；番号降序首条 MIMK 300；
-清空搜索恢复整库 57 页且翻页正常。
+修 bug（用户报障：点击更新一个多小时没下载完）：
+- 根因：6.9.13 起 mirrorPrefixes 与 GitHub API 全部强制 noProxy 直连，
+  但 2026-12-12 实测直连四个镜像全部不可用：gh-proxy.com 卡死 0 字节、
+  ghproxy.net 13KB/s、ghfast.top 连不上、gh-proxy.net 返回 200+HTML。
+  唯一能连通的是 API 直连（27KB/s，236MB 要 2.4 小时），而全量下载总时长
+  上限只有 30 分钟 -> 必然超时。走系统代理时 gh-proxy.com 有 318KB/s。
+- 修法：镜像与 API 默认走系统代理（request() 已有「代理失败→直连重试」），
+  另保留一份显式直连候选，覆盖「代理开着但某 host 被代理拖慢」。
+  去重键带上代理模式，两份候选不会被吞。
+- 全量下载总时长上限 30 → 90 分钟；失败信息附带「已收 X MB」，便于判断。
+- 实测（新逻辑，系统代理 127.0.0.1:7892）：首源 gh-proxy.com 117KB/s
+  （20s 收 2.6MB），236MB 约 35 分钟，可在 90 分钟内完成。
 
-版本：6.9.35"""
+验收：整库 code 排序接口/UI（AV 库 41 页、翻页正常）；搜索回归（MIMK 91 条=2 页、
+回车重搜、番号降序）；候选源顺序 11 条（代理/直连成对）。
+
+版本：6.9.36"""
 
 
 def get_token():
