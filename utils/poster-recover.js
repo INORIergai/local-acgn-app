@@ -63,12 +63,19 @@ async function recoverPosterFromSource(hash) {
 
         const dest = path.join(cacheSub('posters'), name);
 
-        /* 1) localPosterPath 指向缓存之外的本地文件 */
+        /* 1) localPosterPath 指向缓存之外的本地文件
+           ★ v6.9.44：判据从「路径里有没有 cache/posters」改成「解析后的绝对路径在不在
+             当前缓存根里」。旧写法会把**旧缓存目录的绝对路径**（…\runtime\cache\posters\x.jpg）
+             误判成「已经在缓存里」而跳过恢复 —— 而那个文件恰恰是缓存被搬走后仅存的副本。 */
         const lp = row.localPosterPath ? String(row.localPosterPath) : '';
-        if (lp && !/[\\/]cache[\\/]posters[\\/]/i.test(lp)) {
+        if (lp) {
             const abs = path.isAbsolute(lp) ? lp : path.resolve(__dirname, '..', lp);
-            const hit = copyIntoCache(abs, dest);
-            if (hit) return hit;
+            const cacheRootNow = path.resolve(cacheSub('posters')) + path.sep;
+            const inCacheRoot = path.resolve(abs).startsWith(cacheRootNow);
+            if (!inCacheRoot && fs.existsSync(abs)) {
+                const hit = copyIntoCache(abs, dest);
+                if (hit) return hit;
+            }
         }
 
         const type = String(row.type || 'jav').toLowerCase();

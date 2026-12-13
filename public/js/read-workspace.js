@@ -172,18 +172,39 @@
         return groups;
     }
 
-    /* --- 状态归一 --- */
-    function stateOf(it) {
+    /* --- 状态归一 ---
+       2026-12：统一走 window.PV（js/progress-view.js），角标与进度条共用同一份归一化结果，
+       杜绝「角标说在读、进度条却是 0」这种两套口径打架的情况。 */
+    function progressOf(it) {
+        if (!window.PV || !window.PV.normalize) return null;
         var p = S.progress[it.id];
-        if (p) {
-            if (p.s === 'done' || p.s === 'shelved' || p.s === 'reading') return p.s;
-        }
-        if (Number(it.watched) === 1) return 'done';
-        return 'unread';
+        var raw = p ? { p: p.p, s: p.s, c: p.c, t: p.t, u: p.u } : null;
+        return window.PV.normalize(raw, {
+            unit: S.type === 'comic' ? '页' : '章',
+            watched: Number(it.watched) === 1
+        });
+    }
+    function stateOf(it) {
+        var info = progressOf(it);
+        return info ? info.state : 'unread';
     }
     function percentOf(it) {
+        var info = progressOf(it);
+        return info ? info.pct : 0;
+    }
+    /* 最近阅读的排序键：progress-map 里的 u（updatedAt）。
+       没有它就没法回答「我最近读的是哪几本」。 */
+    function updatedAtOf(it) {
         var p = S.progress[it.id];
-        return p ? Math.max(0, Math.min(100, Number(p.p) || 0)) : 0;
+        return p ? (Number(p.u) || 0) : 0;
+    }
+    /* 「有阅读痕迹」= 在读 / 已读 / 搁浅。
+       ★ 关键：刚读完（done）的书也是最近读过的一本，
+       以前这里只收 reading，于是「读到最后一页」的书会从最近列表里消失 ——
+       用户会以为阅读记录丢了。 */
+    function isTouched(it) {
+        var st = stateOf(it);
+        return st === 'reading' || st === 'done' || st === 'shelved';
     }
     function unitLabel(it) {
         var p = S.progress[it.id];
@@ -210,12 +231,14 @@
         if (S.sort === 'name') arr.sort(cmpName);
         else if (S.sort === 'size') arr.sort(function (a, b) { return (Number(b.fileSize) || 0) - (Number(a.fileSize) || 0); });
         else if (S.sort === 'progress') arr.sort(function (a, b) { return percentOf(b) - percentOf(a); });
+        else if (S.sort === 'recent-read' || S.filter === 'recent') arr.sort(function (a, b) { return updatedAtOf(b) - updatedAtOf(a); });
         else arr.sort(function (a, b) { return (Number(b.addedTime) || 0) - (Number(a.addedTime) || 0); });
         return arr;
     }
     function matchFilter(it) {
         if (S.filter === 'all') return true;
         if (S.filter === 'fav') return Number(it.favorite) === 1;
+        if (S.filter === 'recent') return isTouched(it);
         return stateOf(it) === S.filter;
     }
     function matchQuery(it) {
@@ -251,41 +274,46 @@
         return '<div class="rw-cover-ph rw-cover-letter" style="background:linear-gradient(155deg,' + c1 + ',' + c2 + ')">'
             + '<span>' + esc(label) + '</span><i class="rw-spine"></i></div>';
     }
+    /* 状态角标：交给 PV 统一出（形状 > 颜色 > 文案，见 progress-view.js 口径说明） */
     function statusBadge(it) {
-        var st = stateOf(it);
-        if (st === 'reading') {
-            var p = percentOf(it);
-            return '<span class="rw-st reading">在读' + (p ? ' ' + p + '%' : '') + '</span>';
-        }
-        if (st === 'done') return '<span class="rw-st done">已读</span>';
-        if (st === 'shelved') return '<span class="rw-st shelved">搁置</span>';
-        return '';
+        var info = progressOf(it);
+        if (!info || !window.PV) return '';
+        return window.PV.badge(info);
+    }
+    /* 海报底边进度条：常驻显示，不再 hover 隐身 */
+    function progressBar(it) {
+        var info = progressOf(it);
+        if (!info || !window.PV) return '';
+        return window.PV.bar(info);
     }
     function cardHtml(it) {
         var cover = posterOf(it);
         var st = stateOf(it);
-        var p = percentOf(it);
         var title = it.title || it.displayTitle || it.fileName || '(无标题)';
         var sel = !!S.selected[it.id];
         var fav = Number(it.favorite) === 1;
         return '<article class="rw-card' + (sel ? ' sel' : '') + '" data-rw-id="' + esc(it.id) + '" tabindex="0" role="button"'
             + ' aria-label="' + esc(title) + '">'
             + '<div class="rw-cover">'
-            + (cover ? '<img loading="lazy" src="' + esc(cover) + '" alt="" onerror="this.style.display=\'none\'">'
-                : coverPlaceholder(it))
-            + statusBadge(it)
+            /* v6.9.44：占位封面永远垫在下面，图片加载失败（onerror 隐藏 img）时自动
+               露出「书名文字封面」，而不是留一个空白框让人以为是裂图 */
+            + coverPlaceholder(it)
+            + (cover ? '<img loading="lazy" src="' + esc(cover) + '" alt="" onerror="this.style.display=\'none\'">' : '')
             + (fav ? '<span class="rw-fav" title="已收藏">' + STAR_SVG + '</span>' : '')
-            + (p > 0 && st !== 'done' ? '<span class="rw-prog"><i style="width:' + p + '%"></i></span>' : '')
+            + (S.view === 'list' ? '' : progressBar(it))
             + '<button class="rw-open" data-rw-act="read" tabindex="-1">' + (st === 'reading' ? '继续阅读' : '打开阅读') + ' ›</button>'
             + '</div>'
+            + (S.view === 'list' ? progressBar(it) : '')
+            + (S.view === 'list' ? '' : statusBadge(it))
             + '<h3 class="rw-ct" title="' + esc(title) + '">' + esc(title) + '</h3>'
             + '<p class="rw-cs">' + esc(unitLabel(it)) + '</p>'
+            + (S.view === 'list' ? statusBadge(it) : '')
             + '</article>';
     }
     function seriesCardHtml(g) {
         var imgs = g.items.slice(0, 3).map(function (it, i) {
             var c = posterOf(it);
-            return c ? '<img class="rw-series-img i' + i + '" loading="lazy" src="' + esc(c) + '" alt="">' : '';
+            return c ? '<img class="rw-series-img i' + i + '" loading="lazy" src="' + esc(c) + '" alt="" onerror="this.style.display=\'none\'">' : '';
         }).join('');
         return '<article class="rw-series" data-rw-act="series" data-rw-key="' + esc(g.key) + '" tabindex="0" role="button">'
             + '<div class="rw-series-art">' + imgs + '<span class="rw-series-n">' + g.n + ' 卷</span></div>'
@@ -358,9 +386,9 @@
         }
         var pct = Math.max(0, Math.min(100, Number(r.percent) || 0));
         return '<div class="rw-continue" data-rw-act="read" data-rw-id="' + esc(r.id) + '" role="button" tabindex="0">'
-            + '<div class="rw-continue-cover">' + (cov
-                ? '<img src="' + esc(cov) + '" alt="" onerror="this.style.display=\'none\'">'
-                : coverPlaceholder({ title: S.type === 'comic' ? '漫画' : '小说', id: 'cont' }))
+            + '<div class="rw-continue-cover">'
+            + coverPlaceholder({ title: S.type === 'comic' ? '漫画' : '小说', id: 'cont' })
+            + (cov ? '<img src="' + esc(cov) + '" alt="" onerror="this.style.display=\'none\'">' : '')
             + '</div>'
             + '<div class="rw-continue-body">'
             + '<p class="rw-continue-k">CONTINUE · 继续阅读</p>'
@@ -388,13 +416,14 @@
     }
 
     function chipsHtml() {
-        var counts = { all: allItems().length, reading: 0, unread: 0, done: 0, shelved: 0, fav: 0 };
+        var counts = { all: allItems().length, reading: 0, unread: 0, done: 0, shelved: 0, fav: 0, recent: 0 };
         allItems().forEach(function (it) {
             var s = stateOf(it);
             if (counts[s] != null) counts[s]++;
             if (Number(it.favorite) === 1) counts.fav++;
+            if (isTouched(it)) counts.recent++;
         });
-        return [['all', '全部'], ['reading', '在读'], ['unread', '未读'], ['done', '已读'], ['shelved', '搁浅'], ['fav', '收藏']]
+        return [['all', '全部'], ['recent', '最近'], ['reading', '在读'], ['unread', '未读'], ['done', '已读'], ['shelved', '搁浅'], ['fav', '收藏']]
             .map(function (p) {
                 return '<button class="rw-chip' + (S.filter === p[0] ? ' on' : '') + '" data-rw-act="filter" data-rw-filter="' + p[0] + '">'
                     + p[1] + '<b>' + (counts[p[0]] || 0) + '</b></button>';
@@ -459,21 +488,23 @@
     }
 
     function sortOpts() {
-        var opts = [['recent', '最近添加'], ['name', '名称 A→Z'], ['size', '体积'], ['progress', '进度']];
+        var opts = [['recent', '最近添加'], ['recent-read', '最近阅读'], ['name', '名称 A→Z'], ['size', '体积'], ['progress', '进度']];
         return opts.map(function (o) {
             return '<option value="' + o[0] + '"' + (S.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
         }).join('');
     }
 
     function railHtml() {
-        var counts = { all: allItems().length, reading: 0, unread: 0, done: 0, shelved: 0, fav: 0 };
+        var counts = { all: allItems().length, reading: 0, unread: 0, done: 0, shelved: 0, fav: 0, recent: 0 };
         allItems().forEach(function (it) {
             var s = stateOf(it);
             if (counts[s] != null) counts[s]++;
             if (Number(it.favorite) === 1) counts.fav++;
+            if (isTouched(it)) counts.recent++;
         });
         var items = [
             ['all', '全部馆藏', '▦'],
+            ['recent', '最近阅读', '◷'],
             ['reading', '在读', '◐'],
             ['unread', '未读', '○'],
             ['done', '已读', '✓'],
@@ -498,7 +529,10 @@
 
     function mainSections(node) {
         var all = visibleItems();
-        var reading = sortItems(allItems().filter(function (it) { return stateOf(it) === 'reading'; }))
+        /* 「最近阅读」= 有阅读痕迹的书（在读 / 已读 / 搁浅），按最后阅读时间倒序。
+           以前只取 reading 态：刚读完的那本会整本消失，用户以为记录丢了。 */
+        var reading = allItems().filter(function (it) { return isTouched(it); })
+            .sort(function (a, b) { return updatedAtOf(b) - updatedAtOf(a); })
             .filter(function (it) { return matchQuery(it) && matchSeries(it); }).slice(0, 10);
         var folders = (node.children || []).slice().sort(function (a, b) {
             return collator ? collator.compare(a.name, b.name) : String(a.name).localeCompare(String(b.name));
@@ -508,8 +542,8 @@
         var html = '';
         if (reading.length) {
             html += '<section class="rw-section" data-rw-sec="reading">'
-                + '<div class="rw-sec-head"><h2>在读 · 最近</h2><span class="rw-sec-sub">' + reading.length + ' 本</span>'
-                + '<button class="rw-sec-more" data-rw-act="filter" data-rw-filter="reading">查看全部 ›</button></div>'
+                + '<div class="rw-sec-head"><h2>最近阅读</h2><span class="rw-sec-sub">' + reading.length + ' 本</span>'
+                + '<button class="rw-sec-more" data-rw-act="filter" data-rw-filter="recent">查看全部 ›</button></div>'
                 + '<div class="rw-shelf">' + reading.map(cardHtml).join('') + '</div></section>';
         }
         if (series.length) {
@@ -523,7 +557,7 @@
                 + '<div class="rw-collections">' + folders.map(function (f) {
                     var c = countNode(f);
                     return '<button class="rw-folder" data-rw-act="folder" data-rw-path="' + esc(f.path) + '">'
-                        + '<span class="rw-folder-art">' + (c.cover ? '<img loading="lazy" src="' + esc(c.cover) + '" alt="">' : '') + '<span class="rw-folder-stack">' + FOLDER_SVG + '</span></span>'
+                        + '<span class="rw-folder-art">' + (c.cover ? '<img loading="lazy" src="' + esc(c.cover) + '" alt="" onerror="this.style.display=\'none\'">' : '') + '<span class="rw-folder-stack">' + FOLDER_SVG + '</span></span>'
                         + '<span class="rw-folder-body"><span class="rw-folder-t">' + esc(f.name) + '</span>'
                         + '<span class="rw-folder-n">' + c.n + ' 本</span></span></button>';
                 }).join('') + '</div></section>';
@@ -539,7 +573,7 @@
     }
 
     function filterName(f) {
-        return { reading: '在读', done: '已读', shelved: '搁浅', unread: '未读', fav: '收藏' }[f] || '全部馆藏';
+        return { recent: '最近阅读', reading: '在读', done: '已读', shelved: '搁浅', unread: '未读', fav: '收藏' }[f] || '全部馆藏';
     }
 
     /* --- 渲染入口 --- */

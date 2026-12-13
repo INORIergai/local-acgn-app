@@ -1,0 +1,122 @@
+/* ============================================================================
+   progress-view.css —— 全局进度可视化组件（配合 js/progress-view.js）
+   ----------------------------------------------------------------------------
+   一条进度信息要回答两个问题：
+     「我读到哪儿了？」→ 角标（状态 + 数字）
+     「还剩多少？」    → 海报底边的进度条
+   所以角标与进度条必须成对、且都活在**海报上**——
+   以前 .rw-st/.rw-prog 在海报里、.card-progress 在卡片外层，视线对不上，
+   于是「读了多少」这件事在任何一屏里都读不出来。
+   ========================================================================== */
+
+/* ---------- 角标 ---------- */
+.pv-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    height: 19px;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: .02em;
+    white-space: nowrap;
+    color: #fff;
+    background: color-mix(in srgb, var(--primary) 78%, #0b0d12);
+    box-shadow: 0 1px 8px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(255, 255, 255, .16);
+    backdrop-filter: blur(8px) saturate(1.2);
+    pointer-events: none;
+}
+
+.pv-badge.is-done {
+    background: rgba(22, 72, 45, .9);
+    color: #d6f0dd;
+    box-shadow: 0 1px 8px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(140, 220, 168, .3);
+}
+
+.pv-badge.is-shelved {
+    background: rgba(74, 64, 44, .88);
+    color: #f0e3c6;
+    box-shadow: 0 1px 8px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(240, 227, 198, .22);
+}
+
+/* 需要给同位置的其它角标（收藏★ / 已看✓）让位时压到下一行 */
+.pv-badge.is-below { top: 29px; }
+
+/* 弱化角标：打开过但没有实质进度时用。
+   书架上大多数书都是「刚打开」，如果它和「在读 78%」一样重，
+   整排都是同款深色胶囊，真正有进度的那一本反而被淹没 ——
+   所以弱化版只留一层薄玻璃，让实心角标自己跳出来。 */
+.pv-badge.is-quiet {
+    background: rgba(10, 12, 16, .40);
+    color: rgba(255, 255, 255, .88);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18);
+    font-weight: 600;
+    font-size: 9.5px;
+    height: 17px;
+}
+
+/* 影视卡：角标贴在海报区右上角（.movie-poster-wrap 是定位上下文） */
+.movie-poster-wrap > .pv-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 4;
+}
+.movie-poster-wrap > .pv-badge.is-below { top: 30px; }
+
+/* ---------- 进度条 ---------- */
+.pv-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 4;
+    height: 4px;
+    background: rgba(6, 8, 12, .55);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35);
+    pointer-events: none;
+}
+
+.pv-bar > i {
+    position: relative;
+    display: block;
+    height: 100%;
+    width: var(--p, 0%);
+    background: linear-gradient(90deg,
+        color-mix(in srgb, var(--primary) 86%, #000),
+        var(--primary));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 55%, transparent);
+    transition: width .32s cubic-bezier(.22, .7, .3, 1);
+}
+
+.pv-bar.is-done > i {
+    background: linear-gradient(90deg, #2c7a4c, #5cbb80);
+    box-shadow: 0 0 10px rgba(92, 187, 128, .4);
+}
+
+/* 末端亮头：3%~9% 这种「刚开头」的进度也能一眼看见 */
+.pv-bar > i::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 100%;
+    width: 5px;
+    height: 5px;
+    margin: -2.5px 0 0 -2.5px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--primary) 25%, #fff);
+    box-shadow: 0 0 6px rgba(0, 0, 0, .55);
+}
+
+.pv-bar.is-done > i::after { background: #c6ecd4; }
+
+/* 尊重系统的「减少动态效果」设置 */
+@media (prefers-reduced-motion: reduce) {
+    .pv-bar > i { transition: none; }
+}

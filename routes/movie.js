@@ -2133,19 +2133,19 @@ router.post('/:id/delete-poster', async (req, res) => {
         const movie = getMovieById.get(req.params.id);
         if (!movie) return res.json({ code: -1, msg: '影片不存在' });
 
-        // 删除缓存目录里的海报文件
-        if (movie.posterPath) {
-            const cachePosterPath = path.join(cacheSub('posters'), movie.posterPath);
+        /* v6.9.44：海报文件只认「缓存根 + basename」。
+           旧写法 path.join(__dirname,'../', localPosterPath) 对绝对路径和扫描目录路径
+           都拼不出真实文件 ⇒ 删不掉（缓存只增不减的元凶之一）；
+           更糟的是它会顺着扫描目录路径去删用户媒体库里的原图。
+           现在统一从 cacheSub('posters') 里删缓存副本，媒体目录一概不动。 */
+        const delNames = [];
+        if (movie.posterPath) delNames.push(path.basename(String(movie.posterPath).replace(/\\/g, '/')));
+        if (movie.localPosterPath) delNames.push(path.basename(String(movie.localPosterPath).replace(/\\/g, '/')));
+        for (const name of delNames) {
+            if (!name || name === '.' || name === '..') continue;
+            const cachePosterPath = path.join(cacheSub('posters'), name);
             if (fs.existsSync(cachePosterPath)) {
                 try { fs.unlinkSync(cachePosterPath); } catch (e) { }
-            }
-        }
-
-        // 删除本地海报文件
-        if (movie.localPosterPath) {
-            const posterPath = path.join(__dirname, '../', movie.localPosterPath);
-            if (fs.existsSync(posterPath)) {
-                try { fs.unlinkSync(posterPath); } catch (e) { }
             }
         }
 

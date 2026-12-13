@@ -12,7 +12,9 @@ body.rw-mode #toolbarTitle { display: none; }
 
 .rw-page {
     grid-column: 1 / -1;
-    --rw-max: 1280px;
+    /* 2026-12：原来定死 1280px，1920 宽屏下左右各空 208px，主页面像被塞进窄条里。
+       现在放宽到 1760px：1920 的屏能铺满，超宽屏仍保留可读的最大宽度。 */
+    --rw-max: 1760px;
     --rw-rail: 196px;
     --rw-gap: 24px;
     --rw-radius: 14px;
@@ -327,8 +329,11 @@ body.rw-mode #toolbarTitle { display: none; }
     background: var(--bg, #222);
     box-shadow: 0 10px 26px -14px rgba(0,0,0,.65);
 }
-.rw-continue-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.rw-continue-body { min-width: 0; }
+/* v6.9.44：封面图与占位层叠放 —— 占位垫底（DOM 在前），图在后 ⇒ 图盖住占位；
+   图加载失败时 onerror 隐藏 img，占位自动露出来（不留空白框）。
+   这里必须让 continue 的图也走绝对定位，否则它会跑到占位下面被遮住。 */
+.rw-continue-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.rw-continue-body { min-width: 0; max-width: 560px; }
 .rw-continue-k {
     margin: 0 0 5px;
     font-family: var(--font-mono, monospace);
@@ -418,7 +423,9 @@ body.rw-mode #toolbarTitle { display: none; }
 .rw-shelf {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(118px, 1fr);
+    /* 原来 minmax(118px, 1fr)：只剩一本书时这一列会被拉满整行（实测 1056×1647 的巨幅贴图）。
+       改成定宽轨道，卡片永远保持海报尺寸；轨道宽度跟主网格共用 --rw-card，两处尺寸一致。 */
+    grid-auto-columns: var(--rw-card);
     gap: 14px;
     overflow-x: auto;
     padding: 2px 2px 10px;
@@ -430,7 +437,7 @@ body.rw-mode #toolbarTitle { display: none; }
 .rw-shelf::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
 
 /* 系列摞卡 */
-.rw-series-shelf { grid-auto-columns: minmax(146px, 1fr); }
+.rw-series-shelf { grid-auto-columns: 156px; }
 .rw-series {
     display: flex; flex-direction: column; gap: 8px;
     padding: 8px 8px 10px;
@@ -633,21 +640,15 @@ body.rw-mode #toolbarTitle { display: none; }
     background: linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,.04));
 }
 
-.rw-st {
+/* 2026-12：状态角标改由全库统一组件 .pv-badge 承担（css/progress-view.css）。
+   .rw-st / .rw-prog 两套私有样式随之退役 —— 以前角标只有 9px 字且没有数字，
+   「读到哪儿」这件事在货架上根本读不出来。 */
+.rw-card > .pv-badge {
     position: absolute;
-    top: 6px; right: 6px;
-    z-index: 2;
-    padding: 2px 6px;
-    border-radius: 999px;
-    font-size: 9px; font-weight: 700; letter-spacing: .03em;
-    line-height: 1.5;
-    backdrop-filter: blur(6px);
-    background: rgba(0,0,0,.52);
-    color: #fff;
+    top: 12px;
+    right: 12px;
+    z-index: 5;
 }
-.rw-st.reading { background: color-mix(in srgb, var(--primary) 80%, #000); }
-.rw-st.done { background: rgba(38,58,42,.82); color: #cfe8d4; }
-.rw-st.shelved { background: rgba(60,54,44,.78); color: #e8ddc8; }
 
 .rw-fav {
     position: absolute;
@@ -660,15 +661,6 @@ body.rw-mode #toolbarTitle { display: none; }
     color: #e8c27a;
     backdrop-filter: blur(6px);
 }
-
-.rw-prog {
-    position: absolute;
-    left: 0; right: 0; bottom: 0;
-    height: 3px;
-    background: rgba(0,0,0,.35);
-    z-index: 2;
-}
-.rw-prog > i { display: block; height: 100%; background: var(--primary); }
 
 .rw-ct {
     margin: 8px 1px 0;
@@ -709,7 +701,9 @@ body.rw-mode #toolbarTitle { display: none; }
     backdrop-filter: blur(8px);
 }
 .rw-card:hover .rw-open, .rw-card:focus-within .rw-open { opacity: 1; transform: none; }
-.rw-card:hover .rw-prog { opacity: 0; }
+/* 进度条常驻：以前 hover 就隐身，只剩一个「继续阅读」按钮，
+   鼠标一移开才知道读了多少 —— 现在常驻可读。 */
+.rw-card:hover .pv-bar, .rw-card:focus-within .pv-bar { opacity: 1; }
 
 /* 列表模式 */
 .rw-grid.rw-list { display: flex; flex-direction: column; gap: 4px; }
@@ -724,10 +718,22 @@ body.rw-mode #toolbarTitle { display: none; }
 .rw-list .rw-cover-letter span { font-size: 8px; -webkit-line-clamp: 3; }
 .rw-list .rw-ct { -webkit-line-clamp: 1; height: 1.5em; margin: 0; font-size: 13px; flex: 1 1 auto; }
 .rw-list .rw-cs { margin: 0; flex: 0 0 auto; height: auto; }
-.rw-list .rw-st { position: static; margin-left: auto; background: transparent; color: var(--text-muted); padding: 0; font-size: 10.5px; }
+.rw-list .rw-card > .pv-badge {
+    position: static;
+    margin-left: auto;
+    flex: 0 0 auto;
+    height: 18px;
+    font-size: 10px;
+}
 .rw-list .rw-fav { position: static; margin: 0; background: transparent; backdrop-filter: none; color: var(--accent, #e8c27a); width: 14px; height: 14px; }
 .rw-list .rw-open { position: static; opacity: 1; transform: none; background: transparent; color: var(--primary); width: auto; padding: 4px 8px; }
-.rw-list .rw-prog { display: none; }
+/* 列表模式：进度条不再贴在 40px 缩略图上（读不出进度），
+   改成整行一条 —— 一眼扫过去就知道读到哪了。 */
+.rw-list .rw-card > .pv-bar {
+    left: 0; right: 0; bottom: 0;
+    height: 3px;
+    border-radius: 0 0 10px 10px;
+}
 
 /* 骨架 / 空态 / 分页 */
 .rw-skel { border-radius: 10px; background: var(--card-bg); overflow: hidden; }

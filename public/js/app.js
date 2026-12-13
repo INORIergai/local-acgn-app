@@ -116,7 +116,9 @@ function getPosterUrl(movie) {
         posterFile = localFile;
     }
     if (!posterFile) return '';
-    return `/api/movie/poster/${posterFile}`;
+    // 文件名可能带中文/空格/# 等，必须转义；子目录分隔符保留（服务端按 basename 取）
+    const enc = String(posterFile).split('/').map(encodeURIComponent).join('/');
+    return `/api/movie/poster/${enc}`;
 }
 
 // 统一图标渲染助手：调用 MidnightIcons Aperture 胶片光栅矢量图标系统
@@ -754,6 +756,13 @@ function renderMovieCard(movie) {
     // 续播进度（齿孔进度条），由 features.js 维护 window.progressMap
     const pct = window.progressMap ? window.progressMap[movie.id] : 0;
 
+    /* ★ 2026-12 统一进度组件（window.PV）：影视卡原来只有一条齿孔进度条、没有数字，
+       「看到哪儿了」在卡片上读不出来。现在角标贴在海报右上角写明百分比；
+       卡片已打过 ✓（badge-watched）时角标压到下一行，避免两个标记叠在一起。 */
+    const pvBadge = (window.PV && pct > 0)
+        ? window.PV.badge(window.PV.fromPct(pct, false), { below: isWatched })
+        : '';
+
     // NEW 角标：近 7 天入库
     const isNew = movie.addedTime && (Date.now() - Number(movie.addedTime)) < 7 * 864e5;
 
@@ -795,6 +804,7 @@ function renderMovieCard(movie) {
             <div class="movie-poster-wrap${isBookMedia ? ' is-book-media' : ''}"${bookBgStyle}>
                 ${isNew ? '<span class="movie-badge-new">NEW</span>' : ''}
                 ${addedBadge ? `<span class="movie-badge-added" title="入库日期 ${safeAddedDate}">📥 ${addedBadge}</span>` : ''}
+                ${pvBadge}
                 <img class="movie-poster" src="${safePoster}" onerror="this.onerror=null;this.src=POSTER_PLACEHOLDER" alt="${safeTitle}" loading="lazy" decoding="async">
                 <div class="movie-avid-overlay">${safeBookSub}</div>
                 <div class="movie-hover-info">
@@ -876,7 +886,13 @@ window.cvApplyBookLayoutMode = function (mode, moviesList) {
 
 // 渲染影片网格
 function renderMovies(movies, fromFilter = false) {
-    currentMovies = movies;
+    /* ★ 2026-12：影视卡上的进度条（.card-progress）和进度角标都依赖
+       window.progressMap，而这份数据以前根本没人去取 —— features.js 里的
+       loadProgressMap() 全项目没有任何调用点，影视侧「看不到进度」就是这么来的。
+       这里挂一次：数据回来后 features.js 会把已渲染的卡片补画上。 */
+    if (window.Features && typeof window.Features.loadProgressMap === 'function') {
+        try { window.Features.loadProgressMap(); } catch (e) { /* 静默 */ }
+    }    currentMovies = movies;
     window.currentMovies = movies;
     if (!fromFilter) {
         window._rawViewMovies = movies;
@@ -1129,7 +1145,7 @@ function renderHotRanking(movies) {
         return `
         <div class="hp-step hp-${i + 1}" data-mid="${m.id}">
             <div class="hp-medal">${medals[i]}</div>
-            <div class="hp-poster"><img src="${getPosterUrl(m)}" alt="" loading="lazy" decoding="async"></div>
+            <div class="hp-poster"><img src="${getPosterUrl(m)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=window.POSTER_PLACEHOLDER"></div>
             <div class="hp-base"><b>${i + 1}</b><span>${plays(m)}</span></div>
             <div class="hp-title" title="${escapeHtml(m.title || '')}">${escapeHtml(m.title || m.fileName || '')}</div>
             ${avid(m)}
@@ -1193,7 +1209,7 @@ function buildTimelineCards(list, opts) {
         const animIdx = Math.min(idx, 15);
         return `
         <div class="tl-card" data-mid="${m.id}" style="--tl-i:${animIdx};" title="${escapeHtml(m.title || m.fileName || '')}｜入库 ${formatAddedDate(ts) || '未知'}">
-            <div class="tl-poster"><img src="${getPosterUrl(m)}" alt="" loading="lazy" decoding="async"></div>
+            <div class="tl-poster"><img src="${getPosterUrl(m)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src=window.POSTER_PLACEHOLDER"></div>
             <span class="tl-when">${label}</span>
             <span class="tl-date">${formatAddedDate(ts) || ''}</span>
             <span class="tl-name">${escapeHtml((m.title || m.fileName || '').slice(0, 18))}</span>

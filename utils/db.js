@@ -1,6 +1,7 @@
 const Database = require('better-sqlite3');
 const path = require('path');
 const fs = require('fs');
+const { cacheSub } = require('./cache-paths');
 
 /* round112：允许用环境变量把库指到别处。
  * 唯一用途是「离线压测 / 回归脚本用真实库的副本跑，不污染线上库」——
@@ -200,6 +201,47 @@ function withFtsHeal(fn, label) {
 
 ensureFts();
 healFtsAtStartup();
+
+/* ========== v6.9.44：海报路径归一化 ==========
+   历史数据里 localPosterPath 有好几种写法：
+     ① 'cache/posters/xxx.jpg'    —— 规范
+     ② 'cache/posters\xxx.jpg'   —— Windows 反斜杠
+     ③ 'C:\...\CinemaVault-Cache\posters\xxx.jpg' —— 绝对路径（换机即废）
+     ④ 指向**扫描目录里的原图**（漫画/小说的 cacheLocalCover 以前这么写）
+   统一成 ①：只留「缓存根 + 文件名」，缓存跟着安装目录走，应用搬家不会失效。
+   缓存里确实没有这张图的，原值若还指向一个真实存在的文件就留着当**重建源**
+   （utils/poster-recover.js 靠它离线恢复），否则也归一成 ① 并由体检标 missing。 */
+function normalizePosterPaths() {
+  try {
+    const rows = db.prepare(
+      "SELECT id, localPosterPath FROM movies " +
+      "WHERE localPosterPath IS NOT NULL AND TRIM(localPosterPath) <> '' " +
+      "AND localPosterPath NOT LIKE 'cache/posters/%'"
+    ).all();
+    if (!rows.length) return;
+    const upd = db.prepare('UPDATE movies SET localPosterPath = ? WHERE id = ?');
+    let fixed = 0, kept = 0;
+    const tx = db.transaction((list) => {
+      for (const r of list) {
+        const raw = String(r.localPosterPath || '').trim();
+        const base = path.basename(raw.replace(/\\/g, '/'));
+        if (!base || base === '.' || base === '..') continue;
+        let inCache = false;
+        try { inCache = fs.existsSync(path.join(cacheSub('posters'), base)); } catch (e) { }
+        if (inCache) { upd.run('cache/posters/' + base, r.id); fixed++; continue; }
+        let srcOk = false;
+        try { srcOk = path.isAbsolute(raw) && fs.existsSync(raw); } catch (e) { }
+        if (srcOk) { upd.run(raw, r.id); kept++; }
+        else { upd.run('cache/posters/' + base, r.id); fixed++; }
+      }
+    });
+    tx(rows);
+    console.log('[数据库迁移] 海报路径归一化：' + fixed + ' 条改为 cache/posters 相对路径，' +
+      kept + ' 条保留为离线重建源');
+  } catch (e) {
+    console.log('[数据库迁移] 海报路径归一化失败:', e.message);
+  }
+}
 
 // ========== 自动迁移：补全缺失字段 ==========
 function migrate() {
@@ -772,6 +814,7 @@ function migrate() {
 }
 
 migrate();
+normalizePosterPaths();
 
 // ========== 预编译语句 ==========
 

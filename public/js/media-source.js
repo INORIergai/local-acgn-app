@@ -1238,8 +1238,24 @@ window.MediaSource = (function () {
             if (summary) summary.textContent = '';
             return;
         }
+        await loadReadPositions();
         paintReadGrid();
         renderReadContinue();
+    }
+
+    /* ★ 2026-12 在线源阅读进度：服务端 reading_positions 表 → 卡片角标。
+       原来这堵墙完全看不到进度 —— 只有「继续上次阅读」那张卡有文字。 */
+    var readPositions = {};
+    async function loadReadPositions() {
+        try {
+            const d = await api('/api/media-source/reading/positions?limit=200');
+            const rows = (d && Array.isArray(d.data)) ? d.data : (Array.isArray(d) ? d : []);
+            const map = {};
+            rows.forEach(function (r) {
+                if (r && r.adapter && r.bookUrl) map[r.adapter + '|' + r.bookUrl] = r;
+            });
+            readPositions = map;
+        } catch (e) { /* 离线静默 */ }
     }
 
     function paintReadGrid() {
@@ -1266,6 +1282,10 @@ window.MediaSource = (function () {
         }
         grid.innerHTML = rows.map(({ it, i }, n) => {
             const latest = (it.latest || it.author || readKindLabel()).toString();
+            const pos = readPositions[readAdapter + '|' + it.url];
+            const pvInfo = (window.PV && pos) ? window.PV.fromFraction(pos.chapterIndex, pos.fraction, pos.totalChapters) : null;
+            const pvBadge = pvInfo ? window.PV.badge(pvInfo) : '';
+            const pvBar = pvInfo ? window.PV.bar(pvInfo) : '';
             return `
             <button class="rh-card" data-i="${i}" aria-label="${esc(it.name)}，查看章节">
                 <span class="rh-poster">
@@ -1275,6 +1295,8 @@ window.MediaSource = (function () {
                         <i>${readKindLabel()} · 原站目录</i>
                     </span>
                     ${it.cover ? `<img src="${esc(it.cover)}" loading="${n < 10 ? 'eager' : 'lazy'}" decoding="async" alt="" onload="this.parentNode.classList.add('ok')" onerror="this.parentNode.classList.add('bad')">` : ''}
+                    ${pvBadge}
+                    ${pvBar}
                     <span class="rh-open">进入目录</span>
                 </span>
                 <span class="rh-card-title">${esc(it.name)}</span>

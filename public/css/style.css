@@ -600,7 +600,14 @@ kbd {
     backdrop-filter: blur(3px);
 }
 .badge-fav { left: 8px; }
-.badge-watched { right: 8px; color: var(--primary); }
+/* ★ 2026-12：原来这个 ✓ 用主题主色。纸感主题主色是深棕（#8A5A12），
+   落在半透明深色底上几乎读不出来 —— 海报右上角就成了一个「空的深色方块」。
+   现在与 PV 进度角标同一套口径：主色压深配白字，任何皮肤下都读得出来。 */
+.badge-watched {
+    right: 8px;
+    color: #fff;
+    background: color-mix(in srgb, var(--primary) 82%, #0b0d12);
+}
 
 .movie-avid-overlay {
     position: absolute;

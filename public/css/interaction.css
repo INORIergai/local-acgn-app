@@ -1,0 +1,172 @@
+/* ===========================================================================
+   interaction.css —— 全局交互反馈系统（2026-12）
+   ---------------------------------------------------------------------------
+   用户反馈：「点击效果、按钮形状、颜色变化、交互反馈都基本做得相当差」。
+
+   这一层不重画任何控件，只统一**反馈口径**，让全应用的手感一致：
+
+     形状   一套圆角刻度（--ui-r-sm / md / lg + 胶囊），不再每个控件各写各的
+     颜色   悬停只做「主色淡底 + 文字提亮」，不出现随机换色
+     按压   统一轻微下沉 + 缩放，给手指一个「按到了」的确认
+     焦点   键盘可达统一描边；鼠标点击不出现描边
+     动效   一套时长与缓动；尊重系统「减少动态效果」
+
+   放在所有样式表之后加载。已有 .btn / .nav-item 自带按压与焦点反馈，
+   不在本层覆盖，避免把已经对的控件改坏。
+   =========================================================================== */
+
+:root {
+    /* 圆角刻度：控件只用这三档 + 胶囊，别再出现 6/8/9/10/12 混着来 */
+    --ui-r-sm: 8px;
+    --ui-r-md: 10px;
+    --ui-r-lg: 12px;
+    /* 时长与缓动 */
+    --ui-dur: .16s;
+    --ui-dur-press: .1s;
+    --ui-ease: cubic-bezier(.2, .7, .3, 1);
+    --ui-press: cubic-bezier(.4, 0, .2, 1);
+}
+
+/* ---------------------------------------------------------------- 形状 --- */
+.rw-search,
+.rw-select,
+.rw-viewtoggle,
+.rw-more,
+.rw-continue-go,
+.rw-sec-more,
+.rw-tree-node,
+.rw-nav,
+.rw-folder {
+    border-radius: var(--ui-r-md);
+}
+/* 分段控件的内层按钮比外框小一档 */
+.rw-viewtoggle button { border-radius: var(--ui-r-sm); }
+/* 筛选片保持胶囊形（它表达的是「可点选的一组」） */
+.rw-chip { border-radius: 999px; }
+
+/* ---------------------------------------------------------------- 过渡 --- */
+/* 显式列出属性，别再用 transition: all（会连 width/height 一起过渡，掉帧） */
+.rw-chip,
+.rw-nav,
+.rw-more,
+.rw-sec-more,
+.rw-continue-go,
+.rw-viewtoggle button,
+.rw-tree-node,
+.rw-folder,
+.f-pill,
+.mtb-cta-link,
+.btn,
+.btn-secondary,
+.icon-button,
+.shell-ai-action,
+.rw-crumbs button {
+    transition:
+        background-color var(--ui-dur) var(--ui-ease),
+        color var(--ui-dur) var(--ui-ease),
+        border-color var(--ui-dur) var(--ui-ease),
+        box-shadow var(--ui-dur) var(--ui-ease),
+        opacity var(--ui-dur) var(--ui-ease),
+        transform var(--ui-dur-press) var(--ui-press);
+}
+
+/* ------------------------------------------------------------ 按压反馈 --- */
+.rw-chip:active,
+.rw-nav:active,
+.rw-more:active,
+.rw-sec-more:active,
+.rw-continue-go:active,
+.rw-viewtoggle button:active,
+.f-pill:active,
+.mtb-cta-link:active,
+.btn:active:not(:disabled),
+.icon-button:active,
+.shell-ai-action:active {
+    transform: translateY(1px) scale(.985);
+}
+/* 卡片本身有「上浮」悬停态，按下时改回原位，避免两个 transform 打架 */
+.rw-folder:active { transform: translateY(0) scale(.99); }
+
+/* ------------------------------------------------------------ 悬停口径 --- */
+/* 次要按钮：淡主色底 + 主色字，不再只改边框色 */
+.rw-more:hover,
+.rw-sec-more:hover {
+    background: var(--primary-soft, rgba(138, 90, 18, .08));
+    border-color: var(--primary);
+    color: var(--primary);
+}
+/* 主操作按钮：给一层主色投影，和「继续阅读」这种强调按钮同一语言 */
+.rw-continue-go:hover {
+    filter: brightness(1.06);
+    box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--primary) 70%, transparent);
+}
+.rw-continue-go:active {
+    filter: brightness(.96);
+    box-shadow: 0 2px 8px -6px color-mix(in srgb, var(--primary) 60%, transparent);
+}
+/* 筛选片：选中态是实心主色，悬停用同一色系的淡底 */
+.rw-chip:hover:not(.on) {
+    background: var(--primary-soft, rgba(138, 90, 18, .07));
+    border-color: var(--primary);
+    color: var(--text);
+}
+
+/* ------------------------------------------------------------ 键盘焦点 --- */
+.rw-chip:focus-visible,
+.rw-nav:focus-visible,
+.rw-more:focus-visible,
+.rw-sec-more:focus-visible,
+.rw-continue-go:focus-visible,
+.rw-viewtoggle button:focus-visible,
+.rw-tree-node:focus-visible,
+.rw-search:focus-visible,
+.rw-select:focus-visible,
+.f-pill:focus-visible,
+.mtb-cta-link:focus-visible,
+.btn:focus-visible,
+.icon-button:focus-visible,
+.shell-ai-action:focus-visible {
+    outline: 2px solid var(--primary, #8a5a12);
+    outline-offset: 2px;
+}
+
+/* -------------------------------------------------------------- 禁用态 --- */
+.rw-chip:disabled,
+.rw-nav:disabled,
+.rw-more:disabled,
+.rw-sec-more:disabled,
+.rw-continue-go:disabled,
+.f-pill:disabled {
+    opacity: .42;
+    cursor: not-allowed;
+    transform: none;
+    filter: none;
+    box-shadow: none;
+}
+
+/* ------------------------------------------------------- 减少动态效果 --- */
+@media (prefers-reduced-motion: reduce) {
+    .rw-chip,
+    .rw-nav,
+    .rw-more,
+    .rw-sec-more,
+    .rw-continue-go,
+    .rw-viewtoggle button,
+    .rw-tree-node,
+    .rw-folder,
+    .f-pill,
+    .mtb-cta-link {
+        transition: none;
+    }
+    .rw-chip:active,
+    .rw-nav:active,
+    .rw-more:active,
+    .rw-sec-more:active,
+    .rw-continue-go:active,
+    .rw-viewtoggle button:active,
+    .f-pill:active,
+    .mtb-cta-link:active,
+    .rw-folder:active {
+        transform: none;
+    }
+}

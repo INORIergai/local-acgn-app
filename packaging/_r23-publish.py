@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.43'
+TAG = 'v6.9.44'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,46 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.43：封面按需重建（漫画/小说打开即出图）
+COMMIT_MSG = """v6.9.44：海报不再损坏 + 阅读进度可视化 + 书架排版/交互
+
+海报（这版主线）：
+- 新增 utils/poster-paths.js：全项目统一口径 —— 数据库只记文件名，
+  文件统一放缓存根（cache/posters/<name>），不再记绝对路径。
+- utils/scanner.js / comic-scanner.js / novel-scanner.js 不再往库里写绝对路径，
+  也不再写「扫描目录里的原图路径」（漫画/小说的封面记录以前直接指向媒体库里的原图，
+  媒体库一挪一清就全废）—— 统一写 cache/posters/<name>。
+- utils/db.js 新增启动迁移 normalizePosterPaths()：把历史绝对路径/反斜杠路径
+  归一成 cache/posters/<name>；缓存里确实没有、原路径仍在的保留为离线重建源。
+- routes/movie.js 删封面改为按「缓存根 + basename」删，不再用
+  path.join(__dirname,'../', localPosterPath) 拼绝对路径（拼出来是不存在的路径，
+  删不掉，缓存只增不减）。
+- utils/poster-recover.js：自愈恢复判据从「路径里有没有 cache/posters」改成
+  「解析后的绝对路径在不在当前缓存根」—— 旧缓存目录的绝对路径原先被误判成
+  「已经在缓存里」而跳过恢复，而那恰恰是缓存被搬走后仅存的副本。
+- 前端：漫画/小说书卡与「继续阅读」的封面加载失败时露出「书名文字封面」占位，
+  不再是浏览器裂图或空白框；app.js 的海报 URL 补转义（中文/空格/#）。
+
+阅读体验（本次一并发布）：
+- 全库统一进度可视化（public/js/progress-view.js）：状态角标 + 海报底边进度条，
+  漫画/小说/影视/追番墙都看得到读到哪儿了；列表模式整行一条。
+- 修「最近阅读」漏记：读到最后一页被判 done 后整本从最近阅读消失，
+  现在在读/已读/搁浅都收，按最后阅读时间倒序。
+- 书架改为填满视窗（--rw-max 1280 → 1760），1920 宽屏两侧死白 208px → 26px，
+  主网格 3 列 → 9 列；系列轨道改固定宽度，杜绝单项被拉成巨幅。
+- 新增 public/css/interaction.css：统一圆角/按压反馈/焦点环/禁用态，
+  排在样式链最末，避免被既有规则盖回去。
+
+数据侧（本机已修好，升级后无需操作）：
+- 回填 2510 条缺失封面文件（旧缓存 1531 + 媒体目录 sidecar 820），154 条标记 missing。
+- 9359 条 localPosterPath 全部归一为相对路径，绝对路径残留 0。
+
+说明：本版主进程未改动，可发增量包；安装/便携全量包同时提供。
+版本：6.9.44
+
+
+以下为 6.9.43 的内容：
+
+v6.9.43：封面按需重建（漫画/小说打开即出图）
 
 修 6.9.37 安装器误删 CinemaVault-Cache 留下的后遗症：
 - routes/movie.js 海报路由 404 前先尝试本地恢复（utils/poster-recover.js）：
@@ -70,7 +109,7 @@ COMMIT_MSG = """v6.9.43：封面按需重建（漫画/小说打开即出图）
 说明：6.9.37 已经删过一次缓存的用户，海报会按需重新生成，库数据不受影响。
 本版安装器有变化，只发全量包。
 
-版本：6.9.41"""
+版本：6.9.44"""
 
 
 def get_token():

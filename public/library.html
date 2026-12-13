@@ -176,6 +176,9 @@
     <link rel="stylesheet" href="css/source-picker.css">
     <link rel="stylesheet" href="css/episode-sources.css">
     <link rel="stylesheet" href="css/read-resume.css">
+    <!-- 2026-12：全库统一进度可视化组件（角标 + 海报进度条）。
+         必须排在 read-workspace.css 之前 —— 后者负责把组件适配成书架/列表两种版式。 -->
+    <link rel="stylesheet" href="css/progress-view.css">
     <!-- 2026-11：漫画/小说库「书架工作台」（必须排在旧 av-board/round73 之后，覆盖树视图） -->
     <link rel="stylesheet" href="css/read-workspace.css">
     <link rel="stylesheet" href="css/read-records.css">
@@ -227,6 +230,9 @@
     <link rel="stylesheet" href="css/player-v2.css">
     <!-- v6.9.2 P2：画质增强（VSR / 内置 Anime4K） -->
     <link rel="stylesheet" href="css/player-sr.css">
+    <!-- ★ 全局交互反馈系统（形状 / 颜色 / 按压 / 焦点统一）：必须排在整条样式链最末，
+         否则会被后面加载的 read-workspace.css、workspace.css 等同优先级规则盖回去。 -->
+    <link rel="stylesheet" href="css/interaction.css">
 </head>
 
 <body>
@@ -1551,6 +1557,9 @@
     <!-- round79：精选推荐挤压式轮播（必须在 app.js 之前加载，app.js 依赖 window.SqueezeCarousel） -->
     <script src="js/squeeze-carousel.js"></script>
     <script src="js/icons.js"></script>
+    <!-- 2026-12：全库统一进度可视化组件（window.PV）。
+         必须在 read-workspace/app/av-board 等渲染器之前加载。 -->
+    <script src="js/progress-view.js"></script>
     <script src="js/danmaku.js"></script>
     <!-- round144：标题显示层清洗（剥掉标题里重复的番号前缀）。必须在 app.js 之前加载，
          app.js 的 prefTitle() 依赖 window.cvDisplayTitle。 -->

@@ -24,6 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const { cacheSub } = require('./cache-paths');
+const { posterRel } = require('./poster-paths');
 const crypto = require('crypto');
 const {
   db,
@@ -119,7 +120,9 @@ function cacheLocalCover(filePath, localCover) {
         if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
         const cachePath = path.join(dir, hash + coverExt);
         if (!fs.existsSync(cachePath)) fs.copyFileSync(localCover, cachePath);
-        return { posterPath: hash + coverExt, localPosterPath: localCover };
+        // v6.9.44：存缓存副本的相对路径。旧写法存的是**扫描目录里的原图路径**，
+    // 媒体库一挪动/一清理，这条记录就指向不存在的文件。
+    return { posterPath: hash + coverExt, localPosterPath: posterRel(hash + coverExt) };
     } catch (e) {
         return { posterPath: '', localPosterPath: '' };
     }

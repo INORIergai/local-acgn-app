@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { cacheSub } = require('./cache-paths');
+const { posterRel, normalizeLocalPosterPath } = require('./poster-paths');
 const {
   db,
   getAllMovies,
@@ -516,7 +517,7 @@ async function processSingleFile(filePath, type = 'jav', opts = {}) {
     overview: finalOverview,
     releaseDate: finalReleaseDate,
     posterPath: movieInfo?.poster_path || undefined,
-    localPosterPath: localPoster,
+    localPosterPath: normalizeLocalPosterPath(localPoster),
     country: movieInfo?.origin_country?.join(',') || '',
     genres: finalGenres,
     producer: finalProducer,
@@ -1053,7 +1054,9 @@ async function processSingleAnimeFile(filePath) {
           fs.copyFileSync(localCover, cachePath);
         }
         posterPath = hash + cext;
-        localPosterPath = cachePath;
+        // v6.9.44：库里只存「缓存根相对路径」。原来存的是 cacheSub 拼出来的绝对路径，
+        // 应用换盘/换位置后，这条记录还指着旧机器的路径。
+        localPosterPath = posterRel(hash + cext);
       } catch (e) {
         localPosterPath = undefined;
       }
@@ -1077,7 +1080,7 @@ async function processSingleAnimeFile(filePath) {
         }
 
         posterPath = `${hash}.jpg`;
-        localPosterPath = cachePath;
+        localPosterPath = posterRel(`${hash}.jpg`);
         console.log(`  ✓ 封面已保存到视频目录: ${baseName}-poster.jpg`);
       } catch (e) {
         console.log(`  封面下载失败: ${e.message}`);
@@ -1091,7 +1094,7 @@ async function processSingleAnimeFile(filePath) {
         const cachePath = path.join(cacheSub('posters'), hash + '.jpg');
         await captureVideoThumb(filePath, cachePath, metadata.duration || 0);
         if (fs.existsSync(cachePath)) {
-          localPosterPath = cachePath;
+          localPosterPath = posterRel(hash + '.jpg');
           posterPath = hash + '.jpg';
         }
       } catch (e) {

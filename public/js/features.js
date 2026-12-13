@@ -48,24 +48,76 @@
     // movieId -> 已观看百分比（卡片齿孔进度条数据源）
     window.progressMap = {};
 
-    async function loadProgressMap() {
-        try {
-            const res = await fetch('/api/movie/progress-map');
-            const data = await res.json();
-            if (data.code === 0) {
-                window.progressMap = data.data || {};
-                // 已渲染的列表补画进度条
-                document.querySelectorAll('.movie-card[data-id]').forEach(card => {
-                    const pct = window.progressMap[card.dataset.id];
-                    if (pct > 0 && !card.querySelector('.card-progress')) {
-                        const bar = document.createElement('div');
-                        bar.className = 'card-progress';
-                        bar.style.setProperty('--p', pct + '%');
-                        card.appendChild(bar);
-                    }
-                });
+    /* 播放进度变化后，同步卡片上的进度角标（进度条本身是 CSS 变量驱动，不用重绘） */
+    function syncProgressBadge(movieId) {
+        const card = document.querySelector('.movie-card[data-id="' + movieId + '"]');
+        if (!card || !window.PV) return;
+        const wrap = card.querySelector('.movie-poster-wrap');
+        if (!wrap) return;
+        const old = wrap.querySelector('.pv-badge');
+        if (old) old.remove();
+        const pct = window.progressMap ? window.progressMap[movieId] : 0;
+        if (pct > 0) {
+            const watched = card.classList.contains('watched');
+            wrap.insertAdjacentHTML('afterbegin', window.PV.badge(window.PV.fromPct(pct, false), { below: watched }));
+        }
+    }
+
+    /* 把已渲染的影视卡补上进度条与进度角标（进度数据到齐后统一补画一次） */
+    function paintMovieProgress() {
+        document.querySelectorAll('.movie-card[data-id]').forEach(card => {
+            const pct = window.progressMap ? window.progressMap[card.dataset.id] : 0;
+            if (!pct || pct <= 0) return;
+            if (!card.querySelector('.card-progress')) {
+                const bar = document.createElement('div');
+                bar.className = 'card-progress';
+                bar.style.setProperty('--p', pct + '%');
+                card.appendChild(bar);
             }
-        } catch (e) { /* 静默 */ }
+            if (!card.querySelector('.pv-badge') && window.PV) {
+                const wrap = card.querySelector('.movie-poster-wrap');
+                if (wrap) {
+                    const watched = card.classList.contains('watched');
+                    wrap.insertAdjacentHTML('afterbegin', window.PV.badge(window.PV.fromPct(pct, false), { below: watched }));
+                }
+            }
+        });
+    }
+
+    /* ★ 2026-12：这个函数以前只被导出、**全项目没有任何地方调用**，
+       于是 window.progressMap 永远是空对象 —— 影视卡上的齿孔进度条
+       （.card-progress）从来没被数据驱动过，角标自然也无从谈起。
+       现在影视网格每次渲染后都会调它一次。
+       30 秒内重复渲染只取一次，避免把 /api/movie/progress-map 打成一串。 */
+    let progressMapPromise = null;
+    let progressMapAt = 0;
+    async function loadProgressMap(force) {
+        const now = Date.now();
+        const fresh = progressMapAt && (now - progressMapAt) < 30000;
+        /* 数据还新鲜：直接补画，不发请求 */
+        if (!force && fresh) {
+            paintMovieProgress();
+            return;
+        }
+        /* 已经有在途请求：复用它，别把同一份数据并发拉好几遍 */
+        if (progressMapPromise) {
+            try { await progressMapPromise; } catch (e) { /* 静默 */ }
+            paintMovieProgress();
+            return;
+        }
+        progressMapPromise = (async () => {
+            try {
+                const res = await fetch('/api/movie/progress-map');
+                const data = await res.json();
+                if (data.code === 0) {
+                    window.progressMap = data.data || {};
+                    progressMapAt = Date.now();
+                }
+            } catch (e) { /* 静默 */ }
+        })();
+        try { await progressMapPromise; } catch (e) { /* 静默 */ }
+        progressMapPromise = null;
+        paintMovieProgress();
     }
 
     async function saveProgress(movieId, position, duration) {
@@ -81,6 +133,7 @@
             } else if (duration > 0) {
                 window.progressMap[movieId] = Math.min(100, Math.round(position / duration * 100));
             }
+            syncProgressBadge(movieId);
         } catch (e) { /* 静默 */ }
     }
 

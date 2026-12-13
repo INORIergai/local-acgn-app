@@ -1355,11 +1355,15 @@ html body .sidebar .nav-item .count {
    var() 解析失败 → 整条 grid-template-columns 被丢弃 → 退化成 1 列，
    一张海报占满整页（实测 989×607）。这里按库页同一基准重写列宽。
    ============================================================ */
-#movieGrid .rw-grid {
+/* 2026-12 修正：这条 !important 是给「观看历史页」准备的（那个网格不在 .rw-page 里，
+   取不到 --rw-card 才要 253px 兜底），但它同时把**漫画/小说书架**也压成了
+   253px 定宽 —— 1440px 视口下只剩 3 列，卡片还摊不满轨道。
+   现在用 :not(.rw-page .rw-grid) 把书架排除出去：书架走 --rw-card 自适应列宽。 */
+#movieGrid .rw-grid:not(.rw-page .rw-grid) {
     grid-template-columns: repeat(auto-fill, minmax(calc(253px * var(--card-w-scale, 1)), 1fr)) !important;
 }
 @media (max-width: 860px) {
-    #movieGrid .rw-grid {
+    #movieGrid .rw-grid:not(.rw-page .rw-grid) {
         grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)) !important;
     }
 }

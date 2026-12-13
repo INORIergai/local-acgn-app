@@ -658,6 +658,15 @@
             const next = b.nextEpisode;
             const nextId = b.nextEpisodeId;
             const label = next != null ? '▶ 继续看第 ' + next + ' 集' : (total ? '✓ 已看完' : '▶ 打开选源');
+            /* ★ 2026-12 统一进度组件：追番墙原来有自己的 .svh-pct/.svh-prog 一套，
+               和影视/漫画/小说的进度样式对不上。现在统一走 window.PV。 */
+            const svhInfo = window.PV ? window.PV.fromPct(pct, false) : null;
+            const svhBadge = (svhInfo && pct > 0)
+                ? window.PV.badge(svhInfo, { text: pct >= 100 ? '✓ 已看完' : '已看 ' + pct + '%' })
+                : (pct > 0 ? '<span class="svh-pct">' + pct + '%</span>' : '');
+            const svhBar = window.PV
+                ? window.PV.bar(svhInfo)
+                : (pct > 0 ? '<span class="svh-prog"><i style="width:' + pct + '%"></i></span>' : '');
             /* 「继续看第 N 集」原来 data-act="detail" 只开详情页，文案与行为不符。
                有 nextEpisodeId 时走 resume-history 真续播（保留集数与进度）；
                没有（未入库/已看完）才退回开详情页。 */
@@ -668,8 +677,8 @@
                 + '<div class="svh-poster">'
                 + (b.posterPath ? '<img src="' + esc(svCover(b.posterPath)) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '<div class="svh-poster-ph">' + esc((b.title || '').slice(0, 6)) + '</div>')
                 + '<span class="svh-rating" data-rating-sid="' + esc(b.id) + '" style="display:none"></span>'
-                + '<span class="svh-pct">' + pct + '%</span>'
-                + '<span class="svh-prog"><i style="width:' + pct + '%"></i></span>'
+                + svhBadge
+                + svhBar
                 + (b.followStatus && b.followStatus !== 'watching' ? '<span class="svh-state">' + esc(statusLabels()[b.followStatus] || b.followStatus) + '</span>' : '')
                 + '</div>'
                 + '<div class="svh-card-title" title="' + esc(b.title) + '">' + esc(b.title) + '</div>'
