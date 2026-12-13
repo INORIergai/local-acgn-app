@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.44'
+TAG = 'v6.9.45'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,28 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.44：海报不再损坏 + 阅读进度可视化 + 书架排版/交互
+COMMIT_MSG = """v6.9.45：外壳同步 + 主进程版本判定与降级保护修复
+
+- packaging/main.js runtimeMatchesExePayload()：先比 runtime/package.json 与
+  payload/package.json 的版本号，再比哨兵文件内容。旧实现只比 public/js/app.js
+  与 server.js 两个哨兵 —— 实测 6.9.41→6.9.43 这两个文件一个字节都没变
+  （补丁只换 runtime，EXE 自带的 payload 还是旧的），于是补丁升上来的新版
+  runtime 被误判成「就是本 EXE 的代码」。
+- packaging/main.js ensureRuntime()：降级保护改按「运行目录真实版本」
+  （app-version.json）判断，而不是 EXE 的 build stamp。增量热更新只换 runtime
+  文件、EXE 不换，stamp 永远停在旧版本号 ⇒ 这道闸门在补丁升级后等于没开：
+  实测补丁升到 6.9.43 后，用 6.9.41 的 EXE 启动会把运行目录覆盖回 6.9.41 的
+  代码，新版前端全丢。
+- 版本号抬到 6.9.45：本版含主进程改动，按项目铁律只发全量安装包，不发增量补丁。
+  6.9.44 的全部 payload 修复（海报路径口径统一、缺失封面回填、进度可视化、
+  最近阅读、书架排版、交互层）仍可用 cv-patch-6.9.43-6.9.44.zip 走增量下发。
+
+版本：6.9.45
+
+
+以下为 6.9.44 的内容：
+
+v6.9.44：海报不再损坏 + 阅读进度可视化 + 书架排版/交互
 
 海报（这版主线）：
 - 新增 utils/poster-paths.js：全项目统一口径 —— 数据库只记文件名，
@@ -66,7 +87,7 @@ COMMIT_MSG = """v6.9.44：海报不再损坏 + 阅读进度可视化 + 书架排
   排在样式链最末，避免被既有规则盖回去。
 
 数据侧（本机已修好，升级后无需操作）：
-- 回填 2510 条缺失封面文件（旧缓存 1531 + 媒体目录 sidecar 820），154 条标记 missing。
+- 回填 2510 条缺失封面文件（开发缓存同名旧图 1531 + 媒体目录 sidecar 820），154 条标记 missing。
 - 9359 条 localPosterPath 全部归一为相对路径，绝对路径残留 0。
 
 说明：本版主进程未改动，可发增量包；安装/便携全量包同时提供。

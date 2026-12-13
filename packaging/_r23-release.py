@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.44'
-TAG = 'v6.9.44'
+VER = '6.9.45'
+TAG = 'v6.9.45'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,26 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v6.9.45 · 外壳同步 + 主进程版本判定与降级保护修复
+
+**这版改的是主进程，所以只发全量安装包。**
+
+- **版本号不再自相矛盾**：启动时判断「运行目录里的代码是不是本 EXE 自带的那份」，
+  以前只比 `public/js/app.js` 与 `server.js` 两个哨兵文件 —— 而 6.9.41→6.9.43 之间
+  这两个文件一个字节都没变（补丁只换 runtime，EXE 自带的 payload 还是旧的），
+  于是补丁升上来的新版 runtime 被误判成旧代码，`app-version.json` 被改回旧版本号。
+  现在改成先比 `package.json` 的版本号（每次发布必变），再比哨兵内容。
+- **降级保护重新生效**：补丁热更新只换 runtime 文件、不换 EXE，
+  `.build-stamp` 里的版本号永远停在旧 EXE 版本 —— 用它判断「运行目录是否比 EXE 新」，
+  等于这道闸门在补丁升级后一直没开，旧 EXE 启动会把更新的运行目录覆盖回旧代码。
+  现在按运行目录的真实版本（`app-version.json`）判断。
+
+> **安装提醒**：本版含主进程改动，**只发全量安装包，不提供增量补丁**。
+> 请用 `CinemaVault-Setup-6.9.45.exe` 或 `CinemaVault-Portable-6.9.45.exe` 覆盖安装，
+> 你的 `CinemaVault-Cache`（海报缓存与库）不会被删。
+> 6.9.44 的功能修复仍可先走增量（`cv-patch-6.9.43-6.9.44.zip`，约 600KB），
+> 想一步到位就直接装 6.9.45 全量包。
 
 ## v6.9.44 · 海报不再损坏 + 阅读进度看得见 + 书架排版
 

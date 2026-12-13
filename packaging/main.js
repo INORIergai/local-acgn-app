@@ -278,6 +278,22 @@ function cmpVersionNum(a, b) {
  * 这是判断「版本号虚高 / 旧 EXE 把新版 runtime 拉回旧代码」是否发生的唯一可靠依据，
  * 因为只靠 app-version.json 里的字符串无法证明 runtime 文件到底是不是那一版。 */
 function runtimeMatchesExePayload() {
+    /* ★ v6.9.45：先比版本号，再比哨兵内容。
+       哨兵文件（app.js / server.js）在相邻版本之间常常一个字节都没变
+       —— 实测 6.9.41→6.9.43 这两个文件完全相同（补丁只换 runtime，
+       EXE 自带的 payload 仍是 6.9.41 的）—— 于是「哨兵相同 ⇒ 运行目录
+       就是本 EXE 的代码」这个推断是错的：补丁升上来的新版 runtime 会被
+       误判成旧 EXE 的代码，后果有两个：
+         ① app-version.json 被改回旧版本号（界面版本号自相矛盾）；
+         ② ensureRuntime 的降级保护误以为 runtime 与 EXE 同版而放行覆盖，
+            旧 EXE 启动时会把更新的运行目录覆盖回旧代码。
+       version 是每次发布必变的字段，比哨兵可靠得多。 */
+    const rj = readJson(path.join(RUNTIME, 'package.json'));
+    const pj = readJson(path.join(PAYLOAD, 'package.json'));
+    const rver = rj && rj.version ? String(rj.version) : '';
+    const pver = pj && pj.version ? String(pj.version) : '';
+    if (rver && pver && rver !== pver) return false;
+
     const sentinels = ['public/js/app.js', 'server.js'];
     let compared = 0;
     for (const rel of sentinels) {
@@ -1101,8 +1117,19 @@ function ensureRuntime() {
      *   所有前端修复都到不了用户手里。保留较新代码 + 较新版本号才自洽。 */
     if (!missing && prev) {
         const prevVer = String(prev).trim().split(':')[0];
-        if (prevVer && cmpVersionNum(prevVer, app.getVersion()) > 0 && !runtimeMatchesExePayload()) {
-            blog(`跳过降级同步：运行目录已是 v${prevVer}，本 EXE 为 v${app.getVersion()} → 保留较新代码`);
+        /* ★ v6.9.45：闸门要按「运行目录里实际跑的是哪一版」判断，而不是按 EXE 的
+           build stamp。增量热更新只换 runtime 文件，EXE 不换 ⇒ stamp 永远停在旧 EXE
+           的版本号，拿它判断等于这道闸门一直没开：实测补丁升到 6.9.43 之后，
+           用 6.9.41 的 EXE 启动会把运行目录覆盖回 6.9.41 的代码（新版前端全丢）。
+           app-version.json 才是运行目录的真实版本 —— 增量切换成功后主进程会主动抬它。 */
+        let runtimeVer = '';
+        try {
+            const j = readJson(VERSION_FILE);
+            runtimeVer = j && j.version ? String(j.version) : '';
+        } catch (e) { /* 读不到就退回 stamp 版本 */ }
+        const guardVer = (runtimeVer && cmpVersionNum(runtimeVer, prevVer) > 0) ? runtimeVer : prevVer;
+        if (guardVer && cmpVersionNum(guardVer, app.getVersion()) > 0 && !runtimeMatchesExePayload()) {
+            blog(`跳过降级同步：运行目录已是 v${guardVer}，本 EXE 为 v${app.getVersion()} → 保留较新代码`);
             return { copied: false, locked: [] };
         }
     }
