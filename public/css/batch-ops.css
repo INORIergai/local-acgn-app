@@ -1,0 +1,258 @@
+/* ============================================================
+   v6.9.47 · 批量操作（桌面端多选 + 一键处理）
+   ============================================================ */
+
+/* 卡片要能挂左上角的勾选框 */
+#movieGrid .movie-card,
+#movieGrid [data-mid] {
+    position: relative;
+}
+
+/* 勾选框：平时藏在左上角，悬停或进入批量模式才出现 */
+.cv-batch-check {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 12;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 999px;
+    border: 1.5px solid rgba(255, 255, 255, .85);
+    background: rgba(12, 12, 18, .55);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transform: scale(.9);
+    transition: opacity .16s ease, transform .16s ease, background-color .16s ease, border-color .16s ease;
+    backdrop-filter: blur(4px);
+}
+
+#movieGrid .movie-card:hover .cv-batch-check,
+body.cv-select-mode .cv-batch-check {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.cv-batch-check:hover {
+    border-color: var(--primary);
+}
+
+.cv-batch-check.is-on {
+    background: var(--primary);
+    border-color: var(--primary);
+    opacity: 1;
+    transform: scale(1);
+}
+
+.cv-batch-check-mark {
+    width: 11px;
+    height: 6px;
+    border-left: 2px solid #fff;
+    border-bottom: 2px solid #fff;
+    transform: rotate(-45deg) translate(1px, -2px);
+    opacity: 0;
+}
+
+.cv-batch-check.is-on .cv-batch-check-mark {
+    opacity: 1;
+}
+
+/* 批量模式：整卡可点，光标与悬停反馈要明确 */
+body.cv-select-mode #movieGrid .movie-card {
+    cursor: pointer;
+}
+
+body.cv-select-mode #movieGrid .movie-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--primary);
+}
+
+body.cv-batch-busy #batchToolbar {
+    opacity: .7;
+    pointer-events: none;
+}
+
+/* 批量栏：按钮多，允许换行，别顶出屏幕 */
+.batch-toolbar {
+    max-width: min(92vw, 980px);
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 8px;
+}
+
+.batch-progress-text {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--primary);
+}
+
+/* 入口按钮在批量模式下高亮 */
+.cv-batch-toggle.active {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+/* ---------------- 批量弹窗 ---------------- */
+.cv-batch-dialog-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    background: rgba(0, 0, 0, .55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.cv-batch-dialog {
+    width: min(560px, 94vw);
+    max-height: 82vh;
+    overflow: auto;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-2);
+    padding: 18px 20px 16px;
+}
+
+.cbd-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+}
+
+.cbd-title {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.cbd-close {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+}
+
+.cbd-close:hover {
+    color: var(--text-primary);
+}
+
+.cbd-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.cbd-tab {
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.cbd-tab.is-on {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.cbd-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    margin-bottom: 12px;
+    border-radius: var(--radius-sm, 8px);
+    border: 1px solid var(--border);
+    background: var(--bg, rgba(0, 0, 0, .2));
+    color: var(--text-primary);
+    font-size: 13px;
+}
+
+.cbd-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    max-height: 44vh;
+    overflow: auto;
+}
+
+.cbd-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.cbd-tag:hover {
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.cbd-tag-n {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+}
+
+.cbd-empty,
+.cbd-hint {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.7;
+}
+
+.cbd-list {
+    margin: 10px 0;
+    padding-left: 18px;
+    font-size: 13px;
+    line-height: 1.9;
+    color: var(--text-primary);
+}
+
+.cbd-warn {
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 1.7;
+    color: #e8b04b;
+}
+
+.cbd-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+}
+
+.cv-batch-dialog .btn-danger {
+    border-color: #d9534f;
+    color: #ff8a80;
+}
+
+.cv-batch-dialog .btn-danger:hover {
+    background: rgba(217, 83, 79, .16);
+}
+
+#batchToolbar .btn-cv-danger {
+    border-color: #d9534f;
+    color: #ff8a80;
+}
+
+#batchToolbar .btn-cv-danger:hover {
+    background: rgba(217, 83, 79, .16);
+}

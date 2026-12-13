@@ -9,6 +9,7 @@
          按 unicode-range 拆 375 片，浏览器只拉实际用到的几片（首屏约 200KB）。 -->
     <link rel="stylesheet" href="fonts/misans/misans.css">
     <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/batch-ops.css">
     <link rel="stylesheet" href="css/online-browse.css">
     <link rel="stylesheet" href="css/magic-likes.css">
     <link rel="stylesheet" href="css/av-board.css">
@@ -1466,9 +1467,15 @@
     <div id="batchToolbar" class="batch-toolbar">
         <span class="batch-count" id="batchCount">已选 0 部</span>
         <button class="btn btn-sm btn-secondary" onclick="window.selectAllCurrent && window.selectAllCurrent()">☑ 全选本页</button>
-        <button class="btn btn-sm btn-secondary" onclick="batchAction('favorite')">⭐ 收藏</button>
-        <button class="btn btn-sm btn-secondary" onclick="batchAction('watched')">✓ 标记已看</button>
+        <button class="btn btn-sm btn-secondary" onclick="window.batchOps && window.batchOps.invert()">⇄ 反选</button>
+        <button class="btn btn-sm btn-secondary" onclick="window.batchOps && window.batchOps.favorite()">⭐ 收藏</button>
+        <button class="btn btn-sm btn-secondary" onclick="window.batchOps && window.batchOps.unfavorite()">☆ 取消收藏</button>
+        <button class="btn btn-sm btn-secondary" onclick="window.batchOps && window.batchOps.watched()">✓ 标记已看</button>
+        <button class="btn btn-sm btn-secondary" onclick="window.batchOps && window.batchOps.unwatched()">○ 标记未看</button>
+        <button class="btn btn-sm btn-secondary" onclick="window.batchOps && window.batchOps.tag()">🏷 标签</button>
+        <button class="btn btn-sm btn-secondary" onclick="window.batchOps && window.batchOps.coverRepair()">🖼 刮封面</button>
         <button class="btn btn-sm btn-secondary" onclick="openBatchRenameDrawer()">📝 批量重命名</button>
+        <button class="btn btn-sm btn-secondary btn-cv-danger" onclick="window.batchOps && window.batchOps.remove()">🗑 移出</button>
         <button class="btn btn-sm" onclick="clearSelection()">完成 / 取消</button>
     </div>
 
@@ -1569,6 +1576,7 @@
     <script src="js/read-workspace.js"></script>
     <script src="js/read-records.js"></script>
     <script src="js/app.js"></script>
+<script src="js/batch-ops.js"></script>
     <script src="js/app-shell.js"></script>
     <!-- round173b：追番页模块（必须在 app.js 之后，供 switchView('series') 调用） -->
     <script src="js/series-view.js"></script>

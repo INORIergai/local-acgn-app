@@ -66,6 +66,195 @@ router.post('/series/recompute', (req, res) => {
         res.json({ code: 0, data: r });
     } catch (e) { res.json({ code: -1, msg: e.message }); }
 });
+/* ============================================================
+ * v6.9.47 · 批量操作：多选 → 一键处理
+ * ============================================================
+ * 为什么要重做这一块：
+ *   ① 桌面端其实**没有多选入口** —— selectedMovies / batchToolbar 这套
+ *      早就存在，但 toggleSelect() 只有移动端在调；桌面端点卡片永远是
+ *      「打开详情」，批量栏永远不弹。用户看到的现象就是「没有多选」。
+ *   ② 已有的「⭐ 收藏 / ✓ 标记已看」是 **toggle 语义**：逐条调
+ *      POST /favorite/:id。选中的条目里有的已收藏、有的没收藏时，
+ *      批量点一下，已收藏的反而被取消 —— 越批量越乱。
+ *
+ * 所以批量动作统一改成「设为语义」：要收藏就都收藏，要已看就都已看。
+ * 一个入口 POST /api/movie/batch：action 决定动作，ids 是条目 id 列表。
+ * 铁律：本路由必须排在任何 /:id 之前（Express 先匹配先赢）。
+ */
+
+const BATCH_MAX = 500;
+
+function batchIds(raw) {
+    const arr = Array.isArray(raw) ? raw : (raw == null ? [] : [raw]);
+    const out = [];
+    for (const v of arr) {
+        const n = Number(v);
+        if (!Number.isInteger(n) || n <= 0) continue;
+        if (out.indexOf(n) < 0) out.push(n);
+        if (out.length >= BATCH_MAX) break;
+    }
+    return out;
+}
+
+/** 关联表清理：表或列不存在就跳过（不同版本的库表结构不完全一样） */
+function clearMovieRelations(ids) {
+    const ph = ids.map(() => '?').join(',');
+    const targets = [
+        ['movie_tag', 'movieId'],
+        ['movie_actress', 'movieId'],
+        ['watch_history', 'movieId'],
+        ['media_progress', 'movieId'],
+        ['playback_progress', 'movieId'],
+        ['playlist_items', 'movieId'],
+        ['scrape_failures', 'movieId'],
+    ];
+    for (const t of targets) {
+        try {
+            const info = db.prepare('PRAGMA table_info(' + t[0] + ')').all();
+            if (!info.length || !info.some(c => c.name === t[1])) continue;
+            db.prepare('DELETE FROM ' + t[0] + ' WHERE ' + t[1] + ' IN (' + ph + ')').run(...ids);
+        } catch (e) { /* 表不存在 / 结构不同 → 跳过，不挡删片 */ }
+    }
+}
+
+/** 批量刮削封面（选中条目统一刮一遍）的任务状态；进度挂到全局任务中心 */
+let _batchCoverJob = { running: false, done: 0, total: 0, ok: 0, fail: 0, lastTitle: '', failures: [] };
+
+router.post('/batch', async (req, res) => {
+    try {
+        const body = req.body || {};
+        const action = String(body.action || '');
+        const ids = batchIds(body.ids);
+        if (!ids.length) return res.json({ code: -1, msg: '没有选中任何条目' });
+        const ph = ids.map(() => '?').join(',');
+
+        /* ① 收藏 / 取消收藏 —— 设为语义 */
+        if (action === 'favorite') {
+            const on = body.on === undefined ? true : !!body.on;
+            db.prepare('UPDATE movies SET favorite = ? WHERE id IN (' + ph + ')').run(on ? 1 : 0, ...ids);
+            try { ids.forEach(id => recalcHotScore(id)); } catch (e) { /* 热度重算失败不影响主结果 */ }
+            return res.json({ code: 0, msg: (on ? '已收藏 ' : '已取消收藏 ') + ids.length + ' 条', data: { affected: ids.length, on } });
+        }
+
+        /* ② 已看 / 未看 —— 设为语义 */
+        if (action === 'watched') {
+            const on = body.on === undefined ? true : !!body.on;
+            db.prepare('UPDATE movies SET watched = ? WHERE id IN (' + ph + ')').run(on ? 1 : 0, ...ids);
+            try { ids.forEach(id => recalcHotScore(id)); } catch (e) { }
+            return res.json({ code: 0, msg: (on ? '已标记 ' : '已取消标记 ') + ids.length + ' 条为' + (on ? '已看' : '未看'), data: { affected: ids.length, on } });
+        }
+
+        /* ③ 打标签（按名字新建或复用） */
+        if (action === 'tag-add') {
+            const name = String(body.name || '').trim();
+            if (!name) return res.json({ code: -1, msg: '标签名不能为空' });
+            let tag = getTagByName.get(name);
+            if (!tag) {
+                const ins = upsertTag.run(name);
+                tag = { id: ins.lastInsertRowid, name };
+            }
+            const add = db.prepare('INSERT OR IGNORE INTO movie_tag (movieId, tagId) VALUES (?, ?)');
+            let n = 0;
+            for (const id of ids) { try { add.run(id, tag.id); n++; } catch (e) { } }
+            db.prepare('UPDATE tags SET movieCount = (SELECT COUNT(*) FROM movie_tag WHERE tagId = ?) WHERE id = ?')
+                .run(tag.id, tag.id);
+            return res.json({ code: 0, msg: '已给 ' + n + ' 条加上标签「' + name + '」', data: { affected: n, tag } });
+        }
+
+        /* ④ 去标签 */
+        if (action === 'tag-remove') {
+            const tagId = Number(body.tagId);
+            if (!tagId) return res.json({ code: -1, msg: '缺少 tagId' });
+            const r = db.prepare('DELETE FROM movie_tag WHERE tagId = ? AND movieId IN (' + ph + ')').run(tagId, ...ids);
+            db.prepare('UPDATE tags SET movieCount = (SELECT COUNT(*) FROM movie_tag WHERE tagId = ?) WHERE id = ?')
+                .run(tagId, tagId);
+            return res.json({ code: 0, msg: '已从 ' + r.changes + ' 条移除该标签', data: { affected: r.changes } });
+        }
+
+        /* ⑤ 移出媒体库。默认**只删记录、保留本地文件**（用户最怕丢文件）；
+              明确传 deleteFiles=true 才连磁盘文件一起删。 */
+        if (action === 'remove') {
+            const deleteFiles = !!body.deleteFiles;
+            const rows = db.prepare('SELECT id, filePath, posterPath, localPosterPath FROM movies WHERE id IN (' + ph + ')').all(...ids);
+            clearMovieRelations(ids);
+            db.prepare('DELETE FROM movies WHERE id IN (' + ph + ')').run(...ids);
+            let removedFiles = 0;
+            for (const m of rows) {
+                if (deleteFiles && m.filePath) {
+                    const ext = path.extname(m.filePath);
+                    const targets = [m.filePath, m.filePath.replace(ext, '.nfo'), m.filePath.replace(ext, '.jpg')];
+                    for (const t of targets) {
+                        try { if (t && fs.existsSync(t)) { fs.unlinkSync(t); removedFiles++; } } catch (e) { }
+                    }
+                }
+                try { retirePoster([m.posterPath, m.localPosterPath], ''); } catch (e) { }
+            }
+            return res.json({
+                code: 0,
+                msg: '已移出 ' + rows.length + ' 条' + (deleteFiles ? '（含本地文件）' : '（保留本地文件）'),
+                data: { affected: rows.length, removedFiles }
+            });
+        }
+
+        /* ⑥ 批量刮削/修复封面：异步跑，进度挂任务中心 */
+        if (action === 'cover-repair') {
+            if (_batchCoverJob.running) {
+                return res.json({ code: -1, msg: '已有批量封面任务在跑', data: _batchCoverJob });
+            }
+            const posterHealth = require('../utils/poster-health');
+            const rows = db.prepare('SELECT * FROM movies WHERE id IN (' + ph + ')').all(...ids);
+            const force = body.force !== false;
+            _batchCoverJob = {
+                running: true, startedAt: Date.now(), finishedAt: 0,
+                total: rows.length, done: 0, ok: 0, fail: 0, lastTitle: '', failures: []
+            };
+            res.json({ code: 0, msg: '已开始批量刮削 ' + rows.length + ' 张封面', data: _batchCoverJob });
+            (async () => {
+                for (let i = 0; i < rows.length; i++) {
+                    const m = rows[i];
+                    _batchCoverJob.done = i + 1;
+                    _batchCoverJob.lastTitle = (m.title || m.fileName || '').slice(0, 40);
+                    let r;
+                    try {
+                        r = await posterHealth.repairOne(db, m, { force, log: s => console.log('[批量刮削] ' + s) });
+                    } catch (e) {
+                        r = { ok: false, strategy: 'error', reason: e.message };
+                    }
+                    if (r && r.ok && r.strategy === 'replaced') {
+                        _batchCoverJob.ok++;
+                    } else if (r && r.ok) {
+                        _batchCoverJob.ok++;
+                    } else {
+                        _batchCoverJob.fail++;
+                        if (_batchCoverJob.failures.length < 40) {
+                            _batchCoverJob.failures.push({
+                                id: m.id, fileName: m.fileName,
+                                strategy: (r && r.strategy) || 'unknown',
+                                reason: (r && r.reason) || ''
+                            });
+                        }
+                    }
+                }
+                _batchCoverJob.running = false;
+                _batchCoverJob.finishedAt = Date.now();
+                console.log('[批量刮削] 完成：成功 ' + _batchCoverJob.ok + ' / 失败 ' + _batchCoverJob.fail);
+            })();
+            return;
+        }
+
+        return res.json({ code: -1, msg: '未知的批量动作：' + action });
+    } catch (e) {
+        console.log('[批量操作] 异常', e.message);
+        res.json({ code: -1, msg: e.message });
+    }
+});
+
+/** 批量刮削封面进度 */
+router.get('/batch/cover-repair/status', (req, res) => {
+    res.json({ code: 0, data: _batchCoverJob || { running: false, done: 0, total: 0, ok: 0, fail: 0 } });
+});
+
+
 
 /**
  * round37：把一部片的封面标记为「用户手动设定」。

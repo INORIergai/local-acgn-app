@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.46'
+TAG = 'v6.9.47'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,27 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.46：修掉「另一个实例还在运行」的误报弹窗
+COMMIT_MSG = """v6.9.47：多选 + 一键处理（桌面端终于有多选了）
+
+- 桌面端补上多选入口：工具栏「☑ 批量」按钮 + 卡片左上角悬停勾选框；
+  勾选后批量栏弹出，Shift 连选、Ctrl+A 全选、Esc 退出。
+  此前 selectedMovies / batchToolbar 这套骨架只有移动端在用（toggleSelect 只在
+  mobile-nav.js 被调用），桌面端点卡片永远是「打开详情」，批量栏永远不弹。
+- 批量动作统一改成「设为语义」：新增 POST /api/movie/batch，
+  action= favorite/watched/tag-add/tag-remove/remove/cover-repair。
+  原来的「⭐ 收藏 / ✓ 标记已看」是逐条 toggle，混合状态下会把已收藏的又取消，
+  现在是「要收藏就都收藏、要已看就都已看」，另配取消收藏 / 标记未看。
+- 批量栏新增：反选、取消收藏、标记未看、标签、刮封面、移出。
+- 批量刮削封面走异步任务，进度显示在批量栏并挂到右上角任务中心。
+- 批量移出默认只删记录、保留本地文件（要连文件删必须二次确认）。
+- 新增 public/js/batch-ops.js 与 public/css/batch-ops.css。
+- 版本号抬到 6.9.47：本版**未改主进程**，可走增量热更新（payload 改动）。
+
+版本：6.9.47
+
+
+以下为 6.9.46 的内容：
+v6.9.46：修掉「另一个实例还在运行」的误报弹窗
 
 - packaging/main.js copyTree()：新增 sameContent()（sha256 内容比对）。
   之前文件被 Windows 独占锁住就一律记进 locked/pending —— 但运行目录里那份
