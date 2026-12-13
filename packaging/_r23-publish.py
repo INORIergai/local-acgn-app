@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.45'
+TAG = 'v6.9.46'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,26 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.45：外壳同步 + 主进程版本判定与降级保护修复
+COMMIT_MSG = """v6.9.46：修掉「另一个实例还在运行」的误报弹窗
+
+- packaging/main.js copyTree()：新增 sameContent()（sha256 内容比对）。
+  之前文件被 Windows 独占锁住就一律记进 locked/pending —— 但运行目录里那份
+  原生模块与 payload 其实字节相同（只是 mtime 不同），根本不需要更新，
+  却导致每次启动都重试、每次都弹「另一个实例（或残留后台进程）还在运行」。
+  实测占用者就是应用自己的后台任务（刮削封面时加载了 runtime 的
+  better_sqlite3.node），用户被无辜指控「开了两个实例」。
+- copyTree() L2 幂等判断补一层：大小相同、mtime 不同 ⇒ 先比内容哈希，
+  一致就当已同步，不做无谓拷贝。
+- 弹窗文案改成真实原因：Windows 独占锁住「已被加载使用」的原生模块，
+  占用者通常是本应用的后台任务或上次没退干净的后端进程；并说明影响范围
+  与「任务跑完 / 完全退出后重开即自动补齐」。
+- 版本号抬到 6.9.46：本版含主进程改动，只发全量安装包，不发增量补丁。
+
+版本：6.9.46
+
+
+以下为 6.9.45 的内容：
+v6.9.45：外壳同步 + 主进程版本判定与降级保护修复
 
 - packaging/main.js runtimeMatchesExePayload()：先比 runtime/package.json 与
   payload/package.json 的版本号，再比哨兵文件内容。旧实现只比 public/js/app.js

@@ -1043,6 +1043,22 @@ function buildStamp() {
     return `${app.getVersion()}:${parts.length}:${h}`;
 }
 
+/**
+ * 两个文件内容是否一致（sha256）。
+ * ★ v6.9.46：用来回答「这个文件真的需要更新吗」。
+ *   Windows 会独占锁住已加载的原生模块（.node / dll / exe），
+ *   只要运行目录里那份**内容已经和 payload 一致**，锁住也无所谓 ——
+ *   代码本来就是最新的，没必要反复重试，更不该弹「有别的实例在运行」。
+ */
+function sameContent(a, b) {
+    try {
+        const sa = fs.statSync(a), sb = fs.statSync(b);
+        if (sa.size !== sb.size) return false;
+        const hashOf = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+        return hashOf(a) === hashOf(b);
+    } catch (e) { return false; }
+}
+
 /** L2 + L3：幂等复制。返回 { written, skipped, locked: [相对路径] } */
 function copyTree(src, dst, preserve, rel, stat) {
     const out = stat || { written: 0, skipped: 0, locked: [] };
@@ -1074,6 +1090,14 @@ function copyTree(src, dst, preserve, rel, stat) {
                 out.skipped++;
                 continue;
             }
+            /* ★ v6.9.46：大小相同、只是 mtime 不同（payload 重新导出过，
+               或者运行目录里那份来自上一次安装）⇒ 先比内容。
+               内容一样就当**已经同步**，别白跑一趟 copyFileSync ——
+               那趟拷贝可能正被占用，于是被误判成「有别的实例在运行」。 */
+            if (dt.size === st.size && sameContent(s, d)) {
+                out.skipped++;
+                continue;
+            }
         } catch (e) { /* 目标不存在 → 正常写 */ }
 
         try {
@@ -1084,6 +1108,16 @@ function copyTree(src, dst, preserve, rel, stat) {
                实测 Windows 上 renameSync 也一样 EPERM，所以只能跳过。
                runtime 里已有的那份是**上一个可用版本**，继续用它应用照常跑。 */
             if (e.code === 'EBUSY' || e.code === 'EPERM' || e.code === 'EACCES') {
+                /* ★ v6.9.46：锁住 ≠ 需要更新。
+                   实测场景：后台任务（刮削/重建封面等）加载了运行目录里的
+                   better_sqlite3.node，Windows 独占锁住它 → 每次启动都把它
+                   记进 pending → 每次启动都弹「另一个实例还在运行」的假警报。
+                   而运行目录里那份与 payload 其实**字节相同**，根本不需要写。
+                   现在先比内容哈希：一致就当已同步（skipped），不再惊动用户。 */
+                if (sameContent(s, d)) {
+                    out.skipped++;
+                    continue;
+                }
                 out.locked.push(r);
                 continue;
             }
@@ -2194,12 +2228,13 @@ if (!app.requestSingleInstanceLock()) {
                             ? '本次未能同步最新代码，已用上一次的可运行版本启动。'
                             : `有 ${syncRes.locked.length} 个文件正被占用，本次未更新。`,
                         detail:
-                            '原因：另一个 Cinema Vault 实例（或残留的后台进程）还在运行，' +
-                            'Windows 锁住了其中的原生模块文件。\n\n' +
-                            '影响：不影响已保存的数据与已显示的界面，只是本次改动没生效。\n\n' +
-                            '处理：完全退出所有 Cinema Vault（含任务栏托盘与后台残留）后重新启动，' +
-                            '会自动补齐。\n\n' +
-                            `被占用文件示例：\n${(syncRes.locked || []).slice(0, 4).join('\n') || syncRes.error || ''}`,
+                            '原因：Windows 会独占锁住「已经被加载使用」的文件（原生模块 .node / dll / exe）。' +
+                            '占用者通常是本应用自己的后台任务（刮削封面、扫描媒体库、批量重建等），' +
+                            '也可能是上次没有退干净的后端进程。\n\n' +
+                            '影响：不影响已保存的数据与已显示的界面，只是这几份文件本次没更新。\n\n' +
+                            '处理：等当前任务跑完（或在托盘里完全退出应用）后重新启动，就会自动补齐；' +
+                            '被占用的内容如果本来就和最新版本一致，不会有任何影响。\n\n' +
+                            `涉及文件：\n${(syncRes.locked || []).slice(0, 4).join('\n') || syncRes.error || ''}`,
                         buttons: ['知道了'],
                     });
                 }, 1200);
