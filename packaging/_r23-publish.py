@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.47'
+TAG = 'v6.9.48'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,26 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.47：多选 + 一键处理（桌面端终于有多选了）
+COMMIT_MSG = """v6.9.48：书架铺满视窗 + 系列/合集全局聚合 + 新增显示控件
+
+- 修「系列栏下面怎么只有一个系列」：以前系列只在「当前文件夹里的直接文件」里聚类，
+  且阈值 ≥3 —— 2435 本漫画只认出 1 个系列（「魔女之旅」）。
+  现在改为全库范围聚类：取名优先 displayTitle（NFO / 文件夹名），
+  归一化去掉「卷01 / 第12话 / vol.3」这类卷次尾巴，阈值降到 2（同名 2 本即成系列）。
+  漫画库实测 134 个系列（Q 全知读者视角 259 本、日月同错 178 本……）。
+- 修「合集分栏也是一个道理」：递归列出全库所有文件夹（含子目录），共 32 个，
+  子目录会标出所属上层目录；页头可一键切回「只显示本层」。
+- 视窗铺满：.rw-page 不再限死 1760px，宽屏用得满；页头新增「铺满视窗 / 阅读宽度」开关。
+- 新增显示控件：卡片密度（紧凑/标准/大卡）、封面墙视图（只留封面）、
+  系列下拉（全库系列一览，带本数）、合集层级开关，全部记忆在本机。
+- 小说库同步受益（49 个系列）。
+- 版本号抬到 6.9.48：本版**未改主进程**，可走增量热更新（payload 改动）。
+
+版本：6.9.48
+
+
+以下为 6.9.47 的内容：
+v6.9.47：多选 + 一键处理（桌面端终于有多选了）
 
 - 桌面端补上多选入口：工具栏「☑ 批量」按钮 + 卡片左上角悬停勾选框；
   勾选后批量栏弹出，Shift 连选、Ctrl+A 全选、Esc 退出。

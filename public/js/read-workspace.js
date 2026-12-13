@@ -86,6 +86,10 @@
         filter: 'all',
         sort: 'recent',
         view: 'grid',
+        density: 'md',
+        widthMode: 'full',
+        scope: 'all',
+        showAllSeries: false,
         q: '',
         visible: 120,
         seq: 0,
@@ -141,20 +145,34 @@
         return S.tree ? collectAll(S.tree, []) : [];
     }
 
-    /* --- 系列聚类 --- */
+    /* --- 系列聚类 ---
+       v6.9.48：以前只在「当前文件夹里的直接文件」里聚类，且阈值 ≥3，
+       于是 2435 本漫画只认出 1 个系列（「魔女之旅」），用户完全看不到同名成系列。
+       现在改成：
+         · 范围 = 全库（跨文件夹同名即同系列）；
+         · 取名优先 displayTitle（NFO / 文件夹名，比「阿南小姐…_第12话」干净）；
+         · 归一化去掉「卷01 / 第12话 / vol.3」这类卷次尾巴；
+         · 阈值降到 2（同名 2 本即成系列）。 */
     function seriesKey(title) {
-        var t = String(title || '').replace(/^[\s\d.、:：\-—]+/, '');
-        t = t.replace(/(第\s*)?[\d一二三四五六七八九十百千零]+\s*[卷话話回章集部册]/g, '');
+        var t = String(title || '').trim();
+        t = t.replace(/^[\s\d.、,，:：\-—_#]+/, '');
+        t = t.replace(/(第\s*)?[\d一二三四五六七八九十百千零]+\s*[卷話话回章集部册期]/g, '');
+        t = t.replace(/[卷話话回章集部册期]\s*[\d一二三四五六七八九十百千零]+/g, '');
         t = t.replace(/\b(vol\.?|volume)\s*\d+/gi, '');
         t = t.replace(/[（(]\s*\d+\s*[)）]/g, '');
-        t = t.replace(/[\s\-—_·]+$/, '').trim();
-        return t.slice(0, 40);
+        t = t.replace(/[\s\-—_·、,，]+$/, '').trim();
+        t = t.replace(/\s+/g, ' ');
+        return t.slice(0, 48);
+    }
+    function seriesKeyOf(it) {
+        if (!it) return '';
+        return seriesKey(it.displayTitle || it.cleanName || it.title || it.fileName || '');
     }
     function seriesGroups(items) {
         var map = {};
         var order = [];
         items.forEach(function (it) {
-            var key = seriesKey(it.title || it.displayTitle || it.fileName || '');
+            var key = seriesKeyOf(it);
             if (!key || key.length < 2) return;
             if (!map[key]) { map[key] = []; order.push(key); }
             map[key].push(it);
@@ -162,14 +180,31 @@
         var groups = [];
         order.forEach(function (key) {
             var list = map[key];
-            if (list.length < 3) return;
+            if (list.length < 2) return;
             var sorted = sortItems(list);
             var cover = '';
             for (var i = 0; i < sorted.length && !cover; i++) cover = posterOf(sorted[i]);
             groups.push({ key: key, items: sorted, n: list.length, cover: cover });
         });
-        groups.sort(function (a, b) { return b.n - a.n; });
+        groups.sort(function (a, b) { return b.n - a.n || a.key.localeCompare(b.key); });
         return groups;
+    }
+    /* 全库所有文件夹（含子目录）——「合集」分栏用 */
+    function allFolders(root) {
+        var out = [];
+        (function walk(node, depth, parentPath) {
+            (node.children || []).forEach(function (c) {
+                var path = parentPath ? parentPath + '/' + c.name : c.name;
+                out.push({ name: c.name, path: path, depth: depth, node: c });
+                walk(c, depth + 1, path);
+            });
+        })(root || { children: [] }, 0, '');
+        out.sort(function (a, b) {
+            var na = countNode(a.node).n, nb = countNode(b.node).n;
+            if (nb !== na) return nb - na;
+            return collator ? collator.compare(a.name, b.name) : String(a.name).localeCompare(String(b.name));
+        });
+        return out;
     }
 
     /* --- 状态归一 ---
@@ -249,7 +284,7 @@
     }
     function matchSeries(it) {
         if (!S.series) return true;
-        return seriesKey(it.title || it.displayTitle || it.fileName || '') === S.series;
+        return seriesKeyOf(it) === S.series;
     }
     function visibleItems() {
         return sortItems(allItems().filter(function (it) {
@@ -415,6 +450,21 @@
             + '<div class="rw-random-p">点一下直接开读</div></div>';
     }
 
+    /* 密度档位：紧凑 / 标准 / 大卡 —— 直接改 --rw-card */
+    function densityOpts() {
+        return [['sm', '紧凑'], ['md', '标准'], ['lg', '大卡']].map(function (p) {
+            return '<option value="' + p[0] + '"' + (S.density === p[0] ? ' selected' : '') + '>' + p[1] + '</option>';
+        }).join('');
+    }
+    /* 系列下拉：全库同名聚类结果，项数一目了然 */
+    function seriesPickOpts() {
+        var groups = seriesGroups(allItems());
+        var html = '<option value="">全部系列</option>';
+        groups.forEach(function (g) {
+            html += '<option value="' + esc(g.key) + '"' + (S.series === g.key ? ' selected' : '') + '>' + esc(g.key) + '（' + g.n + '）</option>';
+        });
+        return html;
+    }
     function chipsHtml() {
         var counts = { all: allItems().length, reading: 0, unread: 0, done: 0, shelved: 0, fav: 0, recent: 0 };
         allItems().forEach(function (it) {
@@ -469,9 +519,14 @@
             + '<div class="rw-head-tools">'
             + '<input class="rw-search" id="rwSearch" type="search" placeholder="在本库中搜索…" aria-label="在当前书架搜索" value="' + esc(S.q) + '" autocomplete="off">'
             + '<select class="rw-select" id="rwSort" aria-label="排序">' + sortOpts() + '</select>'
+            + '<select class="rw-select" id="rwDensity" aria-label="卡片密度">' + densityOpts() + '</select>'
+            + '<select class="rw-select" id="rwSeriesPick" aria-label="按系列筛选">' + seriesPickOpts() + '</select>'
+            + '<button class="rw-toggle" data-rw-act="width" title="铺满视窗 / 阅读宽度">' + (S.widthMode === 'full' ? '铺满视窗' : '阅读宽度') + '</button>'
             + '<div class="rw-viewtoggle" role="group" aria-label="视图">'
             + '<button data-rw-act="view" data-rw-view="grid" class="' + (S.view === 'grid' ? 'on' : '') + '" title="网格">'
             + '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="1.5" width="4.4" height="4.4" rx="1"/><rect x="8.1" y="1.5" width="4.4" height="4.4" rx="1"/><rect x="1.5" y="8.1" width="4.4" height="4.4" rx="1"/><rect x="8.1" y="8.1" width="4.4" height="4.4" rx="1"/></svg></button>'
+            + '<button data-rw-act="view" data-rw-view="wall" class="' + (S.view === 'wall' ? 'on' : '') + '" title="封面墙">'
+            + '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.2" y="1.2" width="5" height="5" rx="1"/><rect x="7.8" y="1.2" width="5" height="11.6" rx="1"/><rect x="1.2" y="7.8" width="5" height="5" rx="1"/></svg></button>'
             + '<button data-rw-act="view" data-rw-view="list" class="' + (S.view === 'list' ? 'on' : '') + '" title="列表">'
             + '<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3h10M2 7h10M2 11h10"/></svg></button>'
             + '</div></div></header>'
@@ -534,10 +589,11 @@
         var reading = allItems().filter(function (it) { return isTouched(it); })
             .sort(function (a, b) { return updatedAtOf(b) - updatedAtOf(a); })
             .filter(function (it) { return matchQuery(it) && matchSeries(it); }).slice(0, 10);
-        var folders = (node.children || []).slice().sort(function (a, b) {
-            return collator ? collator.compare(a.name, b.name) : String(a.name).localeCompare(String(b.name));
-        });
-        var series = (!S.series) ? seriesGroups(currentItems(node)).slice(0, 12) : [];
+        /* 合集：v6.9.48 起默认列全库所有文件夹（含子目录），不再只显示当前那一层。 */
+        var folders = (S.scope === 'cur' ? (node.children || []) : allFolders(S.tree));
+        /* 系列：v6.9.48 起在全库范围聚类（跨文件夹同名即同系列）。 */
+        var seriesAll = seriesGroups(allItems());
+        var series = (!S.series) ? seriesAll.slice(0, S.showAllSeries ? seriesAll.length : 12) : [];
 
         var html = '';
         if (reading.length) {
@@ -548,25 +604,31 @@
         }
         if (series.length) {
             html += '<section class="rw-section" data-rw-sec="series">'
-                + '<div class="rw-sec-head"><h2>系列</h2><span class="rw-sec-sub">' + series.length + ' 个系列</span></div>'
+                + '<div class="rw-sec-head"><h2>系列</h2><span class="rw-sec-sub">' + seriesAll.length + ' 个系列</span>'
+                + (seriesAll.length > 12 ? '<button class="rw-sec-more" data-rw-act="series-more">' + (S.showAllSeries ? '收起' : '查看全部 ' + seriesAll.length + ' 个') + '</button>' : '')
+                + '</div>'
                 + '<div class="rw-shelf rw-series-shelf">' + series.map(seriesCardHtml).join('') + '</div></section>';
         }
         if (folders.length) {
             html += '<section class="rw-section" data-rw-sec="collections">'
-                + '<div class="rw-sec-head"><h2>合集</h2><span class="rw-sec-sub">' + folders.length + ' 个文件夹</span></div>'
+                + '<div class="rw-sec-head"><h2>合集</h2><span class="rw-sec-sub">' + folders.length + ' 个文件夹</span>'
+                + '<button class="rw-sec-more" data-rw-act="scope">' + (S.scope === 'all' ? '只显示本层' : '显示全部层级') + '</button>'
+                + '</div>'
                 + '<div class="rw-collections">' + folders.map(function (f) {
-                    var c = countNode(f);
+                    var c = countNode(f.node || f);
+                    if (!c.n) return '';
+                    var parent = f.depth ? f.path.split('/').slice(0, -1).join(' / ') : '';
                     return '<button class="rw-folder" data-rw-act="folder" data-rw-path="' + esc(f.path) + '">'
                         + '<span class="rw-folder-art">' + (c.cover ? '<img loading="lazy" src="' + esc(c.cover) + '" alt="" onerror="this.style.display=\'none\'">' : '') + '<span class="rw-folder-stack">' + FOLDER_SVG + '</span></span>'
                         + '<span class="rw-folder-body"><span class="rw-folder-t">' + esc(f.name) + '</span>'
-                        + '<span class="rw-folder-n">' + c.n + ' 本</span></span></button>';
+                        + '<span class="rw-folder-n">' + c.n + ' 本' + (parent ? ' · ' + esc(parent) : '') + '</span></span></button>';
                 }).join('') + '</div></section>';
         }
         html += '<section class="rw-section" data-rw-sec="all">'
             + '<div class="rw-sec-head"><h2>' + (S.series ? '系列' : (S.filter === 'all' ? (S.path ? '本文件夹' : '全部馆藏') : filterName(S.filter))) + '</h2>'
             + '<span class="rw-sec-sub">' + all.length + ' 本</span>'
             + '<div class="rw-chips">' + chipsHtml() + '</div></div>'
-            + '<div class="rw-grid' + (S.view === 'list' ? ' rw-list' : '') + '" id="rwGrid">' + gridHtml(all) + '</div>'
+            + '<div class="rw-grid' + (S.view === 'list' ? ' rw-list' : (S.view === 'wall' ? ' rw-wall' : '')) + '" id="rwGrid">' + gridHtml(all) + '</div>'
             + '<div class="rw-foot" id="rwFoot">' + footHtml(all) + '</div>'
             + '</section>';
         return html;
@@ -577,9 +639,19 @@
     }
 
     /* --- 渲染入口 --- */
+    /* 密度 / 宽度落到 body class，CSS 侧统一接管 */
+    function applyChrome() {
+        var b = document.body;
+        if (!b) return;
+        b.classList.toggle('rw-d-sm', S.density === 'sm');
+        b.classList.toggle('rw-d-md', S.density === 'md');
+        b.classList.toggle('rw-d-lg', S.density === 'lg');
+        b.classList.toggle('rw-width-read', S.widthMode === 'read');
+    }
     function render() {
         var grid = rootEl();
         if (!grid || !S.type || !S.tree) return;
+        applyChrome();
         var node = findNode(S.tree, S.path);
         _countCache = null;
         grid.innerHTML = pageHtml(node);
@@ -641,6 +713,21 @@
                 return;
             }
             if (act === 'clear-series') { e.preventDefault(); S.series = ''; render(); return; }
+            if (act === 'series-more') { e.preventDefault(); S.showAllSeries = !S.showAllSeries; render(); return; }
+            if (act === 'scope') {
+                e.preventDefault();
+                S.scope = S.scope === 'all' ? 'cur' : 'all';
+                LS.set('rw:' + S.type + ':scope', S.scope);
+                render();
+                return;
+            }
+            if (act === 'width') {
+                e.preventDefault();
+                S.widthMode = S.widthMode === 'full' ? 'read' : 'full';
+                LS.set('rw:' + S.type + ':width', S.widthMode);
+                render();
+                return;
+            }
             if (act === 'more') { e.preventDefault(); S.visible += 120; rerenderGrid(); return; }
             if (act === 'clearq') { e.preventDefault(); S.q = ''; refreshView(); return; }
             if (act === 'retry') { e.preventDefault(); RW.mount(S.type, { force: true }); return; }
@@ -676,9 +763,22 @@
     }
 
     function onChange(e) {
-        if (e.target && e.target.id === 'rwSort') {
+        if (!e.target) return;
+        if (e.target.id === 'rwSort') {
             S.sort = e.target.value;
             LS.set('rw:' + S.type + ':sort', S.sort);
+            refreshView();
+            return;
+        }
+        if (e.target.id === 'rwDensity') {
+            S.density = e.target.value;
+            LS.set('rw:' + S.type + ':density', S.density);
+            refreshView();
+            return;
+        }
+        if (e.target.id === 'rwSeriesPick') {
+            S.series = e.target.value || '';
+            S.visible = 120;
             refreshView();
         }
     }
@@ -721,7 +821,7 @@
     }
 
     function setView(v) {
-        S.view = v === 'list' ? 'list' : 'grid';
+        S.view = (v === 'list' || v === 'wall') ? v : 'grid';
         LS.set('rw:' + S.type + ':view', S.view);
         render();
     }
@@ -822,6 +922,9 @@
             S.selected = {}; S.visible = 120; S.treeOpen = {};
             S.sort = LS.get('rw:' + type + ':sort', 'recent');
             S.view = LS.get('rw:' + type + ':view', 'grid');
+            S.density = LS.get('rw:' + type + ':density', 'md');
+            S.widthMode = LS.get('rw:' + type + ':width', 'full');
+            S.scope = LS.get('rw:' + type + ':scope', 'all');
             S.resume = null; S.progress = {};
         }
         var mySeq = ++S.seq;

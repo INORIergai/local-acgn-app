@@ -897,3 +897,51 @@ body.rw-mode .rw-random-ic { color: var(--text-muted); }
     filter: blur(2px);
     opacity: .7;
 }
+
+/* ===========================================================================
+   v6.9.48 书架工作台：铺满视窗 + 密度 / 封面墙 / 宽度 / 系列 / 合集层级 控件
+   =========================================================================== */
+
+/* 视窗铺满：默认不再限死 1760px，宽屏（2560）也用得满；
+   想回到居中窄栏时点页头的「阅读宽度」。 */
+.rw-page { max-width: none; }
+body.rw-width-read .rw-page {
+    max-width: 1440px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* 卡片密度：紧凑 / 标准 / 大卡 —— 网格列数与横向货架轨道同步变化 */
+body.rw-d-sm .rw-page { --rw-card: 112px; }
+body.rw-d-md .rw-page { --rw-card: 148px; }
+body.rw-d-lg .rw-page { --rw-card: 196px; }
+
+/* 封面墙：只留封面，标题靠悬浮提示 */
+.rw-grid.rw-wall {
+    grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+    gap: 12px;
+}
+.rw-grid.rw-wall .rw-card { padding: 0; }
+.rw-grid.rw-wall .rw-ct, .rw-grid.rw-wall .rw-cs { display: none; }
+.rw-grid.rw-wall .rw-cover { border-radius: 10px; }
+
+/* 页头开关按钮（宽度 / 合集层级） */
+.rw-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated, rgba(127,127,127,.06));
+    color: var(--text-muted);
+    font-size: 12.5px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.rw-toggle:hover { border-color: var(--primary); color: var(--primary); }
+
+/* 合集卡：子目录显示所属上层目录 */
+.rw-folder-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
