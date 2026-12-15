@@ -1,0 +1,360 @@
+/* ============================================================================
+   orika-overrides.css —— ORIKA 接入后的本地修正
+   ----------------------------------------------------------------------------
+   只做三件事，全部针对「交付件按演示尺寸设计、放进真实界面后不合身」的地方。
+   不修改 orika-*-v2.css 原文，便于将来整包替换时保留本地补丁。
+
+   1. 标本卡文字溢出：交付件标题/副标题没有截断，中文主题名（如
+      「DeepSeek · 深海鲸鱼女仆」）在 158px 卡内换到 3 行，把卡撑破。
+   2. 标本卡角标：12 张卡网格下「使用中」徽章与标题同行会挤，改为独立定位。
+   3. 顶栏 12 个圆点：原有样式按 5 个按钮的间距设计，12 个会换行，
+      这里改成紧凑等分，并在窄屏允许横向滚动。
+   ============================================================================ */
+
+/* ---------- 1. 标本卡文字截断 ---------- */
+.specimen-card .specimen-title {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    min-width: 0;
+    font-size: var(--t-caption);
+    line-height: 1.35;
+}
+.specimen-card .specimen-title > span:last-child,
+.specimen-card .specimen-title {
+    overflow: hidden;
+}
+/* 标题本身单行省略 —— 12 套里最长的「MiniMax · 珊瑚海螺导演工坊」有 16 个全角字 */
+.specimen-card .specimen-title {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.specimen-card .specimen-title .specimen-dot {
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: var(--s-2);
+    width: 8px;
+    height: 8px;
+}
+/* 副标题允许两行：12 套的描述（如「纯白与曜石学院风 · 电光蓝宝菱」）比旧 5 套长，
+   单行必然截断。两行 + 高度补偿后既放得下，也不会把卡撑破。 */
+.specimen-card .specimen-sub {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    margin-top: 2px;
+    line-height: 1.45;
+}
+/* 卡片内部留出安全区，避免 scrim 贴边 */
+.specimen-card .specimen-scrim {
+    padding: var(--s-3) var(--s-3) calc(var(--s-3) + 2px);
+    min-width: 0;
+}
+
+/* ---------- 2. 「使用中」徽章 ---------- */
+.specimen-card .specimen-active-pill {
+    letter-spacing: .02em;
+    line-height: 1.6;
+    white-space: nowrap;
+}
+
+/* ---------- 3. 顶栏 12 个主题圆点 ---------- */
+/* 原样式的间距是为 5 个按钮写的；12 个必须更紧凑，否则在 1440 宽下换行。 */
+html body .shell-workspace .v4-skin-switch,
+html body .v4-skin-switch {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-width: 100%;
+}
+html body .v4-skin-btn {
+    padding: 2px 5px;
+    font-size: 10.5px;
+    line-height: 1.5;
+    min-width: 0;
+    flex: 0 0 auto;
+}
+html body .v4-skin-btn .v4-dot {
+    width: 10px;
+    height: 10px;
+}
+/* 窄屏：12 个圆点横向滚动，不换行压塌顶栏 */
+@media (max-width: 1100px) {
+    html body .v4-skin-switch {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    html body .v4-skin-switch::-webkit-scrollbar { display: none; }
+}
+
+/* ---------- 4. 标本卡网格：12 张卡的档位 ---------- */
+/* 交付件给的是 4 列。实测 4 列时单卡只有 174px，中文主题名
+   （「MiniMax · 珊瑚海螺导演工坊」）与两行副标题都放不下，
+   因此主档位降到 3 列，卡高相应增加，保证 12 张卡全部文字完整。 */
+.specimen-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.specimen-card {
+    height: 172px;
+}
+@media (max-width: 1100px) {
+    .specimen-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
+    .specimen-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+    .specimen-grid { grid-template-columns: minmax(0, 1fr); }
+    .specimen-card { height: 132px; }
+}
+
+
+/* ============================================================================
+   5. 首页「今夜主映」区块跟随主题
+   ----------------------------------------------------------------------------
+   round151-v5-edition.css 里：
+
+       .hcs-shell { background: linear-gradient(...暖纸色...); color: #241E17; }
+       body.dark .hcs-shell { background: linear-gradient(...暖黑色...); color: #F3ECDD; }
+
+   两块都是写死的暖色。深海/棱镜这类冷色暗主题切过去后，整页变蓝而这块仍是
+   暖黑，像没生效。这里改用主题令牌重建，既保留原来的「纸张/绒面」层叠感
+   （两个 stop + 内高光），又让 12 套主题各自成立。
+   ============================================================================ */
+html[data-v4skin="r-paper"] .hcs-shell,
+html[data-v4skin="r1-song"] .hcs-shell,
+html[data-v4skin="r3-mucha"] .hcs-shell,
+html[data-v4skin="m1-deepseek"] .hcs-shell,
+html[data-v4skin="m2-gpt"] .hcs-shell,
+html[data-v4skin="m3-claude"] .hcs-shell,
+html[data-v4skin="m4-gemini"] .hcs-shell,
+html[data-v4skin="m5-grok"] .hcs-shell,
+html[data-v4skin="m6-kimi"] .hcs-shell,
+html[data-v4skin="m7-qwen"] .hcs-shell,
+html[data-v4skin="m8-glm"] .hcs-shell,
+html[data-v4skin="m9-minimax"] .hcs-shell {
+    border: 1px solid var(--border-strong, var(--border));
+    background:
+        linear-gradient(135deg,
+            color-mix(in srgb, var(--surface-2) 96%, var(--primary) 4%) 0%,
+            color-mix(in srgb, var(--surface-1) 94%, var(--primary) 6%) 100%);
+    box-shadow: var(--shadow-2, 0 22px 52px -24px rgba(0,0,0,.22)), inset 0 1px 0 var(--specular);
+    color: var(--text);
+}
+/* 区块内的标题/正文/统计也一并回到主题色，避免残留暖色文字 */
+html[data-v4skin] .hcs-shell .hcs-title,
+html[data-v4skin] .hcs-shell .hcs-kicker,
+html[data-v4skin] .hcs-shell .hcs-sub,
+html[data-v4skin] .hcs-shell h2,
+html[data-v4skin] .hcs-shell h3 {
+    color: var(--text);
+}
+html[data-v4skin] .hcs-shell .hcs-sub,
+html[data-v4skin] .hcs-shell .hcs-kicker {
+    color: var(--muted);
+}
+
+
+/* ============================================================================
+   6. 首页 AI 工作台 / 今夜主映 / 速查表：把「夜」皮肤的暖金 !important 收回来
+   ----------------------------------------------------------------------------
+   round151-v5-edition.css 用 `html[data-v4skin="matinee"] body X, body.dark X`
+   的形式给一整套组件写了暖金材质，且大量带 !important。新主题一旦挂上
+   body.dark，这些规则全部命中，于是深海/棱镜主题里出现暖棕色卡片。
+
+   处理方式：用 `html[data-v4skin="新主题"] body X` 覆盖（特异性高于
+   `body.dark X`），并且同样带 !important 才能压过原文。只覆盖「底色/描边/
+   文字色」，不动布局、尺寸、动效。
+   ============================================================================ */
+
+/* ---- 6.1 AI 工作台卡片 ---- */
+html[data-v4skin="m1-deepseek"] body .home-chat-card,
+html[data-v4skin="m4-gemini"] body .home-chat-card,
+html[data-v4skin="m5-grok"] body .home-chat-card,
+html[data-v4skin="m6-kimi"] body .home-chat-card {
+    background: linear-gradient(180deg,
+        color-mix(in srgb, var(--surface-2) 94%, transparent),
+        color-mix(in srgb, var(--surface-1) 96%, transparent)) !important;
+    border: 1px solid var(--border) !important;
+    border-top: 2px solid var(--primary) !important;
+    color: var(--text) !important;
+}
+
+/* ---- 6.2 气泡 ---- */
+html[data-v4skin="m1-deepseek"] body .home-msg.ai .bubble,
+html[data-v4skin="m4-gemini"] body .home-msg.ai .bubble,
+html[data-v4skin="m5-grok"] body .home-msg.ai .bubble,
+html[data-v4skin="m6-kimi"] body .home-msg.ai .bubble {
+    background: var(--surface-3) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+    border-left: 3px solid var(--primary) !important;
+}
+html[data-v4skin="m1-deepseek"] body .home-msg.user .bubble,
+html[data-v4skin="m4-gemini"] body .home-msg.user .bubble,
+html[data-v4skin="m5-grok"] body .home-msg.user .bubble,
+html[data-v4skin="m6-kimi"] body .home-msg.user .bubble {
+    background: var(--primary) !important;
+    color: var(--on-primary) !important;
+    border: 1px solid transparent !important;
+}
+
+/* ---- 6.3 输入区 ---- */
+html[data-v4skin="m1-deepseek"] body .home-chat-input,
+html[data-v4skin="m4-gemini"] body .home-chat-input,
+html[data-v4skin="m5-grok"] body .home-chat-input,
+html[data-v4skin="m6-kimi"] body .home-chat-input {
+    background: color-mix(in srgb, var(--surface-1) 80%, transparent) !important;
+    border-top: 1px solid var(--border) !important;
+}
+html[data-v4skin="m1-deepseek"] body .home-chat-input textarea,
+html[data-v4skin="m4-gemini"] body .home-chat-input textarea,
+html[data-v4skin="m5-grok"] body .home-chat-input textarea,
+html[data-v4skin="m6-kimi"] body .home-chat-input textarea,
+html[data-v4skin="m1-deepseek"] body #aiModal #aiInput,
+html[data-v4skin="m4-gemini"] body #aiModal #aiInput,
+html[data-v4skin="m5-grok"] body #aiModal #aiInput,
+html[data-v4skin="m6-kimi"] body #aiModal #aiInput {
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+}
+html[data-v4skin="m1-deepseek"] body .home-chat-input textarea::placeholder,
+html[data-v4skin="m4-gemini"] body .home-chat-input textarea::placeholder,
+html[data-v4skin="m5-grok"] body .home-chat-input textarea::placeholder,
+html[data-v4skin="m6-kimi"] body .home-chat-input textarea::placeholder {
+    color: var(--faint) !important;
+}
+
+/* ---- 6.4 步骤条 / 聊天头 / 快捷提示 ---- */
+html[data-v4skin="m1-deepseek"] body .ai-agent-steps,
+html[data-v4skin="m4-gemini"] body .ai-agent-steps,
+html[data-v4skin="m5-grok"] body .ai-agent-steps,
+html[data-v4skin="m6-kimi"] body .ai-agent-steps {
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    border: 1px dashed var(--border-strong) !important;
+}
+html[data-v4skin="m1-deepseek"] body .home-chat-head,
+html[data-v4skin="m4-gemini"] body .home-chat-head,
+html[data-v4skin="m5-grok"] body .home-chat-head,
+html[data-v4skin="m6-kimi"] body .home-chat-head {
+    border-bottom-color: var(--border) !important;
+    background: color-mix(in srgb, var(--primary) 6%, transparent) !important;
+}
+html[data-v4skin="m1-deepseek"] body .hqp-pill,
+html[data-v4skin="m4-gemini"] body .hqp-pill,
+html[data-v4skin="m5-grok"] body .hqp-pill,
+html[data-v4skin="m6-kimi"] body .hqp-pill {
+    background: var(--primary-soft) !important;
+    color: var(--primary) !important;
+    border-color: color-mix(in srgb, var(--primary) 30%, transparent) !important;
+}
+html[data-v4skin="m1-deepseek"] body .hch-sub,
+html[data-v4skin="m4-gemini"] body .hch-sub,
+html[data-v4skin="m5-grok"] body .hch-sub,
+html[data-v4skin="m6-kimi"] body .hch-sub {
+    color: var(--muted) !important;
+}
+
+/* ---- 6.5 今夜主映区块的细节件 ---- */
+html[data-v4skin="m1-deepseek"] .hcs-kicker,
+html[data-v4skin="m4-gemini"] .hcs-kicker,
+html[data-v4skin="m5-grok"] .hcs-kicker,
+html[data-v4skin="m6-kimi"] .hcs-kicker {
+    background: var(--primary-soft) !important;
+    color: var(--primary) !important;
+    border-color: color-mix(in srgb, var(--primary) 34%, transparent) !important;
+}
+html[data-v4skin="m1-deepseek"] .hcs-greeting,
+html[data-v4skin="m4-gemini"] .hcs-greeting,
+html[data-v4skin="m5-grok"] .hcs-greeting,
+html[data-v4skin="m6-kimi"] .hcs-greeting,
+html[data-v4skin="m1-deepseek"] .hcs-reason,
+html[data-v4skin="m4-gemini"] .hcs-reason,
+html[data-v4skin="m5-grok"] .hcs-reason,
+html[data-v4skin="m6-kimi"] .hcs-reason {
+    color: var(--muted) !important;
+}
+html[data-v4skin="m1-deepseek"] .hcs-badge,
+html[data-v4skin="m4-gemini"] .hcs-badge,
+html[data-v4skin="m5-grok"] .hcs-badge,
+html[data-v4skin="m6-kimi"] .hcs-badge {
+    background: color-mix(in srgb, var(--text) 7%, transparent) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+}
+html[data-v4skin="m1-deepseek"] .hcs-btn-primary,
+html[data-v4skin="m4-gemini"] .hcs-btn-primary,
+html[data-v4skin="m5-grok"] .hcs-btn-primary,
+html[data-v4skin="m6-kimi"] .hcs-btn-primary {
+    background: var(--primary) !important;
+    color: var(--on-primary) !important;
+    border-color: transparent !important;
+}
+html[data-v4skin="m1-deepseek"] .hcs-btn-secondary,
+html[data-v4skin="m4-gemini"] .hcs-btn-secondary,
+html[data-v4skin="m5-grok"] .hcs-btn-secondary,
+html[data-v4skin="m6-kimi"] .hcs-btn-secondary {
+    background: color-mix(in srgb, var(--text) 10%, transparent) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+}
+html[data-v4skin="m1-deepseek"] .hcs-side,
+html[data-v4skin="m4-gemini"] .hcs-side,
+html[data-v4skin="m5-grok"] .hcs-side,
+html[data-v4skin="m6-kimi"] .hcs-side {
+    border-left-color: var(--border) !important;
+}
+html[data-v4skin="m1-deepseek"] .hcs-side-label,
+html[data-v4skin="m4-gemini"] .hcs-side-label,
+html[data-v4skin="m5-grok"] .hcs-side-label,
+html[data-v4skin="m6-kimi"] .hcs-side-label,
+html[data-v4skin="m1-deepseek"] .hcs-side-link,
+html[data-v4skin="m4-gemini"] .hcs-side-link,
+html[data-v4skin="m5-grok"] .hcs-side-link,
+html[data-v4skin="m6-kimi"] .hcs-side-link,
+html[data-v4skin="m1-deepseek"] .hcs-pulse-num,
+html[data-v4skin="m4-gemini"] .hcs-pulse-num,
+html[data-v4skin="m5-grok"] .hcs-pulse-num,
+html[data-v4skin="m6-kimi"] .hcs-pulse-num {
+    color: var(--primary) !important;
+}
+html[data-v4skin="m1-deepseek"] .hcs-pulse-card,
+html[data-v4skin="m4-gemini"] .hcs-pulse-card,
+html[data-v4skin="m5-grok"] .hcs-pulse-card,
+html[data-v4skin="m6-kimi"] .hcs-pulse-card {
+    background: color-mix(in srgb, var(--text) 6%, transparent) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+
+/* ---- 6.6 速查表弹窗 ---- */
+html[data-v4skin="m1-deepseek"] body #shortcutsModal .modal-content,
+html[data-v4skin="m4-gemini"] body #shortcutsModal .modal-content,
+html[data-v4skin="m5-grok"] body #shortcutsModal .modal-content,
+html[data-v4skin="m6-kimi"] body #shortcutsModal .modal-content {
+    background: color-mix(in srgb, var(--bg-elevated) 96%, transparent) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+}
+
+/* ---- 6.7 AV 函套卡片 ---- */
+html[data-v4skin="m1-deepseek"] body .av-card.av-folder,
+html[data-v4skin="m4-gemini"] body .av-card.av-folder,
+html[data-v4skin="m5-grok"] body .av-card.av-folder,
+html[data-v4skin="m6-kimi"] body .av-card.av-folder,
+html[data-v4skin="m1-deepseek"] body .av-card.text-only,
+html[data-v4skin="m4-gemini"] body .av-card.text-only,
+html[data-v4skin="m5-grok"] body .av-card.text-only,
+html[data-v4skin="m6-kimi"] body .av-card.text-only {
+    background: linear-gradient(155deg,
+        color-mix(in srgb, var(--surface-2) 100%, transparent) 0%,
+        color-mix(in srgb, var(--surface-1) 100%, transparent) 100%) !important;
+    border: 1px solid var(--border-strong) !important;
+}

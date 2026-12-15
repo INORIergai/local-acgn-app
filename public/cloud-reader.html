@@ -9,7 +9,10 @@
 <script>
     (function () {
         try {
-            var skin = localStorage.getItem('v4skin') || 'classic';
+            /* round192：主站换成 ORIKA 12 套主题，阅读器只跟随、不自带开关。 */
+            var ALIAS = { classic: 'r-paper', matinee: 'm5-grok', whale: 'm1-deepseek', ink: 'r3-mucha', amis: 'm9-minimax', aurora: 'm5-grok', ambient: 'm5-grok' };
+            var skin = localStorage.getItem('v4skin') || 'r-paper';
+            if (ALIAS[skin]) { skin = ALIAS[skin]; try { localStorage.setItem('v4skin', skin); } catch (e2) {} }
             document.documentElement.setAttribute('data-v4skin', skin);
         } catch (e) {}
     })();

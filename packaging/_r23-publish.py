@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.48'
+TAG = 'v6.9.49'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,22 +36,29 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.48：书架铺满视窗 + 系列/合集全局聚合 + 新增显示控件
+COMMIT_MSG = """v6.9.49：12 套 ORIKA 主题（原生 5 套只留「纸」）
 
-- 修「系列栏下面怎么只有一个系列」：以前系列只在「当前文件夹里的直接文件」里聚类，
-  且阈值 ≥3 —— 2435 本漫画只认出 1 个系列（「魔女之旅」）。
-  现在改为全库范围聚类：取名优先 displayTitle（NFO / 文件夹名），
-  归一化去掉「卷01 / 第12话 / vol.3」这类卷次尾巴，阈值降到 2（同名 2 本即成系列）。
-  漫画库实测 134 个系列（Q 全知读者视角 259 本、日月同错 178 本……）。
-- 修「合集分栏也是一个道理」：递归列出全库所有文件夹（含子目录），共 32 个，
-  子目录会标出所属上层目录；页头可一键切回「只显示本层」。
-- 视窗铺满：.rw-page 不再限死 1760px，宽屏用得满；页头新增「铺满视窗 / 阅读宽度」开关。
-- 新增显示控件：卡片密度（紧凑/标准/大卡）、封面墙视图（只留封面）、
-  系列下拉（全库系列一览，带本数）、合集层级开关，全部记忆在本机。
-- 小说库同步受益（49 个系列）。
-- 版本号抬到 6.9.48：本版**未改主进程**，可走增量热更新（payload 改动）。
+- 主题体系换成 ORIKA 12 套：3 套文化材质（纸雕 / 宋韵 / 慕夏）+ 9 套 AI 拟人
+  （DeepSeek 深海鲸鱼女仆 / GPT 圣洁白龙少女 / Claude 古典图书馆星芒 /
+  Gemini 双子星幻彩棱镜 / Grok 哥特暗红女皇 / Kimi 月之暗面星辰乐师 /
+  Qwen 丁香绫罗与折扇 / GLM 午夜学术黑猫 / MiniMax 珊瑚海螺导演工坊）。
+  原生的 夜 / 鲸 / 墨 / 爱弥斯 下线，只保留「纸」，并以纸雕母版顶替。
+- 新增 4 层样式：orika-tokens-v2（12 套 × 45 项语义令牌）、
+  orika-bridge（把 ORIKA 的 45 个令牌接到应用实际消费的 300 个变量名上）、
+  orika-components-v2（6.A–6.P 十六组组件）、orika-overrides（本地修正）。
+- 修「暗色主题底色不生效」：style.css 里有一条历史规则 body.dark 把整套令牌
+  重定义在 body 上，特异性高于 html[data-v4skin]，导致 4 套暗色主题全部
+  显示成暖黑底。改为主题令牌在 html 与 body 两层同时给出。
+- 修「首页残留暖棕色」：round151-v5-edition.css 用 body.dark 给 AI 工作台 /
+  气泡 / 今夜主映 / 速查表写了一整套暖金材质（带 !important）。新主题一旦挂
+  body.dark 全部命中，用更高特异性收回，只覆盖颜色不动布局。
+- 设置页主题卡从 5 张换成 12 张纯 CSS 标本卡（零图片、零 base64），
+  并按真实界面调成 3 列 / 卡高 172px，保证中文主题名与两行副标题不截断。
+- 旧皮肤 id 平滑迁移：classic→纸雕、matinee→哥特、whale→深海、
+  ink→慕夏、amis→海螺，老用户不会掉回默认。三个阅读器页面同步迁移。
+- 版本号抬到 6.9.49：本版**未改主进程**，可走增量热更新（payload 改动）。
 
-版本：6.9.48
+版本：6.9.49
 
 
 以下为 6.9.47 的内容：

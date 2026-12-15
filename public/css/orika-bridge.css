@@ -1,0 +1,333 @@
+/* ============================================================================
+   orika-bridge.css —— ORIKA 12 套主题 · 应用令牌桥接层
+   ----------------------------------------------------------------------------
+   作用：ORIKA 只提供 45 个「语义令牌」，而 CinemaVault 现有 109 个样式表
+         消费 300 个变量名。本层把前者的值接到后者真正在用的名字上，
+         让 12 套主题不改一行既有组件样式就能生效。
+
+   三条原则：
+     1. 本层只做「名字 → 名字」的转发，不引入新颜色。所有值都来自
+        orika-tokens-v2.css，改主题只需改那一个文件。
+     2. 旧皮肤（classic / matinee / whale / ink / amis）的选择器全部是精确
+        匹配 html[data-v4skin="whale"] 这类写法，新主题 id 不同 ⇒ 旧皮肤层
+        自动失效，不需要逐个拆除，也不会互相污染。
+     3. 圆角在这里按主题给出：palette-v8.css 的 :root 把 --r-1/--r-2/--r-pill
+        写死成 4px/6px/6px（方角纸感），若不覆盖，12 套主题的胶囊会全变成
+        6px 方块。这与 palette-v8 既有的「每套皮肤自带圆角」做法一致。
+   ============================================================================ */
+
+/* ---------- 通用转发：与主题无关的别名，一次定义即可 ---------- */
+html[data-v4skin="r-paper"], html[data-v4skin="r1-song"], html[data-v4skin="r3-mucha"],
+html[data-v4skin="m1-deepseek"], html[data-v4skin="m2-gpt"], html[data-v4skin="m3-claude"],
+html[data-v4skin="m4-gemini"], html[data-v4skin="m5-grok"], html[data-v4skin="m6-kimi"],
+html[data-v4skin="m7-qwen"], html[data-v4skin="m8-glm"], html[data-v4skin="m9-minimax"] {
+    /* 表面别名（style.css / app-shell.css 在用） */
+    --bg-elev: var(--surface-1);
+    --bg-card: var(--surface-2);
+    --bg-hover: var(--surface-3);
+    --bg-secondary: var(--surface-1);
+    --bg-2: var(--surface-1);
+    --card-bg: var(--surface-2);
+    --card-bg-hover: var(--surface-3);
+    --card-hover: var(--surface-3);
+
+    /* 文字别名 */
+    --text-faint: var(--faint);
+    --text-2: var(--muted);
+    --text-3: var(--faint);
+    --text-primary: var(--text);
+    --text-secondary: var(--muted);
+
+    /* 描边别名 */
+    --line: var(--border);
+    --line-strong: var(--border-strong);
+    --border-color: var(--border);
+
+    /* 圆角别名（style.css 大量使用 --radius / --radius-lg） */
+    --radius: var(--r-1);
+    --radius-lg: var(--r-2);
+    --radius-sm: var(--r-1);
+    --radius-md: var(--r-2);
+    --r-0: 0px;
+    --r-frame: var(--r-2);
+    --r-xs: var(--r-1);
+    --r-sm: var(--r-1);
+    --r-lg: var(--r-2);
+    --r-xl: var(--r-2);
+
+    /* 语义状态别名 */
+    --ok: var(--success);
+    --warn: var(--warning);
+    --danger-bg: color-mix(in srgb, var(--danger) 12%, transparent);
+    --ok-bg: color-mix(in srgb, var(--success) 12%, transparent);
+    --danger-soft: color-mix(in srgb, var(--danger) 14%, transparent);
+    --focus: var(--focus-ring);
+    --primary-contrast: var(--on-primary);
+    --on-primary-strong: var(--on-primary);
+
+    /* 墨色系别名（详情页取色 / 无障碍层在用） */
+    --ink-solid: var(--text);
+    --ink-accent: var(--primary);
+    --ink-danger: var(--danger);
+    --ink-muted: var(--muted);
+    --ink-rule: color-mix(in srgb, var(--text) 12%, transparent);
+    --ink-2: var(--surface-3);
+
+    /* 胶片齿孔（主题卡的装饰位） */
+    --sprocket-bg: var(--surface-3);
+    --sprocket-hole: var(--bg);
+
+    /* 图标不透明度：ORIKA 用 --ic-accent 做高光，不需要整体降透明度 */
+    --ic-opacity: 1;
+
+    /* 进度条 / 高光 */
+    --progress: var(--primary);
+    --glow: color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+/* ---------- 逐主题：圆角策略 + 浮层投影 + 环境氛围 ---------- */
+
+/* 纸雕 · Papercut (light) */
+html[data-v4skin="r-paper"] {
+    --r-1: 6px;
+    --r-2: 10px;
+    --r-pill: 999px;
+    --e-1: 0 2px 6px rgba(62, 46, 28, 0.08), 0 8px 20px -6px rgba(62, 46, 28, 0.11);
+    --e-2: 0 14px 34px -8px rgba(62, 46, 28, 0.18), 0 4px 10px rgba(62, 46, 28, 0.08);
+    --shadow-1: 0 2px 6px rgba(62, 46, 28, 0.08), 0 8px 20px -6px rgba(62, 46, 28, 0.11);
+    --shadow-2: 0 14px 34px -8px rgba(62, 46, 28, 0.18), 0 4px 10px rgba(62, 46, 28, 0.08);
+    --ambient: radial-gradient(900px circle at 12% 8%, rgba(232,184,122,0.18), transparent 60%), radial-gradient(700px circle at 88% 90%, rgba(180,148,110,0.12), transparent 55%);
+}
+/* 宋韵 · Song (light) */
+html[data-v4skin="r1-song"] {
+    --r-1: 8px;
+    --r-2: 14px;
+    --r-pill: 999px;
+    --e-1: 0 2px 8px rgba(35, 58, 48, 0.07), 0 8px 22px -6px rgba(35, 58, 48, 0.10);
+    --e-2: 0 16px 36px -8px rgba(35, 58, 48, 0.16), 0 3px 10px rgba(35, 58, 48, 0.08);
+    --shadow-1: 0 2px 8px rgba(35, 58, 48, 0.07), 0 8px 22px -6px rgba(35, 58, 48, 0.10);
+    --shadow-2: 0 16px 36px -8px rgba(35, 58, 48, 0.16), 0 3px 10px rgba(35, 58, 48, 0.08);
+    --ambient: radial-gradient(880px circle at 15% 10%, rgba(168,204,188,0.22), transparent 58%), radial-gradient(640px circle at 85% 88%, rgba(207,166,91,0.12), transparent 55%);
+}
+/* 慕夏 · Mucha (light) */
+html[data-v4skin="r3-mucha"] {
+    --r-1: 10px;
+    --r-2: 18px;
+    --r-pill: 999px;
+    --e-1: 0 3px 8px rgba(68, 52, 28, 0.09), 0 10px 22px -6px rgba(68, 52, 28, 0.13);
+    --e-2: 0 18px 40px -8px rgba(68, 52, 28, 0.20), 0 4px 12px rgba(180, 138, 62, 0.14);
+    --shadow-1: 0 3px 8px rgba(68, 52, 28, 0.09), 0 10px 22px -6px rgba(68, 52, 28, 0.13);
+    --shadow-2: 0 18px 40px -8px rgba(68, 52, 28, 0.20), 0 4px 12px rgba(180, 138, 62, 0.14);
+    --ambient: radial-gradient(900px circle at 50% 0%, rgba(201,155,65,0.16), transparent 55%), radial-gradient(700px circle at 10% 90%, rgba(116,138,109,0.14), transparent 55%);
+}
+/* 深海 · DeepSeek (dark) */
+html[data-v4skin="m1-deepseek"] {
+    --r-1: 8px;
+    --r-2: 14px;
+    --r-pill: 999px;
+    --e-1: 0 4px 14px rgba(4, 8, 18, 0.45), inset 0 1px 0 rgba(255,255,255,0.10);
+    --e-2: 0 18px 42px -8px rgba(3, 6, 16, 0.72), 0 0 0 1px rgba(212,175,55,0.22);
+    --shadow-1: 0 4px 14px rgba(4, 8, 18, 0.45), inset 0 1px 0 rgba(255,255,255,0.10);
+    --shadow-2: 0 18px 42px -8px rgba(3, 6, 16, 0.72), 0 0 0 1px rgba(212,175,55,0.22);
+    --ambient: radial-gradient(900px circle at 20% 0%, rgba(91,134,229,0.18), transparent 58%), repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0 16px, transparent 16px 32px);
+}
+/* 白龙 · GPT (light) */
+html[data-v4skin="m2-gpt"] {
+    --r-1: 8px;
+    --r-2: 16px;
+    --r-pill: 999px;
+    --e-1: 0 2px 10px rgba(45, 50, 95, 0.07), 0 8px 24px -6px rgba(74, 105, 212, 0.09);
+    --e-2: 0 18px 42px -10px rgba(45, 50, 95, 0.16), inset 0 1px 0 #FFFFFF;
+    --shadow-1: 0 2px 10px rgba(45, 50, 95, 0.07), 0 8px 24px -6px rgba(74, 105, 212, 0.09);
+    --shadow-2: 0 18px 42px -10px rgba(45, 50, 95, 0.16), inset 0 1px 0 #FFFFFF;
+    --ambient: radial-gradient(920px circle at 80% 5%, rgba(167,139,250,0.14), transparent 55%), radial-gradient(700px circle at 15% 85%, rgba(122,167,245,0.14), transparent 55%);
+}
+/* 古典 · Claude (light) */
+html[data-v4skin="m3-claude"] {
+    --r-1: 6px;
+    --r-2: 12px;
+    --r-pill: 999px;
+    --e-1: 0 2px 6px rgba(45, 32, 20, 0.08), 0 8px 20px -6px rgba(45, 32, 20, 0.11);
+    --e-2: 0 16px 36px -8px rgba(45, 32, 20, 0.18), 0 0 0 1px rgba(200,155,84,0.30);
+    --shadow-1: 0 2px 6px rgba(45, 32, 20, 0.08), 0 8px 20px -6px rgba(45, 32, 20, 0.11);
+    --shadow-2: 0 16px 36px -8px rgba(45, 32, 20, 0.18), 0 0 0 1px rgba(200,155,84,0.30);
+    --ambient: radial-gradient(840px circle at 85% 12%, rgba(217,107,56,0.12), transparent 55%), radial-gradient(720px circle at 10% 90%, rgba(200,155,84,0.12), transparent 55%);
+}
+/* 棱镜 · Gemini (dark) */
+html[data-v4skin="m4-gemini"] {
+    --r-1: 10px;
+    --r-2: 18px;
+    --r-pill: 999px;
+    --e-1: 0 4px 16px rgba(8, 10, 28, 0.48), inset 0 1px 0 rgba(255,255,255,0.14);
+    --e-2: 0 18px 44px -8px rgba(8, 10, 28, 0.72), 0 0 18px rgba(232,123,200,0.20);
+    --shadow-1: 0 4px 16px rgba(8, 10, 28, 0.48), inset 0 1px 0 rgba(255,255,255,0.14);
+    --shadow-2: 0 18px 44px -8px rgba(8, 10, 28, 0.72), 0 0 18px rgba(232,123,200,0.20);
+    --ambient: radial-gradient(860px circle at 18% 8%, rgba(139,124,246,0.22), transparent 55%), radial-gradient(760px circle at 84% 85%, rgba(232,123,200,0.18), transparent 55%);
+}
+/* 哥特 · Grok (dark) */
+html[data-v4skin="m5-grok"] {
+    --r-1: 2px;
+    --r-2: 4px;
+    --r-pill: 999px;
+    --e-1: 0 6px 18px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(212,168,75,0.16);
+    --e-2: 0 22px 50px -8px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(201,42,62,0.32);
+    --shadow-1: 0 6px 18px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(212,168,75,0.16);
+    --shadow-2: 0 22px 50px -8px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(201,42,62,0.32);
+    --ambient: radial-gradient(820px circle at 50% 0%, rgba(168,28,48,0.20), transparent 55%), linear-gradient(180deg, rgba(212,168,75,0.03), transparent 40%);
+}
+/* 月面 · Kimi (dark) */
+html[data-v4skin="m6-kimi"] {
+    --r-1: 8px;
+    --r-2: 14px;
+    --r-pill: 999px;
+    --e-1: 0 4px 16px rgba(4, 7, 18, 0.50), inset 0 1px 0 rgba(255,255,255,0.12);
+    --e-2: 0 18px 44px -8px rgba(4, 7, 18, 0.74), 0 0 16px rgba(116,180,255,0.18);
+    --shadow-1: 0 4px 16px rgba(4, 7, 18, 0.50), inset 0 1px 0 rgba(255,255,255,0.12);
+    --shadow-2: 0 18px 44px -8px rgba(4, 7, 18, 0.74), 0 0 16px rgba(116,180,255,0.18);
+    --ambient: radial-gradient(880px circle at 80% 10%, rgba(116,180,255,0.16), transparent 55%), linear-gradient(125deg, transparent 42%, rgba(244,114,182,0.06) 50%, rgba(96,165,250,0.06) 55%, transparent 64%);
+}
+/* 绫罗 · Qwen (light) */
+html[data-v4skin="m7-qwen"] {
+    --r-1: 10px;
+    --r-2: 16px;
+    --r-pill: 999px;
+    --e-1: 0 2px 8px rgba(40, 48, 102, 0.08), 0 8px 22px -6px rgba(73, 92, 199, 0.10);
+    --e-2: 0 16px 38px -8px rgba(40, 48, 102, 0.16), 0 0 0 1px rgba(212,175,55,0.28);
+    --shadow-1: 0 2px 8px rgba(40, 48, 102, 0.08), 0 8px 22px -6px rgba(73, 92, 199, 0.10);
+    --shadow-2: 0 16px 38px -8px rgba(40, 48, 102, 0.16), 0 0 0 1px rgba(212,175,55,0.28);
+    --ambient: radial-gradient(880px circle at 12% 10%, rgba(110,130,229,0.14), transparent 55%), radial-gradient(700px circle at 88% 88%, rgba(212,175,55,0.12), transparent 55%);
+}
+/* 学院 · GLM (light) */
+html[data-v4skin="m8-glm"] {
+    --r-1: 6px;
+    --r-2: 10px;
+    --r-pill: 999px;
+    --e-1: 0 2px 6px rgba(15, 20, 35, 0.08), 0 8px 20px -6px rgba(15, 20, 35, 0.10);
+    --e-2: 0 16px 36px -8px rgba(15, 20, 35, 0.18), 0 0 0 1px rgba(20,21,26,0.16);
+    --shadow-1: 0 2px 6px rgba(15, 20, 35, 0.08), 0 8px 20px -6px rgba(15, 20, 35, 0.10);
+    --shadow-2: 0 16px 36px -8px rgba(15, 20, 35, 0.18), 0 0 0 1px rgba(20,21,26,0.16);
+    --ambient: radial-gradient(840px circle at 85% 10%, rgba(45,107,255,0.10), transparent 55%), repeating-linear-gradient(135deg, rgba(20,21,26,0.018) 0 1px, transparent 1px 18px);
+}
+/* 海螺 · MiniMax (light) */
+html[data-v4skin="m9-minimax"] {
+    --r-1: 10px;
+    --r-2: 16px;
+    --r-pill: 999px;
+    --e-1: 0 2px 8px rgba(96, 48, 42, 0.08), 0 8px 22px -6px rgba(196, 69, 77, 0.10);
+    --e-2: 0 16px 38px -8px rgba(96, 48, 42, 0.16), 0 0 0 1px rgba(236,107,112,0.24);
+    --shadow-1: 0 2px 8px rgba(96, 48, 42, 0.08), 0 8px 22px -6px rgba(196, 69, 77, 0.10);
+    --shadow-2: 0 16px 38px -8px rgba(96, 48, 42, 0.16), 0 0 0 1px rgba(236,107,112,0.24);
+    --ambient: radial-gradient(880px circle at 15% 5%, rgba(242,122,125,0.15), transparent 55%), radial-gradient(700px circle at 88% 92%, rgba(245,150,86,0.14), transparent 55%);
+}
+
+/* ============================================================================
+   关键修复：把 12 套令牌同时投到 <body> 上
+   ----------------------------------------------------------------------------
+   问题（本地升级验证时发现）：style.css 里有一条历史规则
+
+       body.dark { --bg: #131110; --card-bg: #1C1915; --text: #EFE9DC; ... }
+
+   它把整套令牌**重定义在 body 元素上**。而本文件上面的主题规则只作用在
+   <html>，于是出现：html 上是 #0D1527（深海靛蓝），body 上仍是 #131110
+   （放映厅暖黑），最终 4 套暗色主题全部显示成暖黑底 —— 主题看着「没生效」。
+
+   为什么不能直接改 style.css：那条规则是「午夜」旧皮肤的地基，palette-v8
+   与 theme-matinee 的浅色分支都依赖它。所以采用与 palette-v8 相同的手法：
+   主题令牌在 html 与 body 两层同时给出，让 body.dark 被同值覆盖。
+
+   明暗归属：app.js 只给 4 套暗色主题挂 body.dark，所以这里只需处理暗色；
+   亮色主题本来就没有 body.dark 规则参与竞争。
+   ============================================================================ */
+
+/* 暗色 4 套：html 与 body 双写 */
+html[data-v4skin="m1-deepseek"] body,
+html[data-v4skin="m1-deepseek"] body.dark,
+html[data-v4skin="m4-gemini"] body,
+html[data-v4skin="m4-gemini"] body.dark,
+html[data-v4skin="m5-grok"] body,
+html[data-v4skin="m5-grok"] body.dark,
+html[data-v4skin="m6-kimi"] body,
+html[data-v4skin="m6-kimi"] body.dark {
+    color-scheme: dark;
+    --bg: inherit;
+    --bg-elevated: inherit;
+    --card-bg: inherit;
+    --card-bg-hover: inherit;
+    --text: inherit;
+    --text-muted: inherit;
+    --border: inherit;
+    --border-strong: inherit;
+    --primary: inherit;
+    --primary-strong: inherit;
+    --primary-soft: inherit;
+    --danger: inherit;
+    --danger-soft: inherit;
+    --sprocket-bg: inherit;
+    --sprocket-hole: inherit;
+    --shadow-1: inherit;
+    --shadow-2: inherit;
+    /* 其余语义令牌一并继承，避免 body 层出现「一半新色一半旧色」 */
+    --surface-1: inherit;
+    --surface-2: inherit;
+    --surface-3: inherit;
+    --muted: inherit;
+    --faint: inherit;
+    --accent: inherit;
+    --accent-soft: inherit;
+    --on-primary: inherit;
+    --on-danger: inherit;
+    --success: inherit;
+    --warning: inherit;
+    --info: inherit;
+    --focus-ring: inherit;
+    --glass: inherit;
+    --specular: inherit;
+    --ic-accent: inherit;
+    --ic-glow: inherit;
+}
+
+/* 亮色 8 套：同样双写，防止 body 上残留别的皮肤的旧令牌 */
+html[data-v4skin="r-paper"] body,
+html[data-v4skin="r1-song"] body,
+html[data-v4skin="r3-mucha"] body,
+html[data-v4skin="m2-gpt"] body,
+html[data-v4skin="m3-claude"] body,
+html[data-v4skin="m7-qwen"] body,
+html[data-v4skin="m8-glm"] body,
+html[data-v4skin="m9-minimax"] body {
+    color-scheme: light;
+    --bg: inherit;
+    --bg-elevated: inherit;
+    --card-bg: inherit;
+    --card-bg-hover: inherit;
+    --text: inherit;
+    --text-muted: inherit;
+    --border: inherit;
+    --border-strong: inherit;
+    --primary: inherit;
+    --primary-strong: inherit;
+    --primary-soft: inherit;
+    --danger: inherit;
+    --danger-soft: inherit;
+    --sprocket-bg: inherit;
+    --sprocket-hole: inherit;
+    --shadow-1: inherit;
+    --shadow-2: inherit;
+    --surface-1: inherit;
+    --surface-2: inherit;
+    --surface-3: inherit;
+    --muted: inherit;
+    --faint: inherit;
+    --accent: inherit;
+    --accent-soft: inherit;
+    --on-primary: inherit;
+    --on-danger: inherit;
+    --success: inherit;
+    --warning: inherit;
+    --info: inherit;
+    --focus-ring: inherit;
+    --glass: inherit;
+    --specular: inherit;
+    --ic-accent: inherit;
+    --ic-glow: inherit;
+}

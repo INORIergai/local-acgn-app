@@ -9003,33 +9003,104 @@ function renderSettings(config) {
                          与顶栏那三个圆点切换器同一套。 -->
                     <div class="settings-group">
                         <div class="settings-group-title">主题风格</div>
-                        <p class="theme-selector-hint">每套皮肤有自己的排版、材质与装饰语言，点一下即可全场切换</p>
-                        <div class="theme-selector theme-selector--specimen">
-                            <div class="theme-card ${getV4Skin() === 'classic' ? 'active' : ''}" data-v4skin="classic" onclick="pickV4Skin('classic')">
-                                <span class="thm-art" aria-hidden="true"></span>
-                                <span class="thm-head"><span class="theme-dot" style="background: linear-gradient(135deg, #F7F3EA 50%, #8A5A12 50%);"></span><span class="thm-now">使用中</span></span>
-                                <span class="thm-body"><b>纸 · Paper</b><small>奶油纸底 · 墨字 · 宋体页名</small></span>
-                            </div>
-                            <div class="theme-card ${getV4Skin() === 'matinee' ? 'active' : ''}" data-v4skin="matinee" onclick="pickV4Skin('matinee')">
-                                <span class="thm-art" aria-hidden="true"></span>
-                                <span class="thm-head"><span class="theme-dot" style="background: linear-gradient(135deg, #14110E 50%, #D99A43 50%);"></span><span class="thm-now">使用中</span></span>
-                                <span class="thm-body"><b>夜 · Night</b><small>暖黑底 · 纸白字 · 琥珀灯</small></span>
-                            </div>
-                            <div class="theme-card ${getV4Skin() === 'whale' ? 'active' : ''}" data-v4skin="whale" onclick="pickV4Skin('whale')">
-                                <span class="thm-art" aria-hidden="true"></span>
-                                <span class="thm-head"><span class="theme-dot" style="background: radial-gradient(circle at 36% 32%, #A9D2F5 0 26%, #2F6FB8 54%, #070F1E 100%);"></span><span class="thm-now">使用中</span></span>
-                                <span class="thm-body"><b>鲸 · Deep Whale</b><small>深海生物光 · 月光金 · 鲸鱼娘</small></span>
-                            </div>
-                            <div class="theme-card ${getV4Skin() === 'ink' ? 'active' : ''}" data-v4skin="ink" onclick="pickV4Skin('ink')">
-                                <span class="thm-art" aria-hidden="true"></span>
-                                <span class="thm-head"><span class="theme-dot" style="background: linear-gradient(135deg, #0B0B0D 50%, #C8443C 50%);"></span><span class="thm-now">使用中</span></span>
-                                <span class="thm-body"><b>墨 · Ink</b><small>墨黑底 · 纸灰字 · 一点朱红</small></span>
-                            </div>
-                            <div class="theme-card ${getV4Skin() === 'amis' ? 'active' : ''}" data-v4skin="amis" onclick="pickV4Skin('amis')">
-                                <span class="thm-art" aria-hidden="true"></span>
-                                <span class="thm-head"><span class="theme-dot" style="background: linear-gradient(135deg, #140D10 42%, #D9B26E 42%, #E8A2B2 100%);"></span><span class="thm-now">使用中</span></span>
-                                <span class="thm-body"><b>爱弥斯 · Amis</b><small>暖书房 · 玫瑰金 · 爱弥斯陪伴</small></span>
-                            </div>
+                        <p class="theme-selector-hint">12 套主题：3 套文化材质 + 9 套 AI 拟人。每套有自己的描边、阴影、光泽与装饰语言，点一下即可全场切换</p>
+                        <div class="specimen-grid">
+                            <button type="button" class="specimen-card ${getV4Skin() === 'r-paper' ? 'is-active' : ''}" data-specimen="r-paper" data-v4skin-card="r-paper" onclick="pickV4Skin('r-paper')" aria-label="切换到 纸雕 · Papercut">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#F7F3EA 50%,#B05524 50%)"></span>纸雕 · Papercut</span>
+                                    <span class="specimen-sub">四层纸雕景深 · 暖象牙背光</span>
+                                </span>
+                            </button>
+                            <button type="button" class="specimen-card ${getV4Skin() === 'r1-song' ? 'is-active' : ''}" data-specimen="r1-song" data-v4skin-card="r1-song" onclick="pickV4Skin('r1-song')" aria-label="切换到 宋韵 · Song">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#F3F0E6 50%,#2E634B 50%)"></span>宋韵 · Song</span>
+                                    <span class="specimen-sub">宣纸层叠 · 汝窑天青 · 朱砂</span>
+                                </span>
+                            </button>
+                            <button type="button" class="specimen-card ${getV4Skin() === 'r3-mucha' ? 'is-active' : ''}" data-specimen="r3-mucha" data-v4skin-card="r3-mucha" onclick="pickV4Skin('r3-mucha')" aria-label="切换到 慕夏 · Mucha">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#F4EEE1 50%,#9E4B40 50%)"></span>慕夏 · Mucha</span>
+                                    <span class="specimen-sub">羊皮纸鸢尾拱券 · 鎏金珐琅</span>
+                                </span>
+                            </button>
+                            <button type="button" class="specimen-card ${getV4Skin() === 'm1-deepseek' ? 'is-active' : ''}" data-specimen="m1-deepseek" data-v4skin-card="m1-deepseek" onclick="pickV4Skin('m1-deepseek')" aria-label="切换到 DeepSeek · 深海鲸鱼女仆">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#0E172A 50%,#6E98F2 50%)"></span>DeepSeek · 深海鲸鱼女仆</span>
+                                    <span class="specimen-sub">深海靛蓝 · 瓷白蕾丝 · 贝母</span>
+                                </span>
+                            </button>
+                            <button type="button" class="specimen-card ${getV4Skin() === 'm2-gpt' ? 'is-active' : ''}" data-specimen="m2-gpt" data-v4skin-card="m2-gpt" onclick="pickV4Skin('m2-gpt')" aria-label="切换到 GPT · 圣洁白龙少女">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#F9FAFE 50%,#4A69D4 50%)"></span>GPT · 圣洁白龙少女</span>
+                                    <span class="specimen-sub">纯雪白瓷 · 珠光银紫 · 霜蓝</span>
+                                </span>
+                            </button>
+                            <button type="button" class="specimen-card ${getV4Skin() === 'm3-claude' ? 'is-active' : ''}" data-specimen="m3-claude" data-v4skin-card="m3-claude" onclick="pickV4Skin('m3-claude')" aria-label="切换到 Claude · 古典图书馆星芒">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#FBF6EE 50%,#B54E22 50%)"></span>Claude · 古典图书馆星芒</span>
+                                    <span class="specimen-sub">暖奶油棉纸 · 焦糖陶土 · 金星芒</span>
+                                </span>
+                            </button>
+                            <button type="button" class="specimen-card ${getV4Skin() === 'm4-gemini' ? 'is-active' : ''}" data-specimen="m4-gemini" data-v4skin-card="m4-gemini" onclick="pickV4Skin('m4-gemini')" aria-label="切换到 Gemini · 双子星幻彩棱镜">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#121028 50%,#A698FF 50%)"></span>Gemini · 双子星幻彩棱镜</span>
+                                    <span class="specimen-sub">暮夜靛蓝 · 玫金异色 · 二向色</span>
+                                </span>
+                            </button>
+                            <button type="button" class="specimen-card ${getV4Skin() === 'm5-grok' ? 'is-active' : ''}" data-specimen="m5-grok" data-v4skin-card="m5-grok" onclick="pickV4Skin('m5-grok')" aria-label="切换到 Grok · 哥特暗红女皇">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#0D090B 50%,#E0485A 50%)"></span>Grok · 哥特暗红女皇</span>
+                                    <span class="specimen-sub">曜石黑绒 · 绯红彩窗 · 做旧古金</span>
+                                </span>
+                            </button>
+                            <button type="button" class="specimen-card ${getV4Skin() === 'm6-kimi' ? 'is-active' : ''}" data-specimen="m6-kimi" data-v4skin-card="m6-kimi" onclick="pickV4Skin('m6-kimi')" aria-label="切换到 Kimi · 月之暗面星辰乐师">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#0A1020 50%,#74B4FF 50%)"></span>Kimi · 月之暗面星辰乐师</span>
+                                    <span class="specimen-sub">深午夜蓝 · 瓷白蕾丝 · 银色谱线</span>
+                                </span>
+                            </button>
+                            <button type="button" class="specimen-card ${getV4Skin() === 'm7-qwen' ? 'is-active' : ''}" data-specimen="m7-qwen" data-v4skin-card="m7-qwen" onclick="pickV4Skin('m7-qwen')" aria-label="切换到 Qwen · 丁香绫罗与折扇">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#F6F3EE 50%,#495CC7 50%)"></span>Qwen · 丁香绫罗与折扇</span>
+                                    <span class="specimen-sub">丝帛象牙白 · 长春花蓝紫 · 祥云</span>
+                                </span>
+                            </button>
+                            <button type="button" class="specimen-card ${getV4Skin() === 'm8-glm' ? 'is-active' : ''}" data-specimen="m8-glm" data-v4skin-card="m8-glm" onclick="pickV4Skin('m8-glm')" aria-label="切换到 GLM · 午夜学术黑猫">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#F2F4F8 50%,#2156E0 50%)"></span>GLM · 午夜学术黑猫</span>
+                                    <span class="specimen-sub">纯白与曜石学院风 · 电光蓝宝菱</span>
+                                </span>
+                            </button>
+                            <button type="button" class="specimen-card ${getV4Skin() === 'm9-minimax' ? 'is-active' : ''}" data-specimen="m9-minimax" data-v4skin-card="m9-minimax" onclick="pickV4Skin('m9-minimax')" aria-label="切换到 MiniMax · 珊瑚海螺导演工坊">
+                                <span class="specimen-art" aria-hidden="true"></span>
+                                <span class="specimen-active-pill">使用中</span>
+                                <span class="specimen-scrim">
+                                    <span class="specimen-title"><span class="specimen-dot" style="background:linear-gradient(135deg,#FAF4F0 50%,#C4454D 50%)"></span>MiniMax · 珊瑚海螺导演工坊</span>
+                                    <span class="specimen-sub">演播室暖白 · 珊瑚桃粉 · 场记板</span>
+                                </span>
+                            </button>
                         </div>
                     </div>
 
@@ -19019,7 +19090,10 @@ function toggleDarkMode() {
        之外的第 5 种观感。现在统一走 setV4Skin，由 applyV4Skin 同步 body.dark 与按钮文案。 */
     var toDark = !document.body.classList.contains('dark');
     if (typeof setV4Skin === 'function') {
-        setV4Skin(toDark ? 'matinee' : 'classic');
+        /* round192：明暗按钮不再等价于「夜/纸」两套皮肤 —— 12 套里暗色 4 套、
+           亮色 8 套。当前是暗色就回到纸雕母版，否则切到哥特古金。 */
+        var target = document.body.classList.contains('dark') ? 'r-paper' : 'm5-grok';
+        setV4Skin(target);
         if (currentView === 'settings' && typeof renderSettings === 'function') {
             try { renderSettings(); } catch (e) { }
         }
@@ -19056,16 +19130,48 @@ var V4_SKIN_KEY = 'v4Skin';
      matinee = 夜 · Night（暖黑 + 纸白 + 琥珀）
    aurora / ambient 下线：它们是另一套语法（紫蓝极光 / 中性炭黑），
    且组件级硬编码没跟上（统计条写死橙色、告警条写死暖橙），留 4 套等于每个组件写 4 遍。 */
-var V4_SKINS = ['classic', 'matinee', 'whale', 'ink', 'amis'];
+/* round192：主题体系换成 ORIKA 12 套（原生只保留「纸」）。
+   12 套 = 3 套文化材质（纸雕 / 宋韵 / 慕夏）+ 9 套 AI 拟人。
+   旧 5 套全部下线，映射见 V4_SKIN_ALIAS —— 老用户不会掉回默认，而是落到
+   气质最接近的新主题，避免「升级后界面变了个样」。 */
+var V4_SKINS = [
+    'r-paper', 'r1-song', 'r3-mucha',
+    'm1-deepseek', 'm2-gpt', 'm3-claude', 'm4-gemini', 'm5-grok',
+    'm6-kimi', 'm7-qwen', 'm8-glm', 'm9-minimax'
+];
 var V4_SKIN_NAMES = {
-    classic: '纸 · Paper',
-    matinee: '夜 · Night',
-    whale: '鲸 · Deep Whale',
-    ink: '墨 · Ink',
-    amis: '爱弥斯 · Amis'
+    'r-paper': '纸雕 · Papercut',
+    'r1-song': '宋韵 · Song',
+    'r3-mucha': '慕夏 · Mucha',
+    'm1-deepseek': 'DeepSeek · 深海鲸鱼女仆',
+    'm2-gpt': 'GPT · 圣洁白龙少女',
+    'm3-claude': 'Claude · 古典图书馆星芒',
+    'm4-gemini': 'Gemini · 双子星幻彩棱镜',
+    'm5-grok': 'Grok · 哥特暗红女皇',
+    'm6-kimi': 'Kimi · 月之暗面星辰乐师',
+    'm7-qwen': 'Qwen · 丁香绫罗与折扇',
+    'm8-glm': 'GLM · 午夜学术黑猫',
+    'm9-minimax': 'MiniMax · 珊瑚海螺导演工坊'
 };
-/* 老用户的偏好平滑迁移：两套已下线的暗色皮肤都落到「夜」 */
-var V4_SKIN_ALIAS = { aurora: 'matinee', ambient: 'matinee' };
+/* 主题的明暗归属。暗色主题要挂 body.dark —— 应用里 165 条规则依赖它。 */
+var V4_SKIN_DARK = { 'm1-deepseek': 1, 'm4-gemini': 1, 'm5-grok': 1, 'm6-kimi': 1 };
+
+/* 老用户的偏好平滑迁移：
+     classic(纸)     → r-paper    同是奶油纸底，最接近
+     matinee(夜)     → m5-grok    同是深色 + 古金强调
+     whale(深海)     → m1-deepseek 同是深海靛蓝 + 鲸鱼娘
+     ink(墨)         → r3-mucha   同为东方/复古暖调，避免直接掉进纯黑
+     amis(暖书房)    → m9-minimax 同为暖白 + 珊瑚粉陪伴
+   aurora / ambient 是更早下线的两套，一并落到 m5-grok。 */
+var V4_SKIN_ALIAS = {
+    classic: 'r-paper',
+    matinee: 'm5-grok',
+    whale: 'm1-deepseek',
+    ink: 'r3-mucha',
+    amis: 'm9-minimax',
+    aurora: 'm5-grok',
+    ambient: 'm5-grok'
+};
 
 function getV4Skin() {
     try {
@@ -19074,9 +19180,9 @@ function getV4Skin() {
             v = V4_SKIN_ALIAS[v];
             try { localStorage.setItem(V4_SKIN_KEY, v); } catch (e2) { }
         }
-        return V4_SKINS.indexOf(v) >= 0 ? v : 'classic';
+        return V4_SKINS.indexOf(v) >= 0 ? v : 'r-paper';
     } catch (e) {
-        return 'classic';
+        return 'r-paper';
     }
 }
 
@@ -19109,9 +19215,11 @@ function applyAmbientGlow(root) {
 }
 
 function applyV4Skin(skin) {
-    if (V4_SKINS.indexOf(skin) < 0) skin = 'classic';
+    if (V4_SKINS.indexOf(skin) < 0) skin = 'r-paper';
     document.documentElement.setAttribute('data-v4skin', skin);
-    document.body.classList.toggle('skin-whale', skin === 'whale');
+    /* 鲸鱼环境层只属于旧的「鲸」皮肤；新主题里 m1-deepseek 虽然也是鲸鱼娘，
+       但它走的是 ORIKA 自己的材质层，不再叠一层旧粒子，否则两种语言打架。 */
+    document.body.classList.toggle('skin-whale', false);
 
     /* round115：皮肤与明暗绑定。
        实测发现 matinee 默认是**浅色暖纸**（theme-matinee.css 的 body:not(.dark) 分支），
@@ -19119,7 +19227,7 @@ function applyV4Skin(skin) {
        否则点「夜」看到的还是浅色，用户会以为没生效。 */
     /* round153：whale 是深海暗场，同样挂 .dark；它自己的深海令牌在
        round153-whale-theme.css 里以 html[data-v4skin="whale"] 覆盖。 */
-    var wantDark = (skin === 'matinee' || skin === 'whale' || skin === 'ink' || skin === 'amis');
+    var wantDark = !!V4_SKIN_DARK[skin];
     document.body.classList.toggle('dark', wantDark);
     try { localStorage.setItem('darkMode', wantDark ? 'true' : 'false'); } catch (e) { }
     var tb = document.getElementById('themeToggle');
@@ -19188,42 +19296,41 @@ function applyWhaleSkinBits(skin) {
         _whaleAmbience = null;
     }
 
-    /* round159：纸 / 夜也各有自己的拟人形象，和鲸鱼娘共用同一位看板娘的位置。 */
+    /* round159：纸 / 夜也各有自己的拟人形象，和鲸鱼娘共用同一位看板娘的位置。
+       round192：12 套主题里只有 3 套文化材质主题（纸雕 / 宋韵 / 慕夏）沿用旧立绘位；
+       9 套 AI 拟人主题由 ORIKA 组件库的 .cv-companion-* 自己出角色位，
+       这里必须留空，否则旧的 webp 会盖在新材质上。 */
     var themeArt = {
-        classic: '/img/paper/closeup-v2.webp',
-        matinee: '/img/night/closeup-v2.webp',
-        whale: '/img/whale/closeup-v3.webp',
-        ink: '/img/ink/closeup-1.webp',
-        amis: '/img/amis/closeup-1.webp'
+        'r-paper': '/img/paper/closeup-v2.webp'
     };
+    /* round192：只有还在用旧立绘位的主题才动看板娘。
+       新主题的陪伴角色由 ORIKA 的 .cv-companion-* 提供，这里若强行写
+       img/mascot.png，会把新主题的角色位盖成一张旧图。 */
     var mascot = document.getElementById('homeMascotStatic');
-    if (mascot) mascot.src = themeArt[skin] || 'img/mascot.png';
+    if (mascot && themeArt[skin]) mascot.src = themeArt[skin];
 
     var customIdle = !!(animState && animState.urls && animState.urls.idle
         && String(animState.urls.idle).indexOf('/custom/') === 0);
     document.body.classList.toggle('persona-static', !!themeArt[skin] && !customIdle);
 
     pickThemeHero(skin, false);
-    applyInkCloseup();
-    startHeroRotation();
+    /* 墨色特写与首屏轮换都只服务 r-paper，其余主题跳过，
+       否则会在新主题上留下旧墨图变量与 90 秒一次的空轮询。 */
+    if (themeArt[skin]) {
+        applyInkCloseup();
+        startHeroRotation();
+    }
 }
 
 /* round163：每个主题 3 张首屏图，进入/切换主题随机取一张，之后每 90 秒淡入换一张。 */
+/* round192：首屏大图轮换只服务「纸雕」一套 —— 它是唯一保留旧首屏结构的主题。
+   其余 11 套的首屏主视觉由 ORIKA 的 .cv-page-header / .cv-specimen-* 承担，
+   不再复用这 5 张按旧皮肤拍摄的图（它们的配色与新色板冲突）。 */
 var V4_HERO_ART = {
-    classic: ['/img/paper/hero-1.webp', '/img/paper/hero-2.webp', '/img/paper/hero-3.webp'],
-    matinee: ['/img/night/hero-1.webp', '/img/night/hero-2.webp', '/img/night/hero-3.webp'],
-    /* 鲸鱼娘其余三张都是暖红宫墙场景，和深海色板相冲；只保留水下书房这一张，
-       身份统一，也避免每 90 秒换回一张「另一个季节」的图。 */
-    whale: ['/img/whale/hero-v2.webp'],
-    ink: ['/img/ink/hero-1.webp', '/img/ink/hero-2.webp', '/img/ink/hero-3.webp'],
-    amis: ['/img/amis/hero-1.webp', '/img/amis/hero-2.webp', '/img/amis/hero-3.webp']
+    'r-paper': ['/img/paper/hero-1.webp', '/img/paper/hero-2.webp', '/img/paper/hero-3.webp']
 };
 var V4_HERO_SEL = {
-    classic: '.pp-hero .th-hero-art',
-    matinee: '.nt-hero .th-hero-art',
-    whale: '.wh-hero-art',
-    ink: '.ik-hero .th-hero-art',
-    amis: '.am-hero .th-hero-art'
+    'r-paper': '.pp-hero .th-hero-art'
 };
 var V4_INK_CLOSEUPS = ['/img/ink/closeup-1.webp', '/img/ink/closeup-2.webp'];
 var _heroRotateTimer = null;
@@ -19317,10 +19424,22 @@ function pickV4Skin(skin) {
     syncThemeCards(skin);
 }
 
-/* 同步设置页主题卡片的选中态（active + 提示当前生效的是哪一个） */
+/* 同步设置页主题卡片的选中态。
+   round192：卡片从 5 张 .theme-card 换成 12 张 .specimen-card（ORIKA 交付的
+   纯 CSS 标本卡），两套类名都在这里一起处理，避免顶栏圆点切了、设置页没跟上。 */
 function syncThemeCards(skin) {
     document.querySelectorAll('.theme-card[data-v4skin]').forEach(function (card) {
         card.classList.toggle('active', card.dataset.v4skin === skin);
+    });
+    document.querySelectorAll('.specimen-card[data-v4skin-card]').forEach(function (card) {
+        var on = card.getAttribute('data-v4skin-card') === skin;
+        card.classList.toggle('is-active', on);
+        card.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('.v4-skin-btn[data-skin]').forEach(function (btn) {
+        var on = btn.dataset.skin === skin;
+        btn.classList.toggle('on', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
 }
 

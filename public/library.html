@@ -226,6 +226,14 @@
     <link rel="stylesheet" href="css/palette.css">
     <!-- ★ v8 接入：色板提案（data-v4skin 兼容映射）+ 图标分件三态动效 -->
     <link rel="stylesheet" href="css/palette-v8.css">
+    <!-- ★ ORIKA 12 套主题：令牌契约 → 应用令牌桥接 → 组件库
+         顺序不可换：tokens 定义语义值，bridge 把它们接到应用变量名上，
+         components 只消费变量。三者都在 palette-v8 之后，才能覆盖旧皮肤。 -->
+    <link rel="stylesheet" href="css/orika-tokens-v2.css">
+    <link rel="stylesheet" href="css/orika-bridge.css">
+    <link rel="stylesheet" href="css/orika-components-v2.css">
+    <!-- 本地修正：交付件按演示尺寸设计，真实界面里的文字截断 / 圆点间距 / 网格断点 -->
+    <link rel="stylesheet" href="css/orika-overrides.css">
     <link rel="stylesheet" href="css/icon-motion.css">
     <!-- v6.9.2 P1：播放器 v2（主题令牌 / 自定义控制条 / 浮窗 / 选集抽屉） -->
     <link rel="stylesheet" href="css/player-v2.css">
@@ -351,12 +359,21 @@
                             <strong>界面风格</strong>
                             <p>皮肤只改变氛围，不改变操作习惯。</p>
                         </div>
-                        <div class="v4-skin-switch" id="v4SkinSwitch" role="group" aria-label="界面风格">
-                            <button class="v4-skin-btn" data-skin="classic" data-short="纸" data-label="纸 · Paper" onclick="setV4Skin('classic')" aria-label="纸风格"><span class="v4-dot"></span><span>纸</span></button>
-                            <button class="v4-skin-btn" data-skin="matinee" data-short="夜" data-label="夜 · Night" onclick="setV4Skin('matinee')" aria-label="夜风格"><span class="v4-dot"></span><span>夜</span></button>
-                            <button class="v4-skin-btn" data-skin="whale" data-short="鲸" data-label="鲸 · Deep Whale" onclick="setV4Skin('whale')" aria-label="鲸鱼娘主题"><span class="v4-dot"></span><span>鲸</span></button>
-                            <button class="v4-skin-btn" data-skin="ink" data-short="墨" data-label="墨 · Ink" onclick="setV4Skin('ink')" aria-label="墨色档案主题"><span class="v4-dot"></span><span>墨</span></button>
-                            <button class="v4-skin-btn" data-skin="amis" data-short="弥" data-label="爱弥斯 · Amis" onclick="setV4Skin('amis')" aria-label="爱弥斯主题"><span class="v4-dot"></span><span>弥</span></button>
+                        <!-- round192：12 套 ORIKA 主题。顶栏只放圆点，完整信息在设置页标本卡。
+                             圆点用主题自己的主色/强调色做双色渐变，切过去之前就能看出气质。 -->
+                        <div class="v4-skin-switch" id="v4SkinSwitch" role="group" aria-label="界面主题">
+                            <button class="v4-skin-btn" data-skin="r-paper" data-short="纸" data-label="纸雕 · Papercut" onclick="setV4Skin('r-paper')" aria-label="纸雕主题" title="纸雕 · Papercut"><span class="v4-dot" style="background:linear-gradient(135deg,#F7F3EA 50%,#B05524 50%)"></span><span>纸</span></button>
+                            <button class="v4-skin-btn" data-skin="r1-song" data-short="宋" data-label="宋韵 · Song" onclick="setV4Skin('r1-song')" aria-label="宋韵主题" title="宋韵 · Song"><span class="v4-dot" style="background:linear-gradient(135deg,#F3F0E6 50%,#2E634B 50%)"></span><span>宋</span></button>
+                            <button class="v4-skin-btn" data-skin="r3-mucha" data-short="慕" data-label="慕夏 · Mucha" onclick="setV4Skin('r3-mucha')" aria-label="慕夏主题" title="慕夏 · Mucha"><span class="v4-dot" style="background:linear-gradient(135deg,#F4EEE1 50%,#9E4B40 50%)"></span><span>慕</span></button>
+                            <button class="v4-skin-btn" data-skin="m1-deepseek" data-short="深" data-label="DeepSeek · 深海鲸鱼女仆" onclick="setV4Skin('m1-deepseek')" aria-label="DeepSeek 深海主题" title="DeepSeek · 深海鲸鱼女仆"><span class="v4-dot" style="background:linear-gradient(135deg,#0E172A 50%,#6E98F2 50%)"></span><span>深</span></button>
+                            <button class="v4-skin-btn" data-skin="m2-gpt" data-short="龙" data-label="GPT · 圣洁白龙少女" onclick="setV4Skin('m2-gpt')" aria-label="GPT 白龙主题" title="GPT · 圣洁白龙少女"><span class="v4-dot" style="background:linear-gradient(135deg,#F9FAFE 50%,#4A69D4 50%)"></span><span>龙</span></button>
+                            <button class="v4-skin-btn" data-skin="m3-claude" data-short="古" data-label="Claude · 古典图书馆星芒" onclick="setV4Skin('m3-claude')" aria-label="Claude 古典主题" title="Claude · 古典图书馆星芒"><span class="v4-dot" style="background:linear-gradient(135deg,#FBF6EE 50%,#B54E22 50%)"></span><span>古</span></button>
+                            <button class="v4-skin-btn" data-skin="m4-gemini" data-short="棱" data-label="Gemini · 双子星幻彩棱镜" onclick="setV4Skin('m4-gemini')" aria-label="Gemini 棱镜主题" title="Gemini · 双子星幻彩棱镜"><span class="v4-dot" style="background:linear-gradient(135deg,#121028 50%,#A698FF 50%)"></span><span>棱</span></button>
+                            <button class="v4-skin-btn" data-skin="m5-grok" data-short="哥" data-label="Grok · 哥特暗红女皇" onclick="setV4Skin('m5-grok')" aria-label="Grok 哥特主题" title="Grok · 哥特暗红女皇"><span class="v4-dot" style="background:linear-gradient(135deg,#0D090B 50%,#E0485A 50%)"></span><span>哥</span></button>
+                            <button class="v4-skin-btn" data-skin="m6-kimi" data-short="月" data-label="Kimi · 月之暗面星辰乐师" onclick="setV4Skin('m6-kimi')" aria-label="Kimi 月面主题" title="Kimi · 月之暗面星辰乐师"><span class="v4-dot" style="background:linear-gradient(135deg,#0A1020 50%,#74B4FF 50%)"></span><span>月</span></button>
+                            <button class="v4-skin-btn" data-skin="m7-qwen" data-short="绫" data-label="Qwen · 丁香绫罗与折扇" onclick="setV4Skin('m7-qwen')" aria-label="Qwen 绫罗主题" title="Qwen · 丁香绫罗与折扇"><span class="v4-dot" style="background:linear-gradient(135deg,#F6F3EE 50%,#495CC7 50%)"></span><span>绫</span></button>
+                            <button class="v4-skin-btn" data-skin="m8-glm" data-short="院" data-label="GLM · 午夜学术黑猫" onclick="setV4Skin('m8-glm')" aria-label="GLM 学院主题" title="GLM · 午夜学术黑猫"><span class="v4-dot" style="background:linear-gradient(135deg,#F2F4F8 50%,#2156E0 50%)"></span><span>院</span></button>
+                            <button class="v4-skin-btn" data-skin="m9-minimax" data-short="螺" data-label="MiniMax · 珊瑚海螺导演工坊" onclick="setV4Skin('m9-minimax')" aria-label="MiniMax 海螺主题" title="MiniMax · 珊瑚海螺导演工坊"><span class="v4-dot" style="background:linear-gradient(135deg,#FAF4F0 50%,#C4454D 50%)"></span><span>螺</span></button>
                         </div>
                     </div>
 
