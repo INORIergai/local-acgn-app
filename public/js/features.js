@@ -496,7 +496,7 @@
                 <div class="annual-bento-hero">
                     <div class="abh-head">
                         <div>
-                            <div class="abh-kicker">CINEMA VAULT · ANNUAL WRAPPED</div>
+                            <div class="abh-kicker">ORIKA · ANNUAL WRAPPED</div>
                             <h2 class="abh-title">${annualYear} 年度光影纪事</h2>
                             <p class="abh-subtitle">回溯你在光影与画卷中度过的每一刻珍贵时光</p>
                         </div>

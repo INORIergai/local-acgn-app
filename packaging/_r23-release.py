@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.51'
-TAG = 'v6.9.51'
+VER = '6.9.52'
+TAG = 'v6.9.52'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,39 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v6.9.52 · 更名为 ORIKA · 本地 ACGN 典藏库
+
+**界面层的品牌名换了。** 原来的「午夜场 / CINEMA VAULT」改为
+「**ORIKA / 本地 ACGN 典藏库**」——取自 ORIKA 设计体系的正式命名。
+
+### 改到的地方
+
+- **顶栏品牌区**：主标题 ORIKA + 副标「本地 ACGN 典藏库」
+- **浏览器标签标题**：主应用、登录页、三个阅读器、独立播放、设备连接
+- **启动加载门**与**首启功能导览**
+- **访问口令弹窗**（含动态文案）
+- **登录页**标题与副标
+- **年度报告**页 kicker
+- **更新提示**弹窗标题
+- **移动端**短 Logo、splash 动画页
+
+顺手清掉了 `round191-skins.css` 里给顶栏副标追加英文后缀的旧规则 ——
+那些规则按已下线的皮肤 id 匹配，留着会把副标拼成怪名字。
+
+### 刻意没改的地方
+
+| 项目 | 保持 | 原因 |
+| :--- | :--- | :--- |
+| 安装包文件名 | `CinemaVault-Setup-*.exe` | 保持更新器与旧版兼容 |
+| productName | CinemaVault | 同上 |
+| 数据目录 | `AppData/Roaming/CinemaVault` | **改名会让 2.74 GB 海报缓存与库「消失」** |
+
+这是按你的选择「只改界面」执行的。如果以后要连系统名一起换，
+需要同时做数据目录迁移（把旧目录搬到新名字下），那是另一件事。
+
+> **升级提醒**：本版未改主进程，可直接走**增量热更新**（约 30 KB），
+> 也可以用全量安装包覆盖安装；`CinemaVault-Cache`（海报缓存与库）不会被删。
 
 ## v6.9.51 · 修复主题标本卡与主题圆点
 

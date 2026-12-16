@@ -594,7 +594,7 @@
 
     var logoEl = document.querySelector('.logo');
     var ORIG_LOGO = logoEl ? logoEl.textContent : '';
-    var SHORT_LOGO = '午夜场';
+    var SHORT_LOGO = 'ORIKA';
     function setLogo() {
         if (!logoEl) return;
         logoEl.textContent = MQ.matches ? SHORT_LOGO : ORIG_LOGO;

@@ -68,8 +68,8 @@ window.Gate = (function () {
                 <div class="r34-gate-teeth"></div>
                 <div class="r34-gate-body">
                     <div class="r34-gate-bulbs"><i></i><i></i><i></i></div>
-                    <h2 class="r34-gate-title" id="gateTitle">午夜场</h2>
-                    <div class="r34-gate-sub" id="gateSub">CINEMA VAULT · ADMIT ONE</div>
+                    <h2 class="r34-gate-title" id="gateTitle">ORIKA</h2>
+                    <div class="r34-gate-sub" id="gateSub">本地 ACGN 典藏库 · ADMIT ONE</div>
                     <label class="r34-gate-label" for="gatePwd" id="gateLabel">Access Password · 访问口令</label>
                     <input type="password" id="gatePwd" placeholder="••••••" autocomplete="current-password">
                     <div class="r34-gate-err" id="gateErr"></div>
@@ -173,8 +173,8 @@ window.Gate = (function () {
             sub.textContent = name + ' · LOCKED';
             hint.textContent = '该入口设置了独立密码，与主密码相互独立';
         } else {
-            title.textContent = '午夜场';
-            sub.textContent = 'CINEMA VAULT · ADMIT ONE';
+            title.textContent = 'ORIKA';
+            sub.textContent = '本地 ACGN 典藏库 · ADMIT ONE';
             hint.textContent = '该区域包含成人内容，验证后可访问全部影库';
         }
     }

@@ -97,7 +97,7 @@
         modal.innerHTML = [
             '<div class="cv-update-card">',
             '  <div class="cv-update-tag">🚀 发现安卓端新版</div>',
-            '  <div class="cv-update-title">Cinema Vault v' + data.version + '</div>',
+            '  <div class="cv-update-title">ORIKA v' + data.version + '</div>',
             '  <div class="cv-update-notes">' + (data.changelog || '多项体验与手势优化') + '</div>',
             '  <div class="cv-update-btns">',
             '    <button class="cv-btn-cancel" id="cvBtnLater">稍后再说</button>',

@@ -199,12 +199,10 @@ html body .theme-selector--specimen > .theme-card[data-v4skin="amis"] .thm-body 
    ============================================================================ */
 
 /* ---------- 公共：品牌副标自报家门（宽屏顶栏可见） ----------
-   CINEMA VAULT · NIGHT SHOW / DEEP WHALE / INK ARCHIVE / AMIS STUDY */
-html[data-v4skin="classic"] .brand-type small::after { content: " · PAPER ARCHIVE"; }
-html[data-v4skin="matinee"] .brand-type small::after { content: " · NIGHT SHOW"; }
-html[data-v4skin="whale"] .brand-type small::after { content: " · DEEP WHALE"; }
-html[data-v4skin="ink"] .brand-type small::after { content: " · INK ARCHIVE"; }
-html[data-v4skin="amis"] .brand-type small::after { content: " · AMIS STUDY"; }
+   ORIKA 品牌化后，副标固定为「本地 ACGN 典藏库」，
+   旧 5 套皮肤按 id 追加英文后缀的规则已全部失效（那些 id 已下线），
+   这里保留为空以说明为什么不再追加后缀。 */
+/* 12 套新主题不追加后缀：副标本身已是完整品牌名 */
 
 /* ---------- 纸张：铅字压痕 ---------- */
 html[data-v4skin="classic"] .settings-section-title::after,

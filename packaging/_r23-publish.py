@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.51'
+TAG = 'v6.9.52'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,24 +36,28 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.51：修复主题标本卡与主题圆点（V3 接入的回归）
+COMMIT_MSG = """v6.9.52：应用更名为 ORIKA · 本地 ACGN 典藏库
 
-- 修「设置页 12 张主题卡变成灰色空壳」：V3 接入时停用了
-  orika-components-v2.css（其 112 个 cv-* 类在真实 DOM 零引用），
-  但标本卡当时确实在用，40 条样式随之丢失 —— 卡片底色退回 rgb(240,240,240)，
-  主视觉宽度为 0。本版把标本卡样式按当前设计语言重做并恢复：
-  主视觉铺满、底部渐变承托文字、悬停微升、选中描边 +「使用中」徽章，
-  12 张卡的主视觉全部用纯 CSS 绘制（零图片、零 base64）。
-- 修「主题圆点宽高为 0 / 挤成一团」：V3 只给了容器 .v4-skin-switch 的样式，
-  按钮本身没有尺寸。原 theme-v4.css 的 .v4-skin-btn 又带 width:auto/height:28px
-  的 !important，且 shell-workspace 里还有一条 repeat(5) 的网格规则。
-  本版用同等特异性 + !important 覆盖，改成 3 列 × 4 行胶囊：
-  每个按钮 108×30，带双色圆点与主题单字，当前主题主色高亮。
-- 新增 orika-components-restore.css，排在样式链最末（overrides 之后），
-  确保这两块的最终形态由它决定。
-- 版本号抬到 6.9.51：本版**未改主进程**，可走增量热更新（payload 改动）。
+- 按用户确认，界面层品牌从「午夜场 / CINEMA VAULT」改为
+  「ORIKA / 本地 ACGN 典藏库」（取自 ORIKA 设计体系的正式命名）。
+- 覆盖位置：
+  · 顶栏品牌区（strong + small 副标）与隐藏 h1
+  · 浏览器标签标题（library / login / 三个阅读器 / player-window / connect）
+  · 启动加载门（boot-gate）与首启功能导览
+  · 访问口令弹窗（gate.js 的模板与动态文案两处）
+  · 登录页标题与副标、设备连接页文案
+  · 年度报告页 kicker（ORIKA · ANNUAL WRAPPED）
+  · 更新提示弹窗标题（ORIKA v…）
+  · 移动端短 Logo（SHORT_LOGO）
+  · splash 动画页标题
+- 清掉 round191-skins.css 里给顶栏副标追加英文后缀的旧规则
+  （那些规则按已下线的皮肤 id 匹配，且会把副标拼成怪名字）。
+- **系统层名字保持不变**（用户明确要求）：安装包仍为 CinemaVault-Setup、
+  productName 仍为 CinemaVault、数据目录仍是 AppData/Roaming/CinemaVault。
+  这是刻意保留——数据目录改名会让用户 2.74 GB 的海报缓存与库「消失」。
+- 版本号抬到 6.9.52：本版**未改主进程**，可走增量热更新（payload 改动）。
 
-版本：6.9.51
+版本：6.9.52
 
 
 以下为 6.9.47 的内容：
