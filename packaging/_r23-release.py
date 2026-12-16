@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.49'
-TAG = 'v6.9.49'
+VER = '6.9.50'
+TAG = 'v6.9.50'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,72 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v6.9.50 · 12 套主题升级到「形态级」
+
+**上一版只是换了颜色，这一版真的换了形态。**
+
+6.9.49 接入 12 套主题后，切换主题只能看到配色变化 —— 圆角、控件大小、间距全都一样。
+查下来有两个根因，这一版都修了。
+
+### 根因一：组件类与真实 DOM 脱节
+
+上一版接入的组件库用了 112 个 `cv-*` 虚构类名，在应用的 7 个 HTML 与 70 个 JS 模块中
+引用次数为 **0**。所以组件形态、材质、光影语言全都没变，只是它们引用的颜色变量变了。
+
+本版换成 `orika-real-dom-v3.css`，**100% 绑定真实类名**：`.movie-card`、`.btn*`、
+`.av-card`、`.player-progress*`、`.hcs-*`、`.home-chat-*`、`.settings-*`、`.stat-card` 等
+91 个类，覆盖真实 DOM。
+
+### 根因二：缺少形态与尺度令牌
+
+上一版 47 个令牌全是色彩材质。本版每套主题补到 **62 个**，新增 15 个形态令牌：
+
+| 维度 | 令牌 | 12 套之间的实测差异 |
+| :--- | :--- | :--- |
+| 圆角 | `--r-1` `--r-2` `--r-pill` | **11 种不同值**：哥特 2px 锐角 ↔ 白龙 16px 大圆角 |
+| 控件高度 | `--h-sm` `--h-md` `--h-lg` | 4 档：26px ↔ 29px |
+| 间距 | `--s-2` `--s-3` `--s-4` | 疏密有别，哥特/学院紧凑，慕夏宽裕 |
+| 字号 | `--t-title` `--t-head` | 7 种：21px ↔ 24px |
+| 字体 | `--font-display` | 衬线 / 无衬线 / 等宽三类各自分配 |
+| 悬停抬升 | `--card-lift` | 5 档：-2px ↔ -6px |
+| 缓动 | `--ease-theme` `--dur-theme` | 9 种曲线，150ms ↔ 320ms |
+
+**哥特（Grok）与学院（GLM）连胶囊按钮也切成方角**，真正「换语言」而不只是换色。
+
+### 修掉的一个隐蔽问题
+
+`round151-v5-edition.css` 里有一条规则：
+
+```css
+html:not([data-v4skin="matinee"]) body:not(.dark) .home-chat-card {
+  background: linear-gradient(rgba(252,249,242,.94), rgba(246,240,229,.96)) !important;
+}
+```
+
+它命中所有非「夜」主题，把 AI 工作台和今夜主映写死成暖黄渐变。结果 GPT（冷白瓷）、
+GLM（学院蓝白）这些冷色主题里，这两块仍是暖黄色，和整页明显冲突。
+本版把修正层提到样式链最末、特异性提到 `0,5,2` 后收回，改为令牌驱动。
+
+### 修掉一个布局 bug：首页 AI 对话框被无限拉长
+
+用户反馈「AI 对话框被无限拉长了，没有做视窗大小位置固定」。复现确认：
+
+- 注入 12 条消息后，AI 卡片 **287px → 1281px**，整个首页 **1150px → 2143px**；
+- 根因是 `round151-v5-edition.css` 里首页栅格用了
+  `grid-template-rows: auto minmax(440px, auto) auto` —— 中间行的上界是 `auto`，
+  意思是「内容多高就多高」，没有封顶；而消息区也没有独立滚动。
+
+修法：给这一行封上限（560px，矮屏 480px），让消息区自己滚动。
+现在 25 条长消息下卡片仍稳定在 560px，消息在内部滚动，输入区始终可见。
+
+### 全站统一
+
+7 个页面全部接入 V3：library / novel-reader / comic-reader / cloud-reader /
+player-window / login / connect。后三个原本缺 `data-v4skin`，本版补上主题跟随脚本。
+
+> **升级提醒**：本版未改主进程，可直接走**增量热更新**（约 0.5 MB），
+> 也可以用全量安装包覆盖安装；`CinemaVault-Cache`（海报缓存与库）不会被删。
 
 ## v6.9.49 · 12 套主题：从「换个底色」到「换一套语言」
 

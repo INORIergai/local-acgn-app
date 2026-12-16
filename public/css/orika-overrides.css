@@ -358,3 +358,179 @@ html[data-v4skin="m6-kimi"] body .av-card.text-only {
         color-mix(in srgb, var(--surface-1) 100%, transparent) 100%) !important;
     border: 1px solid var(--border-strong) !important;
 }
+
+
+/* ============================================================================
+   7. V3 未覆盖：亮色主题的「暖纸」硬编码
+   ----------------------------------------------------------------------------
+   round151-v5-edition.css 里有一组规则用 `html:not([data-v4skin="matinee"]) body:not(.dark)`
+   命中所有非「夜」皮肤，把 AI 工作台卡片、气泡、今夜主映写成固定的暖纸渐变：
+
+       background: linear-gradient(rgba(252,249,242,.94), rgba(246,240,229,.96))
+
+   这组规则特异性高于 V3 的 `html[data-v4skin] body .home-chat-card`，
+   于是 m2-gpt（冷白瓷）、m8-glm（学院白蓝）这些冷色亮主题里，
+   AI 卡片和主映区块仍然是暖黄色，与整页冷色冲突。
+
+   处理：对 8 套亮色主题用更高特异性 + !important 收回，改为令牌驱动。
+   ============================================================================ */
+
+html[data-v4skin="r-paper"][data-v4skin] body:not(.glass-off) .home-chat-card,
+html[data-v4skin="r1-song"][data-v4skin] body:not(.glass-off) .home-chat-card,
+html[data-v4skin="r3-mucha"][data-v4skin] body:not(.glass-off) .home-chat-card,
+html[data-v4skin="m2-gpt"][data-v4skin] body:not(.glass-off) .home-chat-card,
+html[data-v4skin="m3-claude"][data-v4skin] body:not(.glass-off) .home-chat-card,
+html[data-v4skin="m7-qwen"][data-v4skin] body:not(.glass-off) .home-chat-card,
+html[data-v4skin="m8-glm"][data-v4skin] body:not(.glass-off) .home-chat-card,
+html[data-v4skin="m9-minimax"][data-v4skin] body:not(.glass-off) .home-chat-card {
+    background: linear-gradient(180deg,
+        color-mix(in srgb, var(--surface-2) 94%, transparent),
+        color-mix(in srgb, var(--surface-1) 96%, transparent)) !important;
+    border: 1px solid var(--border) !important;
+    border-top: 2px solid var(--primary) !important;
+    color: var(--text) !important;
+}
+
+/* 今夜主映区块：同样是暖纸硬编码，一并收回 */
+html[data-v4skin="r-paper"] body .hcs-shell,
+html[data-v4skin="r1-song"] body .hcs-shell,
+html[data-v4skin="r3-mucha"] body .hcs-shell,
+html[data-v4skin="m2-gpt"] body .hcs-shell,
+html[data-v4skin="m3-claude"] body .hcs-shell,
+html[data-v4skin="m7-qwen"] body .hcs-shell,
+html[data-v4skin="m8-glm"] body .hcs-shell,
+html[data-v4skin="m9-minimax"] body .hcs-shell {
+    border: 1px solid var(--border-strong, var(--border)) !important;
+    background:
+        linear-gradient(135deg,
+            color-mix(in srgb, var(--surface-2) 96%, var(--primary) 4%) 0%,
+            color-mix(in srgb, var(--surface-1) 94%, var(--primary) 6%) 100%) !important;
+    box-shadow: var(--shadow-2), inset 0 1px 0 var(--specular) !important;
+    color: var(--text) !important;
+}
+
+/* 气泡与输入区同理 */
+html[data-v4skin="r-paper"] body .home-msg.ai .bubble,
+html[data-v4skin="r1-song"] body .home-msg.ai .bubble,
+html[data-v4skin="r3-mucha"] body .home-msg.ai .bubble,
+html[data-v4skin="m2-gpt"] body .home-msg.ai .bubble,
+html[data-v4skin="m3-claude"] body .home-msg.ai .bubble,
+html[data-v4skin="m7-qwen"] body .home-msg.ai .bubble,
+html[data-v4skin="m8-glm"] body .home-msg.ai .bubble,
+html[data-v4skin="m9-minimax"] body .home-msg.ai .bubble {
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+}
+html[data-v4skin="r-paper"] body .home-msg.user .bubble,
+html[data-v4skin="r1-song"] body .home-msg.user .bubble,
+html[data-v4skin="r3-mucha"] body .home-msg.user .bubble,
+html[data-v4skin="m2-gpt"] body .home-msg.user .bubble,
+html[data-v4skin="m3-claude"] body .home-msg.user .bubble,
+html[data-v4skin="m7-qwen"] body .home-msg.user .bubble,
+html[data-v4skin="m8-glm"] body .home-msg.user .bubble,
+html[data-v4skin="m9-minimax"] body .home-msg.user .bubble {
+    background: var(--primary) !important;
+    color: var(--on-primary) !important;
+    border-color: transparent !important;
+}
+html[data-v4skin="r-paper"] body .home-chat-input,
+html[data-v4skin="r1-song"] body .home-chat-input,
+html[data-v4skin="r3-mucha"] body .home-chat-input,
+html[data-v4skin="m2-gpt"] body .home-chat-input,
+html[data-v4skin="m3-claude"] body .home-chat-input,
+html[data-v4skin="m7-qwen"] body .home-chat-input,
+html[data-v4skin="m8-glm"] body .home-chat-input,
+html[data-v4skin="m9-minimax"] body .home-chat-input {
+    background: color-mix(in srgb, var(--surface-1) 80%, transparent) !important;
+    border-top: 1px solid var(--border) !important;
+}
+html[data-v4skin="r-paper"] body .home-chat-input textarea,
+html[data-v4skin="r1-song"] body .home-chat-input textarea,
+html[data-v4skin="r3-mucha"] body .home-chat-input textarea,
+html[data-v4skin="m2-gpt"] body .home-chat-input textarea,
+html[data-v4skin="m3-claude"] body .home-chat-input textarea,
+html[data-v4skin="m7-qwen"] body .home-chat-input textarea,
+html[data-v4skin="m8-glm"] body .home-chat-input textarea,
+html[data-v4skin="m9-minimax"] body .home-chat-input textarea {
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+}
+
+/* 快捷提示胶囊 */
+html[data-v4skin="r-paper"] body .hqp-pill,
+html[data-v4skin="r1-song"] body .hqp-pill,
+html[data-v4skin="r3-mucha"] body .hqp-pill,
+html[data-v4skin="m2-gpt"] body .hqp-pill,
+html[data-v4skin="m3-claude"] body .hqp-pill,
+html[data-v4skin="m7-qwen"] body .hqp-pill,
+html[data-v4skin="m8-glm"] body .hqp-pill,
+html[data-v4skin="m9-minimax"] body .hqp-pill {
+    background: var(--primary-soft) !important;
+    color: var(--primary) !important;
+    border-color: color-mix(in srgb, var(--primary) 30%, transparent) !important;
+}
+
+
+/* ============================================================================
+   8. 修「AI 工作台卡片被无限拉长」
+   ----------------------------------------------------------------------------
+   现象：首页 AI 对话卡片在消息变多时高度失控，把整个首页撑长
+        （实测注入 12 条消息后，卡片 287px → 1281px，首页 1150px → 2143px）。
+
+   根因：round151-v5-edition.css 里首页栅格用的是
+
+       grid-template-rows: auto minmax(440px, auto) auto;
+
+   中间行（AI 工作台 + 热度榜）的**上界是 auto** —— 意思是「内容多高就多高」，
+   没有封顶。而 .home-chat-card 又是 flex:1 且没有 max-height，
+   .home-chat-messages 也没有独立滚动，于是消息越多、卡片越高、整页越长。
+
+   修法：给这一行封一个上限（560px，约等于 900px 视口下的舒适高度），
+        并让消息区自己滚动。这样对话再长，卡片高度也稳定在视口内。
+   ============================================================================ */
+
+/* 8.1 栅格行封顶：中间行最高 560px */
+html body #homeView.active {
+    grid-template-rows: auto minmax(440px, 560px) auto !important;
+}
+
+/* 8.2 卡片本身允许收缩、且不超过行高 */
+html body .home-chat-card {
+    min-height: 0 !important;
+    max-height: 560px !important;
+}
+
+/* 8.3 消息区独立滚动 —— 这是关键：没有它，内容会把卡片顶大。
+       padding-bottom 留出快捷提示胶囊的高度，避免最后一条消息被盖住。 */
+html body .home-chat-messages {
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    padding-bottom: var(--s-4) !important;
+}
+
+/* 8.3.1 快捷提示条：固定在卡片底部之上，不参与消息滚动区 */
+html body .home-quick-prompts {
+    flex: 0 0 auto !important;
+    position: relative;
+    z-index: 2;
+    background: inherit;
+}
+
+/* 8.4 输入区不被挤压 */
+html body .home-chat-input {
+    flex: 0 0 auto !important;
+}
+
+/* 8.5 窄屏/矮屏进一步收紧，避免 560px 在小视口里过高 */
+@media (max-height: 800px) {
+    html body #homeView.active { grid-template-rows: auto minmax(400px, 480px) auto !important; }
+    html body .home-chat-card { max-height: 480px !important; }
+}
+@media (max-width: 860px) {
+    /* 手机端改为单列流式，卡片随内容自然高度，但仍限制消息区滚动 */
+    html body #homeView.active { grid-template-rows: auto auto auto !important; }
+    html body .home-chat-card { max-height: 70vh !important; }
+}

@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.49'
+TAG = 'v6.9.50'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,29 +36,31 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.49：12 套 ORIKA 主题（原生 5 套只留「纸」）
+COMMIT_MSG = """v6.9.50：12 套主题升级到「形态级」——不再只是换颜色
 
-- 主题体系换成 ORIKA 12 套：3 套文化材质（纸雕 / 宋韵 / 慕夏）+ 9 套 AI 拟人
-  （DeepSeek 深海鲸鱼女仆 / GPT 圣洁白龙少女 / Claude 古典图书馆星芒 /
-  Gemini 双子星幻彩棱镜 / Grok 哥特暗红女皇 / Kimi 月之暗面星辰乐师 /
-  Qwen 丁香绫罗与折扇 / GLM 午夜学术黑猫 / MiniMax 珊瑚海螺导演工坊）。
-  原生的 夜 / 鲸 / 墨 / 爱弥斯 下线，只保留「纸」，并以纸雕母版顶替。
-- 新增 4 层样式：orika-tokens-v2（12 套 × 45 项语义令牌）、
-  orika-bridge（把 ORIKA 的 45 个令牌接到应用实际消费的 300 个变量名上）、
-  orika-components-v2（6.A–6.P 十六组组件）、orika-overrides（本地修正）。
-- 修「暗色主题底色不生效」：style.css 里有一条历史规则 body.dark 把整套令牌
-  重定义在 body 上，特异性高于 html[data-v4skin]，导致 4 套暗色主题全部
-  显示成暖黑底。改为主题令牌在 html 与 body 两层同时给出。
-- 修「首页残留暖棕色」：round151-v5-edition.css 用 body.dark 给 AI 工作台 /
-  气泡 / 今夜主映 / 速查表写了一整套暖金材质（带 !important）。新主题一旦挂
-  body.dark 全部命中，用更高特异性收回，只覆盖颜色不动布局。
-- 设置页主题卡从 5 张换成 12 张纯 CSS 标本卡（零图片、零 base64），
-  并按真实界面调成 3 列 / 卡高 172px，保证中文主题名与两行副标题不截断。
-- 旧皮肤 id 平滑迁移：classic→纸雕、matinee→哥特、whale→深海、
-  ink→慕夏、amis→海螺，老用户不会掉回默认。三个阅读器页面同步迁移。
-- 版本号抬到 6.9.49：本版**未改主进程**，可走增量热更新（payload 改动）。
+- 根因修复：上一版（6.9.49）只把「颜色令牌」接进了应用，ORIKA 交付的
+  112 个 cv-* 组件在真实 DOM 中引用数为 0，所以 12 套主题看起来只是换底色。
+  本版换成 100% 绑定真实类名（.movie-card / .btn / .player-* / .hcs-* 等
+  91 个类）的 orika-real-dom-v3.css，形态差异真正落地。
+- 新增 15 个形态令牌（每套 62 个）：圆角 --r-1/--r-2/--r-pill、控件高度
+  --h-sm/--h-md/--h-lg、间距 --s-*、字号 --t-title/--t-head、字体
+  --font-display、悬停抬升 --card-lift、缓动 --ease-theme、时长 --dur-theme。
+  实测 12 套之间：圆角 11 种不同值（哥特 2px 锐角 ↔ 白龙 16px 大圆角）、
+  按钮高度 4 档、缓动 9 种、抬升 5 档。
+- 哥特（m5-grok）与学院（m8-glm）连胶囊也切成方角，真正「换语言」。
+- 修「亮色主题暖纸残留」：round151-v5-edition.css 用
+  html:not([data-v4skin="matinee"]) body:not(.dark) 把 AI 工作台与今夜主映
+  写死成暖黄渐变（带 !important，特异性 0,4,2）。冷色亮主题（GPT 白瓷 /
+  GLM 学院蓝）里这两块仍是暖黄，与整页冲突。修正层提到样式链最末并把
+  特异性提到 0,5,2 后收回，改为令牌驱动。
+- 七个页面全部接入 V3：library / novel-reader / comic-reader / cloud-reader /
+  player-window / login / connect。后三个原本缺 data-v4skin，本版补上
+  主题跟随脚本，全站统一。
+- 停用 V2 的 orika-tokens-v2.css 与 orika-components-v2.css（前者被 V3
+  完整包含，后者零引用），文件保留备查。
+- 版本号抬到 6.9.50：本版**未改主进程**，可走增量热更新（payload 改动）。
 
-版本：6.9.49
+版本：6.9.50
 
 
 以下为 6.9.47 的内容：

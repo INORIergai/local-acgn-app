@@ -1,0 +1,774 @@
+/*
+ * ORIKA × CinemaVault · 真实 DOM 全组件主题化样式层 (orika-real-dom-v3.css)
+ * 对应《CinemaVault 前端全景审计》P0–P3 任务：
+ *   - 100% 绑定 audit-data.json 中的真实应用类名，彻底消灭未接入的孤立类名；
+ *   - 零 HTML 结构改动，零 JS 改动，零外部 CDN，零 base64，零级联层规则；
+ *   - 放于 <head> 最末尾（紧跟 orika-tokens-v3.css 之后），利用 html[data-v4skin] body 权重压过 118 份历史样式。
+ */
+
+/* ==========================================================================
+   0. 全局底色、环境氛围与形态令牌生效层
+   ========================================================================== */
+html[data-v4skin] {
+  color-scheme: light;
+}
+html[data-v4skin="m1-deepseek"],
+html[data-v4skin="m4-gemini"],
+html[data-v4skin="m5-grok"],
+html[data-v4skin="m6-kimi"] {
+  color-scheme: dark;
+}
+
+html[data-v4skin] body {
+  background-color: var(--bg);
+  background-image: var(--ambient);
+  background-attachment: fixed;
+  color: var(--text);
+  transition: background-color 0.22s ease, color 0.18s ease;
+}
+
+html[data-v4skin] h1,
+html[data-v4skin] h2,
+html[data-v4skin] .toolbar-title,
+html[data-v4skin] .th-hero-title,
+html[data-v4skin] .settings-section-title {
+  font-family: var(--font-display);
+}
+
+/* ==========================================================================
+   1. 布局骨架（真实类名：.navbar / .sidebar / .nav-item / .toolbar / .shell-*）
+   ========================================================================== */
+html[data-v4skin] body .navbar {
+  background: var(--glass);
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+}
+html[data-v4skin] body .sidebar {
+  background: var(--surface-1);
+  border-right: 1px solid var(--border);
+}
+html[data-v4skin] body .sidebar-section {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: var(--s-2);
+  margin-bottom: var(--s-2);
+}
+html[data-v4skin] body .nav-item {
+  min-height: var(--h-md);
+  border-radius: var(--r-1);
+  color: var(--muted);
+  border: 1px solid transparent;
+  transition: background-color var(--dur-theme) var(--ease-theme),
+              color var(--dur-theme) var(--ease-theme),
+              border-color var(--dur-theme) var(--ease-theme),
+              transform var(--dur-theme) var(--ease-theme);
+}
+html[data-v4skin] body .nav-item:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+html[data-v4skin] body .nav-item.active,
+html[data-v4skin] body .nav-item.is-active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 34%, transparent);
+  font-weight: 600;
+}
+html[data-v4skin] body .toolbar {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  padding: var(--s-2) var(--s-3);
+}
+html[data-v4skin] body .toolbar-title {
+  font-size: var(--t-head);
+  color: var(--text);
+}
+html[data-v4skin] body .toolbar-count {
+  font-family: var(--font-num);
+  color: var(--muted);
+}
+html[data-v4skin] body .shell-primary-action,
+html[data-v4skin] body .shell-ai-action {
+  height: var(--h-md);
+  border-radius: var(--r-1);
+}
+
+/* 特定主题侧栏指示器形态差异 */
+html[data-v4skin="m5-grok"] body .nav-item.active,
+html[data-v4skin="m5-grok"] body .nav-item.is-active {
+  border-left: 3px solid var(--primary);
+  border-color: rgba(212, 168, 75, 0.45);
+}
+html[data-v4skin="m8-glm"] body .nav-item.active,
+html[data-v4skin="m8-glm"] body .nav-item.is-active {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+html[data-v4skin="m2-gpt"] body .nav-item.active,
+html[data-v4skin="m2-gpt"] body .nav-item.is-active,
+html[data-v4skin="m4-gemini"] body .nav-item.active,
+html[data-v4skin="m4-gemini"] body .nav-item.is-active {
+  border-radius: var(--r-pill);
+}
+
+/* ==========================================================================
+   2. 内容卡片 P1 核心（真实类名：.movie-card / .av-card / .movie-card-compact / .card-progress）
+   ========================================================================== */
+html[data-v4skin] body .movie-card,
+html[data-v4skin] body .av-card,
+html[data-v4skin] body .series-card {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
+  overflow: hidden;
+  transition: transform var(--dur-theme) var(--ease-theme),
+              box-shadow var(--dur-theme) ease,
+              border-color var(--dur-theme) ease,
+              background-color var(--dur-theme) ease;
+}
+html[data-v4skin] body .movie-card::before,
+html[data-v4skin] body .av-card::before,
+html[data-v4skin] body .movie-card::after,
+html[data-v4skin] body .av-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 2;
+}
+html[data-v4skin] body .movie-card:hover,
+html[data-v4skin] body .av-card:hover,
+html[data-v4skin] body .series-card:hover {
+  background: var(--card-hover);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-2);
+  transform: translateY(var(--card-lift));
+}
+html[data-v4skin] body .movie-card-compact {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-1);
+  box-shadow: var(--shadow-1);
+  transition: transform var(--dur-theme) var(--ease-theme), border-color var(--dur-theme) ease;
+}
+html[data-v4skin] body .movie-card-compact:hover {
+  border-color: var(--border-strong);
+  transform: translateX(3px);
+}
+html[data-v4skin] body .card-progress {
+  background: rgba(0, 0, 0, 0.34);
+  height: 4px;
+}
+html[data-v4skin] body .card-progress-fill {
+  background: var(--prog-grad);
+}
+html[data-v4skin] body .poster-overlay {
+  background: linear-gradient(180deg, transparent 42%, rgba(8, 10, 16, 0.84) 100%);
+}
+
+/* --- 12 套主题卡片独立物理语言（描边/阴影/光泽/层数/顶部或底部装饰） --- */
+/* 1. r-paper：四层纸雕错位叠影 + 象牙内高光 + 左上 45° 暖背光 */
+html[data-v4skin="r-paper"] body .movie-card,
+html[data-v4skin="r-paper"] body .av-card {
+  box-shadow: inset 0 1px 0 var(--specular),
+              0 1px 0 rgba(255, 253, 249, 0.92),
+              0 3px 0 -1px var(--surface-1),
+              0 6px 0 -2px rgba(62, 49, 36, 0.16),
+              var(--shadow-1);
+}
+html[data-v4skin="r-paper"] body .movie-card::before,
+html[data-v4skin="r-paper"] body .av-card::before {
+  background: linear-gradient(135deg, rgba(255, 250, 240, 0.44) 0%, transparent 48%);
+}
+
+/* 2. r1-song：青瓷釉口双框 + 宣纸顶光 + 右上朱砂印点 */
+html[data-v4skin="r1-song"] body .movie-card,
+html[data-v4skin="r1-song"] body .av-card {
+  box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--bg) 84%, transparent),
+              inset 0 0 0 4px color-mix(in srgb, var(--primary) 26%, transparent),
+              var(--shadow-1);
+}
+html[data-v4skin="r1-song"] body .movie-card::before,
+html[data-v4skin="r1-song"] body .av-card::before {
+  background:
+    radial-gradient(circle at calc(100% - 14px) 14px, rgba(176, 54, 42, 0.65) 0 3px, transparent 4px),
+    linear-gradient(180deg, rgba(255, 253, 248, 0.48) 0%, transparent 36%);
+}
+
+/* 3. r3-mucha：鎏金双线画框 + 橄榄内线 + 顶部拱形剧场暖光 */
+html[data-v4skin="r3-mucha"] body .movie-card,
+html[data-v4skin="r3-mucha"] body .av-card {
+  border-color: rgba(196, 155, 78, 0.62);
+  box-shadow: inset 0 0 0 2px var(--bg-elevated),
+              inset 0 0 0 3px color-mix(in srgb, var(--accent) 46%, transparent),
+              var(--shadow-1);
+}
+html[data-v4skin="r3-mucha"] body .movie-card::before,
+html[data-v4skin="r3-mucha"] body .av-card::before {
+  background: radial-gradient(ellipse 80% 42% at 50% 0%, rgba(201, 155, 65, 0.30), transparent 64%);
+}
+
+/* 4. m1-deepseek：深海玻璃 + 顶部瓷白蕾丝波点条 + 斜射海面波光 */
+html[data-v4skin="m1-deepseek"] body .movie-card,
+html[data-v4skin="m1-deepseek"] body .av-card {
+  box-shadow: inset 0 1px 0 rgba(220, 236, 255, 0.30), var(--shadow-1);
+}
+html[data-v4skin="m1-deepseek"] body .movie-card::before,
+html[data-v4skin="m1-deepseek"] body .av-card::before {
+  background:
+    repeating-linear-gradient(90deg, rgba(220, 236, 255, 0.38) 0 4px, transparent 4px 10px) top / 100% 2px no-repeat,
+    linear-gradient(135deg, rgba(110, 152, 242, 0.18) 0%, transparent 46%);
+}
+
+/* 5. m2-gpt：纯雪白瓷大圆角 + 珠光银紫内辉 */
+html[data-v4skin="m2-gpt"] body .movie-card,
+html[data-v4skin="m2-gpt"] body .av-card {
+  box-shadow: inset 0 1px 0 #FFFFFF,
+              inset 0 0 18px rgba(140, 154, 238, 0.16),
+              var(--shadow-1);
+}
+html[data-v4skin="m2-gpt"] body .movie-card::before,
+html[data-v4skin="m2-gpt"] body .av-card::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.70) 0%, rgba(156, 137, 232, 0.08) 42%, transparent 72%);
+}
+
+/* 6. m3-claude：精装典籍书脊左侧压痕 + 复古金内线 + 零炫光 */
+html[data-v4skin="m3-claude"] body .movie-card,
+html[data-v4skin="m3-claude"] body .av-card {
+  border-color: rgba(30, 28, 27, 0.24);
+  box-shadow: inset 4px 0 0 rgba(30, 28, 27, 0.16),
+              inset 0 0 0 1px rgba(200, 155, 84, 0.34),
+              var(--shadow-1);
+}
+html[data-v4skin="m3-claude"] body .movie-card::before,
+html[data-v4skin="m3-claude"] body .av-card::before {
+  background: none;
+}
+
+/* 7. m4-gemini：二向色水晶棱镜边 + 对角紫粉折射光 */
+html[data-v4skin="m4-gemini"] body .movie-card,
+html[data-v4skin="m4-gemini"] body .av-card {
+  border-width: 1.5px;
+  border-color: color-mix(in srgb, var(--primary) 54%, var(--accent));
+  box-shadow: inset 0 1px 0 rgba(255, 212, 244, 0.26), var(--shadow-1);
+}
+html[data-v4skin="m4-gemini"] body .movie-card::before,
+html[data-v4skin="m4-gemini"] body .av-card::before {
+  background: linear-gradient(135deg, rgba(166, 152, 255, 0.22) 0%, rgba(240, 138, 208, 0.14) 36%, transparent 64%);
+}
+
+/* 8. m5-grok：哥特厚重古金外框 + 绯红彩窗内框 + 垂光 */
+html[data-v4skin="m5-grok"] body .movie-card,
+html[data-v4skin="m5-grok"] body .av-card {
+  border-width: 1.5px;
+  border-color: rgba(217, 174, 82, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(224, 72, 90, 0.48), var(--shadow-1);
+}
+html[data-v4skin="m5-grok"] body .movie-card::before,
+html[data-v4skin="m5-grok"] body .av-card::before {
+  background: linear-gradient(180deg, rgba(224, 72, 90, 0.18) 0%, transparent 44%);
+}
+
+/* 9. m6-kimi：月夜玻璃 + 斜向三棱镜分光 + 底部钢琴黑白键条 */
+html[data-v4skin="m6-kimi"] body .movie-card,
+html[data-v4skin="m6-kimi"] body .av-card {
+  box-shadow: inset 0 1px 0 rgba(206, 224, 255, 0.28), var(--shadow-1);
+}
+html[data-v4skin="m6-kimi"] body .movie-card::before,
+html[data-v4skin="m6-kimi"] body .av-card::before {
+  background: linear-gradient(125deg,
+    transparent 32%,
+    rgba(116, 180, 255, 0.14) 44%,
+    rgba(210, 155, 255, 0.12) 50%,
+    rgba(74, 222, 152, 0.10) 56%,
+    transparent 68%);
+}
+html[data-v4skin="m6-kimi"] body .movie-card::after,
+html[data-v4skin="m6-kimi"] body .av-card::after {
+  background: repeating-linear-gradient(90deg, rgba(235, 242, 255, 0.42) 0 6px, rgba(13, 18, 36, 0.72) 6px 10px) bottom / 100% 3px no-repeat;
+}
+
+/* 10. m7-qwen：绫罗丝框 + 内层鎏金线 + 右上折扇弧光 */
+html[data-v4skin="m7-qwen"] body .movie-card,
+html[data-v4skin="m7-qwen"] body .av-card {
+  border-color: color-mix(in srgb, var(--primary) 38%, transparent);
+  box-shadow: inset 0 0 0 2px var(--bg-elevated),
+              inset 0 0 0 3px rgba(201, 161, 67, 0.38),
+              var(--shadow-1);
+}
+html[data-v4skin="m7-qwen"] body .movie-card::before,
+html[data-v4skin="m7-qwen"] body .av-card::before {
+  background: radial-gradient(circle at 100% 0%, rgba(110, 130, 229, 0.18), transparent 56%);
+}
+
+/* 11. m8-glm：高对比曜石黑 1.5px 框 + 顶部冷银横线 + 零多余渐变 */
+html[data-v4skin="m8-glm"] body .movie-card,
+html[data-v4skin="m8-glm"] body .av-card {
+  border-width: 1.5px;
+  border-color: rgba(20, 21, 26, 0.78);
+  box-shadow: inset 0 2px 0 rgba(33, 86, 224, 0.28), var(--shadow-1);
+}
+
+/* 12. m9-minimax：珊瑚粉 1.5px 框 + 顶部演播室场记板黑白斜纹 */
+html[data-v4skin="m9-minimax"] body .movie-card,
+html[data-v4skin="m9-minimax"] body .av-card {
+  border-width: 1.5px;
+  border-color: color-mix(in srgb, var(--primary) 48%, transparent);
+}
+html[data-v4skin="m9-minimax"] body .movie-card::after,
+html[data-v4skin="m9-minimax"] body .av-card::after {
+  background: repeating-linear-gradient(-45deg,
+    rgba(40, 34, 36, 0.80) 0 7px,
+    rgba(255, 251, 248, 0.94) 7px 14px) top / 100% 4px no-repeat;
+}
+
+/* ==========================================================================
+   3. 按钮体系 P1 核心（真实类名：.btn / .btn-primary / .btn-secondary / .btn-sm / .btn-danger / .btn-pill / .icon-button / .close-btn）
+   ========================================================================== */
+html[data-v4skin] body .btn,
+html[data-v4skin] body .btn-secondary,
+html[data-v4skin] body .btn-send {
+  height: var(--h-md);
+  border-radius: var(--r-1);
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  transition: transform var(--dur-theme) var(--ease-theme),
+              box-shadow var(--dur-theme) ease,
+              background-color var(--dur-theme) ease,
+              border-color var(--dur-theme) ease;
+}
+html[data-v4skin] body .btn:hover,
+html[data-v4skin] body .btn-secondary:hover {
+  background: var(--surface-3);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+html[data-v4skin] body .btn:active {
+  transform: translateY(1px) scale(0.98);
+}
+html[data-v4skin] body .btn-sm {
+  height: var(--h-sm);
+}
+html[data-v4skin] body .btn-primary,
+html[data-v4skin] body .btn-pill--primary {
+  background: var(--btn-bg);
+  color: var(--on-primary);
+  border-color: transparent;
+  box-shadow: var(--btn-glow);
+}
+html[data-v4skin] body .btn-primary:hover {
+  background: var(--primary-strong);
+}
+html[data-v4skin] body .btn-danger {
+  background: var(--danger);
+  color: var(--on-danger);
+  border-color: transparent;
+}
+html[data-v4skin] body .btn-pill,
+html[data-v4skin] body .btn-pill--neutral {
+  border-radius: var(--r-pill);
+}
+html[data-v4skin] body .icon-button,
+html[data-v4skin] body .close-btn {
+  border-radius: var(--r-1);
+  color: var(--muted);
+  border: 1px solid transparent;
+}
+html[data-v4skin] body .icon-button:hover,
+html[data-v4skin] body .close-btn:hover {
+  background: var(--surface-3);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+/* 按钮形态主题差异化 */
+html[data-v4skin="m5-grok"] body .btn-primary {
+  border: 1px solid rgba(217, 174, 82, 0.72);
+  letter-spacing: 0.04em;
+}
+html[data-v4skin="m8-glm"] body .btn {
+  border-width: 1.5px;
+  border-color: rgba(20, 21, 26, 0.72);
+}
+html[data-v4skin="m2-gpt"] body .btn-primary,
+html[data-v4skin="m4-gemini"] body .btn-primary,
+html[data-v4skin="m9-minimax"] body .btn-primary {
+  border-radius: var(--r-pill);
+}
+html[data-v4skin="r3-mucha"] body .btn-primary {
+  box-shadow: inset 0 0 0 1px rgba(255, 240, 200, 0.42), var(--btn-glow);
+}
+
+/* ==========================================================================
+   4. 表单与设置页 P2 核心（真实类名：.search-box / .select-input / .settings-* / .toggle-btn / range）
+   ========================================================================== */
+html[data-v4skin] body .search-box {
+  height: var(--h-md);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+html[data-v4skin] body .search-box:focus-within {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 22%, transparent);
+}
+html[data-v4skin] body .settings-input,
+html[data-v4skin] body .select-input,
+html[data-v4skin] body .search-sort-select {
+  height: var(--h-md);
+  border-radius: var(--r-1);
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+html[data-v4skin] body .settings-shell {
+  gap: var(--s-4);
+}
+html[data-v4skin] body .settings-nav {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  padding: var(--s-2);
+}
+html[data-v4skin] body .settings-nav-item {
+  min-height: var(--h-md);
+  border-radius: var(--r-1);
+  color: var(--muted);
+}
+html[data-v4skin] body .settings-nav-item.active,
+html[data-v4skin] body .settings-nav-item.is-active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+html[data-v4skin] body .settings-group,
+html[data-v4skin] body .settings-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
+}
+
+/* 12 套主题真实 .toggle-btn 开关材质（直接作用于应用现有 .toggle-btn） */
+html[data-v4skin] body .toggle-btn {
+  position: relative;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-1);
+  transition: background var(--dur-theme) var(--ease-theme), border-color var(--dur-theme) ease, box-shadow var(--dur-theme) ease;
+}
+html[data-v4skin] body .toggle-btn.active,
+html[data-v4skin] body .toggle-btn.on,
+html[data-v4skin] body .toggle-btn[aria-pressed="true"],
+html[data-v4skin] body .toggle-btn[aria-checked="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+html[data-v4skin="r-paper"] body .toggle-btn.on { background: linear-gradient(90deg, #B05524, #D98A46); box-shadow: 0 0 10px rgba(217, 138, 70, 0.38); }
+html[data-v4skin="r1-song"] body .toggle-btn.on { background: linear-gradient(90deg, #2E634B, #5C8E78); box-shadow: inset 0 0 0 2px rgba(250, 247, 240, 0.45); }
+html[data-v4skin="r3-mucha"] body .toggle-btn.on { background: linear-gradient(90deg, #5A7254, #9E4B40); border-color: #C99B41; }
+html[data-v4skin="m1-deepseek"] body .toggle-btn.on { background: linear-gradient(90deg, #3B66D6, #6E98F2); box-shadow: 0 0 12px rgba(110, 152, 242, 0.45); }
+html[data-v4skin="m2-gpt"] body .toggle-btn.on { background: linear-gradient(90deg, #4A69D4, #8D7AE6); box-shadow: 0 0 12px rgba(124, 95, 212, 0.35); }
+html[data-v4skin="m3-claude"] body .toggle-btn.on { background: #1E1C1B; border-color: #B54E22; box-shadow: inset 0 0 0 1px #C89B54; }
+html[data-v4skin="m4-gemini"] body .toggle-btn.on { background: linear-gradient(90deg, #8A7AF2, #F08AD0); box-shadow: 0 0 14px rgba(240, 138, 208, 0.42); }
+html[data-v4skin="m5-grok"] body .toggle-btn { border-radius: var(--r-1); border-color: rgba(217, 174, 82, 0.65); }
+html[data-v4skin="m5-grok"] body .toggle-btn.on { background: linear-gradient(90deg, #6E1420, #E0485A); }
+html[data-v4skin="m6-kimi"] body .toggle-btn.on { background: linear-gradient(90deg, #60A5FA, #A78BFA, #F472B6); }
+html[data-v4skin="m7-qwen"] body .toggle-btn.on { background: linear-gradient(90deg, #495CC7, #8896F2); border-color: #C9A143; }
+html[data-v4skin="m8-glm"] body .toggle-btn { border-radius: var(--r-1); border: 1.5px solid #14151A; }
+html[data-v4skin="m8-glm"] body .toggle-btn.on { background: #14151A; color: #FFFFFF; }
+html[data-v4skin="m9-minimax"] body .toggle-btn.on { background: repeating-linear-gradient(-45deg, #C4454D 0 6px, #F08C4B 6px 12px); border-color: #282224; }
+
+/* 12 套主题真实 range 滑块 */
+html[data-v4skin] body input[type="range"] {
+  accent-color: var(--primary);
+}
+
+/* ==========================================================================
+   5. 弹层系统（真实类名：.modal / .modal-content / .dialog）
+   ========================================================================== */
+html[data-v4skin] body .modal {
+  background: rgba(24, 20, 16, 0.38);
+  backdrop-filter: blur(8px);
+}
+html[data-v4skin="m1-deepseek"] body .modal,
+html[data-v4skin="m4-gemini"] body .modal,
+html[data-v4skin="m5-grok"] body .modal,
+html[data-v4skin="m6-kimi"] body .modal {
+  background: rgba(5, 7, 14, 0.70);
+  backdrop-filter: blur(12px);
+}
+html[data-v4skin] body .modal-content,
+html[data-v4skin] body .dialog {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-2);
+}
+
+/* ==========================================================================
+   6. 播放器控制条 P1 核心（真实类名：.player-modal / .player-head / .player-foot / .player-progress* / .ph-* / .pc-btn）
+   ========================================================================== */
+html[data-v4skin] body .player-modal {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-2);
+}
+html[data-v4skin] body .player-head,
+html[data-v4skin] body .player-foot {
+  background: var(--island-bg);
+  color: var(--island-text);
+  border-color: var(--border);
+  backdrop-filter: blur(14px);
+}
+html[data-v4skin] body .ph-avid {
+  font-family: var(--font-num);
+  background: var(--primary);
+  color: var(--on-primary);
+  border-radius: var(--r-1);
+}
+html[data-v4skin] body .player-progress {
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--border-strong) 45%, transparent);
+}
+html[data-v4skin] body .player-progress-fill {
+  background: var(--prog-grad);
+  border-radius: inherit;
+}
+html[data-v4skin] body .ph-btn,
+html[data-v4skin] body .pc-btn {
+  height: var(--h-sm);
+  border-radius: var(--r-1);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+html[data-v4skin] body .ph-btn:hover,
+html[data-v4skin] body .pc-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+html[data-v4skin] body .player-submenu,
+html[data-v4skin] body .player-playlist-drawer,
+html[data-v4skin] body .player-osd {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-2);
+}
+html[data-v4skin] body .source-item {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-1);
+}
+html[data-v4skin] body .source-item.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* ==========================================================================
+   7. 阅读器外壳 P2 核心（真实类名：.cr-v2 / .nr-* / .catalog-sidebar / .reader-toast + 严格隔离 .reader-prose）
+   ========================================================================== */
+html[data-v4skin] body .cr-v2,
+html[data-v4skin] body .catalog-sidebar,
+html[data-v4skin] body .settings-panel {
+  background: var(--surface-1);
+  color: var(--text);
+  border-color: var(--border);
+}
+html[data-v4skin] body .nr-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
+}
+html[data-v4skin] body .nr-btn,
+html[data-v4skin] body .nr-tab,
+html[data-v4skin] body .nr-chip {
+  border-radius: var(--r-1);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+html[data-v4skin] body .nr-tab.active {
+  background: var(--primary);
+  color: var(--on-primary);
+  border-color: transparent;
+}
+html[data-v4skin] body .progress-bar {
+  background: var(--prog-grad);
+  border-radius: var(--r-pill);
+}
+html[data-v4skin] body .reader-toast {
+  background: var(--island-bg);
+  color: var(--island-text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+}
+/* 严格隔离阅读器正文纸色，不被 12 套主题覆盖 */
+.reader-prose[data-reader-paper="ivory"] { background-color: #FAF6EC !important; color: #2B2620 !important; }
+.reader-prose[data-reader-paper="kraft"] { background-color: #EFE3C8 !important; color: #322719 !important; }
+.reader-prose[data-reader-paper="sage"]  { background-color: #E4EFE4 !important; color: #1F2E22 !important; }
+.reader-prose[data-reader-paper="slate"] { background-color: #1C2028 !important; color: #D5DCE6 !important; }
+.reader-prose[data-reader-paper="oled"]  { background-color: #090A0D !important; color: #B8C0CC !important; }
+
+/* ==========================================================================
+   8. AI 工作台（真实类名：.home-chat* / .home-msg / .bubble / .ai-modal-card / .dsn-* / .hqp-pill）
+   ========================================================================== */
+html[data-v4skin] body .home-chat-card,
+html[data-v4skin] body .ai-modal-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
+}
+html[data-v4skin] body .home-chat-input {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--r-1);
+}
+html[data-v4skin] body .bubble,
+html[data-v4skin] body .home-msg,
+html[data-v4skin] body .ai-msg {
+  border-radius: var(--r-2);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+html[data-v4skin] body .bubble.user,
+html[data-v4skin] body .home-msg.user {
+  background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 36%, transparent);
+}
+html[data-v4skin] body .dsn-session-item {
+  border-radius: var(--r-1);
+  color: var(--muted);
+}
+html[data-v4skin] body .dsn-session-item.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+html[data-v4skin] body .dsn-pill-btn,
+html[data-v4skin] body .hqp-pill,
+html[data-v4skin] body .dsn-act-btn {
+  height: var(--h-sm);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+html[data-v4skin] body .dsn-pill-btn:hover,
+html[data-v4skin] body .hqp-pill:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* ==========================================================================
+   9. 看板图表、首页主视觉与反馈（真实类名：.stat-card / .rank-* / .cal-* / .tag-* / .hcs-* / .toast / .empty-state）
+   ========================================================================== */
+html[data-v4skin] body .stat-card,
+html[data-v4skin] body .hcs-shell,
+html[data-v4skin] body .hcs-pulse-card,
+html[data-v4skin] body .home-rank {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
+}
+html[data-v4skin] body .rank-item,
+html[data-v4skin] body .cal-item {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-1);
+}
+html[data-v4skin] body .rank-num,
+html[data-v4skin] body .hcs-pulse-num {
+  font-family: var(--font-num);
+  font-variant-numeric: tabular-nums;
+  color: var(--primary);
+}
+html[data-v4skin] body .cal-tab,
+html[data-v4skin] body .cal-chip,
+html[data-v4skin] body .tag-item,
+html[data-v4skin] body .chip,
+html[data-v4skin] body .hcs-badge {
+  border-radius: var(--r-pill);
+  background: var(--primary-soft);
+  color: var(--primary);
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+}
+html[data-v4skin] body .badge-fav { background: var(--accent-soft); color: var(--accent); border-radius: var(--r-1); }
+html[data-v4skin] body .badge-watched { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); border-radius: var(--r-1); }
+html[data-v4skin] body .notification-panel,
+html[data-v4skin] body .toast {
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-2);
+}
+html[data-v4skin] body .empty-state {
+  background: var(--surface-2);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-2);
+  color: var(--muted);
+}
+
+/* ==========================================================================
+   10. 主题切换器与标本卡（真实类名：.theme-selector--specimen / .theme-card / .v4-skin-switch）
+   ========================================================================== */
+html[data-v4skin] body .v4-skin-switch {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+}
+html[data-v4skin] body .theme-card {
+  border-radius: var(--r-2);
+  border: 1.5px solid var(--border);
+  transition: transform var(--dur-theme) var(--ease-theme), border-color var(--dur-theme) ease, box-shadow var(--dur-theme) ease;
+}
+html[data-v4skin] body .theme-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-2);
+}
+html[data-v4skin] body .theme-card.active {
+  border: 2px solid var(--skin-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--skin-accent) 28%, transparent);
+}
+
+/* ==========================================================================
+   11. P3 收敛三档响应式策略（手机 <640 / 平板 640-860 / 桌面 >860）+ 无障碍与动效降级
+   ========================================================================== */
+html[data-v4skin] :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2.5px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 860px) {
+  html[data-v4skin] body .sidebar { display: none; }
+  html[data-v4skin] body .settings-shell { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  html[data-v4skin] body .modal-content { border-radius: var(--r-0); max-width: 100%; }
+}
+@media (hover: none), (pointer: coarse) {
+  html[data-v4skin] body .movie-card:hover,
+  html[data-v4skin] body .av-card:hover { transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] *, html[data-v4skin] *::before, html[data-v4skin] *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

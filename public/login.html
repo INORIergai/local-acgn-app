@@ -167,8 +167,25 @@
             .bulb { animation: none; }
         }
     </style>
+<!-- ★ ORIKA 12 套主题 V3（真实 DOM 形态级）：令牌 → 桥接 → 真实 DOM 样式 → 本地修正 -->
+<link rel="stylesheet" href="css/orika-tokens-v3.css">
+<link rel="stylesheet" href="css/orika-bridge.css">
+<link rel="stylesheet" href="css/orika-real-dom-v3.css">
+<link rel="stylesheet" href="css/orika-overrides.css">
 </head>
 
+<script>
+    (function () {
+        try {
+            /* 跟随主站主题：与 library.html 共用 localStorage.v4skin。
+               旧 5 套 id 在这里做一次迁移，避免停留在已下线的皮肤上。 */
+            var ALIAS = { classic: 'r-paper', matinee: 'm5-grok', whale: 'm1-deepseek', ink: 'r3-mucha', amis: 'm9-minimax', aurora: 'm5-grok', ambient: 'm5-grok' };
+            var s = localStorage.getItem('v4skin') || 'r-paper';
+            if (ALIAS[s]) { s = ALIAS[s]; try { localStorage.setItem('v4skin', s); } catch (e2) {} }
+            document.documentElement.setAttribute('data-v4skin', s);
+        } catch (e) {}
+    })();
+</script>
 <body>
     <div class="ticket">
         <div class="ticket-teeth"></div>

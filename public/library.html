@@ -226,14 +226,18 @@
     <link rel="stylesheet" href="css/palette.css">
     <!-- ★ v8 接入：色板提案（data-v4skin 兼容映射）+ 图标分件三态动效 -->
     <link rel="stylesheet" href="css/palette-v8.css">
-    <!-- ★ ORIKA 12 套主题：令牌契约 → 应用令牌桥接 → 组件库
-         顺序不可换：tokens 定义语义值，bridge 把它们接到应用变量名上，
-         components 只消费变量。三者都在 palette-v8 之后，才能覆盖旧皮肤。 -->
-    <link rel="stylesheet" href="css/orika-tokens-v2.css">
+    <!-- ★ ORIKA 12 套主题 · V3（真实 DOM 形态级）
+         接入层级说明：
+           1) orika-tokens-v3.css    —— 12 套 × 62 令牌（色彩 47 + 形态尺度 15）
+           2) orika-bridge.css       —— 把语义令牌接到应用实际消费的 300 个变量名上
+                                        （V3 起已让出 --r-* / --h-* / --s-*，由 tokens-v3 接管）
+           3) orika-real-dom-v3.css  —— 100% 绑定真实类名（.movie-card / .btn / .player-* 等）
+           4) orika-overrides.css    —— 本地修正（V3 未覆盖的 body.dark 暖金残留等）
+         V2 的 orika-tokens-v2.css 与 orika-components-v2.css 已停用：
+         前者被 V3 完整包含，后者的 cv-* 类在真实 DOM 中零引用。 -->
+    <link rel="stylesheet" href="css/orika-tokens-v3.css">
     <link rel="stylesheet" href="css/orika-bridge.css">
-    <link rel="stylesheet" href="css/orika-components-v2.css">
-    <!-- 本地修正：交付件按演示尺寸设计，真实界面里的文字截断 / 圆点间距 / 网格断点 -->
-    <link rel="stylesheet" href="css/orika-overrides.css">
+    <link rel="stylesheet" href="css/orika-real-dom-v3.css">
     <link rel="stylesheet" href="css/icon-motion.css">
     <!-- v6.9.2 P1：播放器 v2（主题令牌 / 自定义控制条 / 浮窗 / 选集抽屉） -->
     <link rel="stylesheet" href="css/player-v2.css">
@@ -242,6 +246,10 @@
     <!-- ★ 全局交互反馈系统（形状 / 颜色 / 按压 / 焦点统一）：必须排在整条样式链最末，
          否则会被后面加载的 read-workspace.css、workspace.css 等同优先级规则盖回去。 -->
     <link rel="stylesheet" href="css/interaction.css">
+    <!-- ★ ORIKA 本地修正层：必须排在整条样式链最末。
+         V3 没覆盖到的旧皮肤硬编码（round151 的暖纸 !important、round38 的玻璃底色等）
+         需要靠「更晚加载」才能稳定压过，否则会被前面的 !important 规则盖回去。 -->
+    <link rel="stylesheet" href="css/orika-overrides.css">
 </head>
 
 <body>

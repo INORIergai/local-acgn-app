@@ -1,0 +1,944 @@
+/*
+ * ORIKA × CinemaVault · 12 套主题「色彩 + 形态尺度」双层令牌契约 (orika-tokens-v3.css)
+ * 对应《CinemaVault 前端全景审计》P0 任务：
+ *   1. 保留 v2 已实测通过 72/72 组 WCAG 2.1 AA 对比度的全部 47 个色值/材质/图标/浮岛令牌；
+ *   2. 新增 14 个主题级形态与尺度令牌（--r-* / --h-* / --s-* / --t-title / --t-head / --font-display / --card-lift / --ease-theme / --dur-theme），
+ *      在绝对不破坏 51 个视图与 860px 主断点的安全幅度内，让 12 套主题真正做到「换语言」而不只是「换颜色」。
+ * 约束：零级联层规则、零 CDN、零 base64、保持 html[data-v4skin="..."] 属性名。
+ */
+
+/* === R · 纸雕 · Papercut (light) === */
+html[data-v4skin="r-paper"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #F4EFE6;
+  --surface-1: #EBE3D5;
+  --surface-2: #FAF7F1;
+  --surface-3: #EFE8DC;
+  --bg-elevated: #FFFDF9;
+  /* 5.2 文字 */
+  --text: #26221E;
+  --muted: #5E554B;
+  --faint: #857B6E;
+  --text-muted: #5E554B;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(62, 49, 36, 0.14);
+  --border-strong: rgba(176, 114, 62, 0.45);
+  --glass: rgba(250, 247, 241, 0.86);
+  --specular: rgba(255, 255, 255, 0.85);
+  /* 5.4 主色与强调 */
+  --primary: #B05524;
+  --primary-strong: #8F4219;
+  --primary-soft: rgba(176, 85, 36, 0.13);
+  --accent: #52735F;
+  --accent-soft: rgba(82, 115, 95, 0.14);
+  --on-primary: #FFFFFF;
+  --btn-bg: linear-gradient(180deg, #BE602C 0%, #A44C1E 100%);
+  --btn-glow: 0 6px 16px -4px rgba(176, 85, 36, 0.34);
+  --prog-grad: linear-gradient(90deg, #B05524, #D98A46);
+  /* 5.5 语义状态 */
+  --success: #2D7A52;
+  --warning: #A86614;
+  --danger: #B8322A;
+  --info: #2C6B8F;
+  --on-danger: #FFFFFF;
+  --focus-ring: #2E6B5E;
+  /* 5.6 卡片与投影 */
+  --card: #FAF7F1;
+  --card-hover: #FFFDF9;
+  --card-bg: #FAF7F1;
+  --shadow-1: 0 2px 6px rgba(62, 46, 28, 0.08), 0 8px 20px -6px rgba(62, 46, 28, 0.11);
+  --shadow-2: 0 14px 34px -8px rgba(62, 46, 28, 0.18), 0 4px 10px rgba(62, 46, 28, 0.08);
+  /* 5.7 图标语法 */
+  --ic-accent: #D98A46;
+  --ic-glow: drop-shadow(0 1px 2px rgba(176,85,36,0.22));
+  --ic-cap: round;
+  --ic-join: round;
+  --ic-scale: 1.0;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(900px circle at 12% 8%, rgba(232,184,122,0.18), transparent 60%), radial-gradient(700px circle at 88% 90%, rgba(180,148,110,0.12), transparent 55%);
+  --nl-bg: #EFE6D8;
+  --nl-rim: #C9B69C;
+  --nl-glow: 0 0 0 3px rgba(201,182,156,0.28);
+  /* 5.9 主题身份 */
+  --skin-name: "纸雕 · Papercut";
+  --skin-mode: light;
+  --skin-accent: #B05524;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(255, 252, 246, 0.92);
+  --island-text: #26221E;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 6px;
+  --r-2: 11px;
+  --r-pill: 999px;
+  --h-sm: 28px;
+  --h-md: 36px;
+  --h-lg: 44px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --t-title: 17px;
+  --t-head: 23px;
+  --font-display: "Songti SC", "STZhongsong", "Noto Serif SC", Georgia, serif;
+  --card-lift: -5px;
+  --ease-theme: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-theme: 260ms;
+}
+
+/* === R1 · 宋韵 · Song (light) === */
+html[data-v4skin="r1-song"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #F3F0E6;
+  --surface-1: #E6EAE2;
+  --surface-2: #FAF7F0;
+  --surface-3: #ECF0E8;
+  --bg-elevated: #FFFDF8;
+  /* 5.2 文字 */
+  --text: #222B27;
+  --muted: #4C5E56;
+  --faint: #75877F;
+  --text-muted: #4C5E56;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(52, 107, 82, 0.16);
+  --border-strong: rgba(52, 107, 82, 0.42);
+  --glass: rgba(243, 245, 240, 0.88);
+  --specular: rgba(255, 255, 255, 0.88);
+  /* 5.4 主色与强调 */
+  --primary: #2E634B;
+  --primary-strong: #224C39;
+  --primary-soft: rgba(46, 99, 75, 0.13);
+  --accent: #B0362A;
+  --accent-soft: rgba(176, 54, 42, 0.12);
+  --on-primary: #FFFFFF;
+  --btn-bg: linear-gradient(180deg, #357055 0%, #295A44 100%);
+  --btn-glow: 0 6px 16px -4px rgba(46, 99, 75, 0.32);
+  --prog-grad: linear-gradient(90deg, #2E634B, #7FA895);
+  /* 5.5 语义状态 */
+  --success: #2D7552;
+  --warning: #A36818;
+  --danger: #B52D24;
+  --info: #2B6A82;
+  --on-danger: #FFFFFF;
+  --focus-ring: #B0362A;
+  /* 5.6 卡片与投影 */
+  --card: #FAF7F0;
+  --card-hover: #FFFDF8;
+  --card-bg: #FAF7F0;
+  --shadow-1: 0 2px 8px rgba(35, 58, 48, 0.07), 0 8px 22px -6px rgba(35, 58, 48, 0.10);
+  --shadow-2: 0 16px 36px -8px rgba(35, 58, 48, 0.16), 0 3px 10px rgba(35, 58, 48, 0.08);
+  /* 5.7 图标语法 */
+  --ic-accent: #B83A2E;
+  --ic-glow: drop-shadow(0 1px 2px rgba(46,99,75,0.20));
+  --ic-cap: round;
+  --ic-join: round;
+  --ic-scale: 1.0;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(880px circle at 15% 10%, rgba(168,204,188,0.22), transparent 58%), radial-gradient(640px circle at 85% 88%, rgba(207,166,91,0.12), transparent 55%);
+  --nl-bg: #DCE8E1;
+  --nl-rim: #8FAD9E;
+  --nl-glow: 0 0 0 3px rgba(143,173,158,0.28);
+  /* 5.9 主题身份 */
+  --skin-name: "宋韵 · Song";
+  --skin-mode: light;
+  --skin-accent: #2E634B;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(232, 241, 236, 0.92);
+  --island-text: #222B27;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 4px;
+  --r-2: 8px;
+  --r-pill: 999px;
+  --h-sm: 27px;
+  --h-md: 35px;
+  --h-lg: 43px;
+  --s-2: 8px;
+  --s-3: 13px;
+  --s-4: 17px;
+  --t-title: 17.5px;
+  --t-head: 24px;
+  --font-display: "Songti SC", "Kaiti SC", "Noto Serif SC", Georgia, serif;
+  --card-lift: -3px;
+  --ease-theme: cubic-bezier(0.25, 0.85, 0.35, 1);
+  --dur-theme: 320ms;
+}
+
+/* === R3 · 慕夏 · Mucha (light) === */
+html[data-v4skin="r3-mucha"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #F4EEE1;
+  --surface-1: #E8DFCA;
+  --surface-2: #FAF6EC;
+  --surface-3: #EFE7D4;
+  --bg-elevated: #FFFDF7;
+  /* 5.2 文字 */
+  --text: #25313B;
+  --muted: #515C54;
+  --faint: #7A7668;
+  --text-muted: #515C54;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(148, 114, 54, 0.24);
+  --border-strong: rgba(180, 94, 82, 0.50);
+  --glass: rgba(250, 246, 236, 0.88);
+  --specular: rgba(255, 252, 240, 0.90);
+  /* 5.4 主色与强调 */
+  --primary: #9E4B40;
+  --primary-strong: #7E3930;
+  --primary-soft: rgba(158, 75, 64, 0.13);
+  --accent: #5A7254;
+  --accent-soft: rgba(90, 114, 84, 0.14);
+  --on-primary: #FFFFFF;
+  --btn-bg: linear-gradient(180deg, #AC5549 0%, #8E4137 100%);
+  --btn-glow: 0 6px 18px -4px rgba(158, 75, 64, 0.34);
+  --prog-grad: linear-gradient(90deg, #9E4B40, #C99B41);
+  /* 5.5 语义状态 */
+  --success: #3D734F;
+  --warning: #9E6B16;
+  --danger: #B32B2B;
+  --info: #33627D;
+  --on-danger: #FFFFFF;
+  --focus-ring: #2B5B78;
+  /* 5.6 卡片与投影 */
+  --card: #FAF6EC;
+  --card-hover: #FFFDF7;
+  --card-bg: #FAF6EC;
+  --shadow-1: 0 3px 8px rgba(68, 52, 28, 0.09), 0 10px 22px -6px rgba(68, 52, 28, 0.13);
+  --shadow-2: 0 18px 40px -8px rgba(68, 52, 28, 0.20), 0 4px 12px rgba(180, 138, 62, 0.14);
+  /* 5.7 图标语法 */
+  --ic-accent: #C99B41;
+  --ic-glow: drop-shadow(0 1px 2px rgba(180,138,62,0.28));
+  --ic-cap: round;
+  --ic-join: round;
+  --ic-scale: 1.02;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(900px circle at 50% 0%, rgba(201,155,65,0.16), transparent 55%), radial-gradient(700px circle at 10% 90%, rgba(116,138,109,0.14), transparent 55%);
+  --nl-bg: #EFE5CE;
+  --nl-rim: #C49B4E;
+  --nl-glow: 0 0 0 3px rgba(196,155,78,0.28);
+  /* 5.9 主题身份 */
+  --skin-name: "慕夏 · Mucha";
+  --skin-mode: light;
+  --skin-accent: #9E4B40;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(250, 244, 230, 0.94);
+  --island-text: #25313B;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 8px;
+  --r-2: 14px;
+  --r-pill: 999px;
+  --h-sm: 29px;
+  --h-md: 38px;
+  --h-lg: 46px;
+  --s-2: 9px;
+  --s-3: 13px;
+  --s-4: 18px;
+  --t-title: 18px;
+  --t-head: 24px;
+  --font-display: Georgia, "Songti SC", "Times New Roman", serif;
+  --card-lift: -5px;
+  --ease-theme: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --dur-theme: 300ms;
+}
+
+/* === M1 · 深海鲸 · DeepSeek (dark) === */
+html[data-v4skin="m1-deepseek"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #0D1527;
+  --surface-1: #131E36;
+  --surface-2: #192746;
+  --surface-3: #22345C;
+  --bg-elevated: #1E2F54;
+  /* 5.2 文字 */
+  --text: #F2F6FC;
+  --muted: #B4C4E4;
+  --faint: #869BC4;
+  --text-muted: #B4C4E4;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(220, 232, 252, 0.15);
+  --border-strong: rgba(212, 175, 55, 0.52);
+  --glass: rgba(20, 32, 58, 0.86);
+  --specular: rgba(255, 255, 255, 0.14);
+  /* 5.4 主色与强调 */
+  --primary: #6E98F2;
+  --primary-strong: #527EE0;
+  --primary-soft: rgba(110, 152, 242, 0.20);
+  --accent: #E6BE58;
+  --accent-soft: rgba(230, 190, 88, 0.18);
+  --on-primary: #0B1222;
+  --btn-bg: linear-gradient(180deg, #7AA3F8 0%, #5B86E5 100%);
+  --btn-glow: 0 6px 20px -4px rgba(91, 134, 229, 0.45);
+  --prog-grad: linear-gradient(90deg, #5B86E5, #9CC0FF, #E6BE58);
+  /* 5.5 语义状态 */
+  --success: #4ADE98;
+  --warning: #F5C249;
+  --danger: #FF7A85;
+  --info: #7CC4FA;
+  --on-danger: #1F090C;
+  --focus-ring: #E6BE58;
+  /* 5.6 卡片与投影 */
+  --card: #192746;
+  --card-hover: #22345C;
+  --card-bg: #192746;
+  --shadow-1: 0 4px 14px rgba(4, 8, 18, 0.45), inset 0 1px 0 rgba(255,255,255,0.10);
+  --shadow-2: 0 18px 42px -8px rgba(3, 6, 16, 0.72), 0 0 0 1px rgba(212,175,55,0.22);
+  /* 5.7 图标语法 */
+  --ic-accent: #E6BE58;
+  --ic-glow: drop-shadow(0 0 4px rgba(110,152,242,0.35));
+  --ic-cap: round;
+  --ic-join: round;
+  --ic-scale: 1.0;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(900px circle at 20% 0%, rgba(91,134,229,0.18), transparent 58%), repeating-linear-gradient(90deg, rgba(255,255,255,0.015) 0 16px, transparent 16px 32px);
+  --nl-bg: #21345E;
+  --nl-rim: #D4AF37;
+  --nl-glow: 0 0 14px rgba(91,134,229,0.40);
+  /* 5.9 主题身份 */
+  --skin-name: "深海鲸 · DeepSeek";
+  --skin-mode: dark;
+  --skin-accent: #6E98F2;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(21, 34, 62, 0.92);
+  --island-text: #F2F6FC;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 7px;
+  --r-2: 12px;
+  --r-pill: 999px;
+  --h-sm: 28px;
+  --h-md: 36px;
+  --h-lg: 44px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --t-title: 17px;
+  --t-head: 22px;
+  --font-display: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --card-lift: -5px;
+  --ease-theme: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-theme: 280ms;
+}
+
+/* === M2 · 白龙 · GPT (light) === */
+html[data-v4skin="m2-gpt"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #F3F3FA;
+  --surface-1: #E9E9F4;
+  --surface-2: #FFFFFF;
+  --surface-3: #F4F3FC;
+  --bg-elevated: #FFFFFF;
+  /* 5.2 文字 */
+  --text: #1D1F2E;
+  --muted: #53566E;
+  --faint: #7A7E99;
+  --text-muted: #53566E;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(110, 120, 165, 0.18);
+  --border-strong: rgba(86, 114, 214, 0.45);
+  --glass: rgba(255, 255, 255, 0.86);
+  --specular: rgba(255, 255, 255, 0.96);
+  /* 5.4 主色与强调 */
+  --primary: #4A69D4;
+  --primary-strong: #3954B5;
+  --primary-soft: rgba(74, 105, 212, 0.13);
+  --accent: #7C5FD4;
+  --accent-soft: rgba(124, 95, 212, 0.13);
+  --on-primary: #FFFFFF;
+  --btn-bg: linear-gradient(180deg, #5B7BE3 0%, #4664CC 100%);
+  --btn-glow: 0 6px 18px -4px rgba(74, 105, 212, 0.34);
+  --prog-grad: linear-gradient(90deg, #4A69D4, #8D7AE6, #A8C5FF);
+  /* 5.5 语义状态 */
+  --success: #247A58;
+  --warning: #9E6814;
+  --danger: #C22E3E;
+  --info: #2C6BB8;
+  --on-danger: #FFFFFF;
+  --focus-ring: #7C5FD4;
+  /* 5.6 卡片与投影 */
+  --card: #FFFFFF;
+  --card-hover: #FAF9FF;
+  --card-bg: #FFFFFF;
+  --shadow-1: 0 2px 10px rgba(45, 50, 95, 0.07), 0 8px 24px -6px rgba(74, 105, 212, 0.09);
+  --shadow-2: 0 18px 42px -10px rgba(45, 50, 95, 0.16), inset 0 1px 0 #FFFFFF;
+  /* 5.7 图标语法 */
+  --ic-accent: #9C89E8;
+  --ic-glow: drop-shadow(0 1px 3px rgba(124,95,212,0.22));
+  --ic-cap: round;
+  --ic-join: round;
+  --ic-scale: 1.0;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(920px circle at 80% 5%, rgba(167,139,250,0.14), transparent 55%), radial-gradient(700px circle at 15% 85%, rgba(122,167,245,0.14), transparent 55%);
+  --nl-bg: #ECEAF8;
+  --nl-rim: #B7B2DA;
+  --nl-glow: 0 0 12px rgba(124,95,212,0.24);
+  /* 5.9 主题身份 */
+  --skin-name: "白龙 · GPT";
+  --skin-mode: light;
+  --skin-accent: #4A69D4;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(255, 255, 255, 0.92);
+  --island-text: #1D1F2E;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 10px;
+  --r-2: 16px;
+  --r-pill: 999px;
+  --h-sm: 29px;
+  --h-md: 38px;
+  --h-lg: 46px;
+  --s-2: 9px;
+  --s-3: 14px;
+  --s-4: 18px;
+  --t-title: 17px;
+  --t-head: 22px;
+  --font-display: "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  --card-lift: -6px;
+  --ease-theme: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-theme: 300ms;
+}
+
+/* === M3 · 星芒 · Claude (light) === */
+html[data-v4skin="m3-claude"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #F4EDE2;
+  --surface-1: #EAE0D0;
+  --surface-2: #FBF7F0;
+  --surface-3: #F0E7D8;
+  --bg-elevated: #FFFDF9;
+  /* 5.2 文字 */
+  --text: #1E1C1B;
+  --muted: #594F47;
+  --faint: #80746A;
+  --text-muted: #594F47;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(30, 28, 27, 0.14);
+  --border-strong: rgba(181, 78, 34, 0.45);
+  --glass: rgba(251, 247, 240, 0.90);
+  --specular: rgba(255, 253, 248, 0.90);
+  /* 5.4 主色与强调 */
+  --primary: #B54E22;
+  --primary-strong: #913C18;
+  --primary-soft: rgba(181, 78, 34, 0.13);
+  --accent: #8F6A28;
+  --accent-soft: rgba(143, 106, 40, 0.14);
+  --on-primary: #FFFFFF;
+  --btn-bg: linear-gradient(180deg, #C4592B 0%, #A6451C 100%);
+  --btn-glow: 0 6px 16px -4px rgba(181, 78, 34, 0.32);
+  --prog-grad: linear-gradient(90deg, #B54E22, #D98448);
+  /* 5.5 语义状态 */
+  --success: #2D704D;
+  --warning: #9C6512;
+  --danger: #B52B2B;
+  --info: #2C6382;
+  --on-danger: #FFFFFF;
+  --focus-ring: #2B5E7A;
+  /* 5.6 卡片与投影 */
+  --card: #FBF7F0;
+  --card-hover: #FFFDF9;
+  --card-bg: #FBF7F0;
+  --shadow-1: 0 2px 6px rgba(45, 32, 20, 0.08), 0 8px 20px -6px rgba(45, 32, 20, 0.11);
+  --shadow-2: 0 16px 36px -8px rgba(45, 32, 20, 0.18), 0 0 0 1px rgba(200,155,84,0.30);
+  /* 5.7 图标语法 */
+  --ic-accent: #C89B54;
+  --ic-glow: none;
+  --ic-cap: butt;
+  --ic-join: miter;
+  --ic-scale: 1.0;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(840px circle at 85% 12%, rgba(217,107,56,0.12), transparent 55%), radial-gradient(720px circle at 10% 90%, rgba(200,155,84,0.12), transparent 55%);
+  --nl-bg: #EFE3D0;
+  --nl-rim: #C89B54;
+  --nl-glow: 0 0 0 3px rgba(200,155,84,0.25);
+  /* 5.9 主题身份 */
+  --skin-name: "星芒 · Claude";
+  --skin-mode: light;
+  --skin-accent: #B54E22;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(30, 28, 27, 0.94);
+  --island-text: #FBF7F0;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 4px;
+  --r-2: 7px;
+  --r-pill: 999px;
+  --h-sm: 28px;
+  --h-md: 36px;
+  --h-lg: 44px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --t-title: 18px;
+  --t-head: 23.5px;
+  --font-display: Georgia, "Songti SC", "Noto Serif SC", serif;
+  --card-lift: -2px;
+  --ease-theme: cubic-bezier(0.25, 0.8, 0.35, 1);
+  --dur-theme: 220ms;
+}
+
+/* === M4 · 双子星 · Gemini (dark) === */
+html[data-v4skin="m4-gemini"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #131630;
+  --surface-1: #1A1E40;
+  --surface-2: #212652;
+  --surface-3: #2B3169;
+  --bg-elevated: #252B5E;
+  /* 5.2 文字 */
+  --text: #F6F5FF;
+  --muted: #C2BEEB;
+  --faint: #928EC2;
+  --text-muted: #C2BEEB;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(218, 162, 232, 0.22);
+  --border-strong: rgba(245, 194, 73, 0.56);
+  --glass: rgba(31, 36, 78, 0.86);
+  --specular: rgba(255, 255, 255, 0.16);
+  /* 5.4 主色与强调 */
+  --primary: #A698FF;
+  --primary-strong: #8A7AF2;
+  --primary-soft: rgba(166, 152, 255, 0.20);
+  --accent: #F08AD0;
+  --accent-soft: rgba(240, 138, 208, 0.18);
+  --on-primary: #13142E;
+  --btn-bg: linear-gradient(135deg, #A698FF 0%, #E887CC 100%);
+  --btn-glow: 0 6px 22px -4px rgba(166, 152, 255, 0.45);
+  --prog-grad: linear-gradient(90deg, #7AA2FF, #B58CFF, #F08AD0, #F5C249);
+  /* 5.5 语义状态 */
+  --success: #52E0A1;
+  --warning: #F5C249;
+  --danger: #FF7A90;
+  --info: #7CC8FF;
+  --on-danger: #240810;
+  --focus-ring: #F5C249;
+  /* 5.6 卡片与投影 */
+  --card: #212652;
+  --card-hover: #2B3169;
+  --card-bg: #212652;
+  --shadow-1: 0 4px 16px rgba(8, 10, 28, 0.48), inset 0 1px 0 rgba(255,255,255,0.14);
+  --shadow-2: 0 18px 44px -8px rgba(8, 10, 28, 0.72), 0 0 18px rgba(232,123,200,0.20);
+  /* 5.7 图标语法 */
+  --ic-accent: #F5C249;
+  --ic-glow: drop-shadow(0 0 5px rgba(232,123,200,0.40));
+  --ic-cap: round;
+  --ic-join: round;
+  --ic-scale: 1.04;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(860px circle at 18% 8%, rgba(139,124,246,0.22), transparent 55%), radial-gradient(760px circle at 84% 85%, rgba(232,123,200,0.18), transparent 55%);
+  --nl-bg: #2E3470;
+  --nl-rim: #E87BC8;
+  --nl-glow: 0 0 14px rgba(245,194,73,0.35);
+  /* 5.9 主题身份 */
+  --skin-name: "双子星 · Gemini";
+  --skin-mode: dark;
+  --skin-accent: #E87BC8;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(33, 38, 82, 0.92);
+  --island-text: #F6F5FF;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 9px;
+  --r-2: 15px;
+  --r-pill: 999px;
+  --h-sm: 28px;
+  --h-md: 37px;
+  --h-lg: 45px;
+  --s-2: 8px;
+  --s-3: 13px;
+  --s-4: 16px;
+  --t-title: 17.5px;
+  --t-head: 23px;
+  --font-display: "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
+  --card-lift: -6px;
+  --ease-theme: cubic-bezier(0.18, 1.12, 0.32, 1);
+  --dur-theme: 260ms;
+}
+
+/* === M5 · 暗红女皇 · Grok (dark) === */
+html[data-v4skin="m5-grok"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #0D0C0F;
+  --surface-1: #151318;
+  --surface-2: #1D1821;
+  --surface-3: #27202C;
+  --bg-elevated: #221C27;
+  /* 5.2 文字 */
+  --text: #F6F0E8;
+  --muted: #C8BCB0;
+  --faint: #94877D;
+  --text-muted: #C8BCB0;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(212, 168, 75, 0.24);
+  --border-strong: rgba(212, 168, 75, 0.62);
+  --glass: rgba(24, 19, 26, 0.90);
+  --specular: rgba(212, 168, 75, 0.16);
+  /* 5.4 主色与强调 */
+  --primary: #E0485A;
+  --primary-strong: #C43244;
+  --primary-soft: rgba(224, 72, 90, 0.22);
+  --accent: #D9AE52;
+  --accent-soft: rgba(217, 174, 82, 0.18);
+  --on-primary: #120608;
+  --btn-bg: linear-gradient(180deg, #E85668 0%, #C43244 100%);
+  --btn-glow: 0 6px 20px -4px rgba(201, 42, 62, 0.48);
+  --prog-grad: linear-gradient(90deg, #8E1B28, #E0485A, #D9AE52);
+  /* 5.5 语义状态 */
+  --success: #4CD48B;
+  --warning: #E8B84B;
+  --danger: #FF6B78;
+  --info: #6DA2FF;
+  --on-danger: #1F0609;
+  --focus-ring: #D9AE52;
+  /* 5.6 卡片与投影 */
+  --card: #1D1821;
+  --card-hover: #27202C;
+  --card-bg: #1D1821;
+  --shadow-1: 0 6px 18px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(212,168,75,0.16);
+  --shadow-2: 0 22px 50px -8px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(201,42,62,0.32);
+  /* 5.7 图标语法 */
+  --ic-accent: #D9AE52;
+  --ic-glow: drop-shadow(0 0 4px rgba(217,174,82,0.32));
+  --ic-cap: square;
+  --ic-join: miter;
+  --ic-scale: 1.0;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(820px circle at 50% 0%, rgba(168,28,48,0.20), transparent 55%), linear-gradient(180deg, rgba(212,168,75,0.03), transparent 40%);
+  --nl-bg: #2B1B22;
+  --nl-rim: #D9AE52;
+  --nl-glow: 0 0 14px rgba(201,42,62,0.40);
+  /* 5.9 主题身份 */
+  --skin-name: "暗红女皇 · Grok";
+  --skin-mode: dark;
+  --skin-accent: #E0485A;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(24, 20, 26, 0.94);
+  --island-text: #F6F0E8;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-pill: 4px;
+  --h-sm: 26px;
+  --h-md: 34px;
+  --h-lg: 42px;
+  --s-2: 7px;
+  --s-3: 10px;
+  --s-4: 14px;
+  --t-title: 16.5px;
+  --t-head: 21.5px;
+  --font-display: "Times New Roman", "Songti SC", Georgia, serif;
+  --card-lift: -3px;
+  --ease-theme: cubic-bezier(0.2, 0, 0, 1);
+  --dur-theme: 160ms;
+}
+
+/* === M6 · 月之暗面 · Kimi (dark) === */
+html[data-v4skin="m6-kimi"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #0D1224;
+  --surface-1: #141B35;
+  --surface-2: #1B2445;
+  --surface-3: #24305A;
+  --bg-elevated: #1F2A4F;
+  /* 5.2 文字 */
+  --text: #F5F7FC;
+  --muted: #BCC7E2;
+  --faint: #8C9BC0;
+  --text-muted: #BCC7E2;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(203, 211, 230, 0.17);
+  --border-strong: rgba(125, 190, 255, 0.48);
+  --glass: rgba(20, 27, 53, 0.88);
+  --specular: rgba(255, 255, 255, 0.15);
+  /* 5.4 主色与强调 */
+  --primary: #74B4FF;
+  --primary-strong: #539AF0;
+  --primary-soft: rgba(116, 180, 255, 0.20);
+  --accent: #D29BFF;
+  --accent-soft: rgba(210, 155, 255, 0.18);
+  --on-primary: #0A1021;
+  --btn-bg: linear-gradient(135deg, #74B4FF 0%, #A78BFA 100%);
+  --btn-glow: 0 6px 20px -4px rgba(116, 180, 255, 0.42);
+  --prog-grad: linear-gradient(90deg, #60A5FA, #34D399, #FBBF24, #F472B6, #A78BFA);
+  /* 5.5 语义状态 */
+  --success: #4ADE98;
+  --warning: #FBBF24;
+  --danger: #FF7A8A;
+  --info: #7DD3FC;
+  --on-danger: #1F080D;
+  --focus-ring: #FBBF24;
+  /* 5.6 卡片与投影 */
+  --card: #1B2445;
+  --card-hover: #24305A;
+  --card-bg: #1B2445;
+  --shadow-1: 0 4px 16px rgba(4, 7, 18, 0.50), inset 0 1px 0 rgba(255,255,255,0.12);
+  --shadow-2: 0 18px 44px -8px rgba(4, 7, 18, 0.74), 0 0 16px rgba(116,180,255,0.18);
+  /* 5.7 图标语法 */
+  --ic-accent: #F472B6;
+  --ic-glow: drop-shadow(0 0 4px rgba(125,211,252,0.35));
+  --ic-cap: round;
+  --ic-join: round;
+  --ic-scale: 1.0;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(880px circle at 80% 10%, rgba(116,180,255,0.16), transparent 55%), linear-gradient(125deg, transparent 42%, rgba(244,114,182,0.06) 50%, rgba(96,165,250,0.06) 55%, transparent 64%);
+  --nl-bg: #24315C;
+  --nl-rim: #CBD3E6;
+  --nl-glow: 0 0 14px rgba(125,211,252,0.36);
+  /* 5.9 主题身份 */
+  --skin-name: "月之暗面 · Kimi";
+  --skin-mode: dark;
+  --skin-accent: #74B4FF;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(20, 27, 53, 0.92);
+  --island-text: #F5F7FC;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 5px;
+  --r-2: 10px;
+  --r-pill: 999px;
+  --h-sm: 28px;
+  --h-md: 36px;
+  --h-lg: 44px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --t-title: 17px;
+  --t-head: 22.5px;
+  --font-display: "Songti SC", Georgia, serif;
+  --card-lift: -4px;
+  --ease-theme: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-theme: 290ms;
+}
+
+/* === M7 · 千问 · Qwen (light) === */
+html[data-v4skin="m7-qwen"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #F6F3EE;
+  --surface-1: #ECE8F4;
+  --surface-2: #FAF8F4;
+  --surface-3: #F0EDF7;
+  --bg-elevated: #FFFFFF;
+  /* 5.2 文字 */
+  --text: #212547;
+  --muted: #4F557D;
+  --faint: #787E9E;
+  --text-muted: #4F557D;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(62, 74, 148, 0.16);
+  --border-strong: rgba(75, 92, 204, 0.45);
+  --glass: rgba(250, 248, 244, 0.88);
+  --specular: rgba(255, 255, 255, 0.92);
+  /* 5.4 主色与强调 */
+  --primary: #495CC7;
+  --primary-strong: #3949AB;
+  --primary-soft: rgba(73, 92, 199, 0.13);
+  --accent: #9E7822;
+  --accent-soft: rgba(158, 120, 34, 0.13);
+  --on-primary: #FFFFFF;
+  --btn-bg: linear-gradient(180deg, #5A6EE0 0%, #4557C2 100%);
+  --btn-glow: 0 6px 16px -4px rgba(73, 92, 199, 0.32);
+  --prog-grad: linear-gradient(90deg, #495CC7, #8896F2, #D4AF37);
+  /* 5.5 语义状态 */
+  --success: #2A7554;
+  --warning: #9E6A14;
+  --danger: #B82E3A;
+  --info: #2B6896;
+  --on-danger: #FFFFFF;
+  --focus-ring: #9E7822;
+  /* 5.6 卡片与投影 */
+  --card: #FAF8F4;
+  --card-hover: #FFFFFF;
+  --card-bg: #FAF8F4;
+  --shadow-1: 0 2px 8px rgba(40, 48, 102, 0.08), 0 8px 22px -6px rgba(73, 92, 199, 0.10);
+  --shadow-2: 0 16px 38px -8px rgba(40, 48, 102, 0.16), 0 0 0 1px rgba(212,175,55,0.28);
+  /* 5.7 图标语法 */
+  --ic-accent: #C9A143;
+  --ic-glow: drop-shadow(0 1px 2px rgba(73,92,199,0.20));
+  --ic-cap: round;
+  --ic-join: round;
+  --ic-scale: 1.0;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(880px circle at 12% 10%, rgba(110,130,229,0.14), transparent 55%), radial-gradient(700px circle at 88% 88%, rgba(212,175,55,0.12), transparent 55%);
+  --nl-bg: #E8E6F7;
+  --nl-rim: #B5A2D6;
+  --nl-glow: 0 0 0 3px rgba(181,162,214,0.28);
+  /* 5.9 主题身份 */
+  --skin-name: "千问 · Qwen";
+  --skin-mode: light;
+  --skin-accent: #495CC7;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(250, 248, 244, 0.94);
+  --island-text: #212547;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 7px;
+  --r-2: 13px;
+  --r-pill: 999px;
+  --h-sm: 28px;
+  --h-md: 36px;
+  --h-lg: 44px;
+  --s-2: 8px;
+  --s-3: 13px;
+  --s-4: 17px;
+  --t-title: 17.5px;
+  --t-head: 23px;
+  --font-display: "Songti SC", "PingFang SC", Georgia, serif;
+  --card-lift: -4px;
+  --ease-theme: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-theme: 280ms;
+}
+
+/* === M8 · 黑猫学妹 · GLM (light) === */
+html[data-v4skin="m8-glm"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #F1F3F7;
+  --surface-1: #E5E9F0;
+  --surface-2: #FFFFFF;
+  --surface-3: #EEF1F7;
+  --bg-elevated: #FFFFFF;
+  /* 5.2 文字 */
+  --text: #14151A;
+  --muted: #4A4F5E;
+  --faint: #73798A;
+  --text-muted: #4A4F5E;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(20, 21, 26, 0.15);
+  --border-strong: rgba(33, 86, 224, 0.50);
+  --glass: rgba(255, 255, 255, 0.88);
+  --specular: rgba(255, 255, 255, 0.96);
+  /* 5.4 主色与强调 */
+  --primary: #2156E0;
+  --primary-strong: #1842B8;
+  --primary-soft: rgba(33, 86, 224, 0.12);
+  --accent: #14151A;
+  --accent-soft: rgba(20, 21, 26, 0.08);
+  --on-primary: #FFFFFF;
+  --btn-bg: linear-gradient(180deg, #2D6BFF 0%, #1D4ED8 100%);
+  --btn-glow: 0 6px 16px -4px rgba(33, 86, 224, 0.32);
+  --prog-grad: linear-gradient(90deg, #14151A, #2156E0, #60A5FA);
+  /* 5.5 语义状态 */
+  --success: #1E784D;
+  --warning: #9E620E;
+  --danger: #C42535;
+  --info: #1E66B8;
+  --on-danger: #FFFFFF;
+  --focus-ring: #14151A;
+  /* 5.6 卡片与投影 */
+  --card: #FFFFFF;
+  --card-hover: #F8FAFD;
+  --card-bg: #FFFFFF;
+  --shadow-1: 0 2px 6px rgba(15, 20, 35, 0.08), 0 8px 20px -6px rgba(15, 20, 35, 0.10);
+  --shadow-2: 0 16px 36px -8px rgba(15, 20, 35, 0.18), 0 0 0 1px rgba(20,21,26,0.16);
+  /* 5.7 图标语法 */
+  --ic-accent: #2156E0;
+  --ic-glow: none;
+  --ic-cap: square;
+  --ic-join: miter;
+  --ic-scale: 0.98;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(840px circle at 85% 10%, rgba(45,107,255,0.10), transparent 55%), repeating-linear-gradient(135deg, rgba(20,21,26,0.018) 0 1px, transparent 1px 18px);
+  --nl-bg: #EAEFF7;
+  --nl-rim: #14151A;
+  --nl-glow: 0 0 0 3px rgba(33,86,224,0.20);
+  /* 5.9 主题身份 */
+  --skin-name: "黑猫学妹 · GLM";
+  --skin-mode: light;
+  --skin-accent: #2156E0;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(20, 21, 26, 0.94);
+  --island-text: #F8FAFC;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 3px;
+  --r-2: 5px;
+  --r-pill: 6px;
+  --h-sm: 26px;
+  --h-md: 34px;
+  --h-lg: 42px;
+  --s-2: 7px;
+  --s-3: 11px;
+  --s-4: 14px;
+  --t-title: 16px;
+  --t-head: 21px;
+  --font-display: ui-monospace, "Cascadia Mono", Consolas, "PingFang SC", monospace;
+  --card-lift: -2px;
+  --ease-theme: cubic-bezier(0.2, 0, 0.2, 1);
+  --dur-theme: 150ms;
+}
+
+/* === M9 · 海螺导演 · MiniMax (light) === */
+html[data-v4skin="m9-minimax"] {
+
+  /* 5.1 背景与表面 */
+  --bg: #FAF4F0;
+  --surface-1: #F2E6DE;
+  --surface-2: #FFFBF8;
+  --surface-3: #F7ECE5;
+  --bg-elevated: #FFFFFF;
+  /* 5.2 文字 */
+  --text: #282224;
+  --muted: #615355;
+  --faint: #877678;
+  --text-muted: #615355;
+  /* 5.3 描边与玻璃 */
+  --border: rgba(182, 144, 112, 0.28);
+  --border-strong: rgba(204, 68, 75, 0.48);
+  --glass: rgba(255, 251, 248, 0.88);
+  --specular: rgba(255, 255, 255, 0.94);
+  /* 5.4 主色与强调 */
+  --primary: #C4454D;
+  --primary-strong: #A3343B;
+  --primary-soft: rgba(196, 69, 77, 0.13);
+  --accent: #B85D1F;
+  --accent-soft: rgba(184, 93, 31, 0.13);
+  --on-primary: #FFFFFF;
+  --btn-bg: linear-gradient(135deg, #D65159 0%, #D97236 100%);
+  --btn-glow: 0 6px 18px -4px rgba(196, 69, 77, 0.34);
+  --prog-grad: linear-gradient(90deg, #C4454D, #F08C4B, #F7B977);
+  /* 5.5 语义状态 */
+  --success: #287552;
+  --warning: #A36410;
+  --danger: #B82532;
+  --info: #296994;
+  --on-danger: #FFFFFF;
+  --focus-ring: #296994;
+  /* 5.6 卡片与投影 */
+  --card: #FFFBF8;
+  --card-hover: #FFFFFF;
+  --card-bg: #FFFBF8;
+  --shadow-1: 0 2px 8px rgba(96, 48, 42, 0.08), 0 8px 22px -6px rgba(196, 69, 77, 0.10);
+  --shadow-2: 0 16px 38px -8px rgba(96, 48, 42, 0.16), 0 0 0 1px rgba(236,107,112,0.24);
+  /* 5.7 图标语法 */
+  --ic-accent: #F08C4B;
+  --ic-glow: drop-shadow(0 1px 2px rgba(240,140,75,0.26));
+  --ic-cap: round;
+  --ic-join: round;
+  --ic-scale: 1.02;
+  /* 5.8 环境层 */
+  --ambient: radial-gradient(880px circle at 15% 5%, rgba(242,122,125,0.15), transparent 55%), radial-gradient(700px circle at 88% 92%, rgba(245,150,86,0.14), transparent 55%);
+  --nl-bg: #FDECE8;
+  --nl-rim: #E5A59A;
+  --nl-glow: 0 0 0 3px rgba(242,122,125,0.24);
+  /* 5.9 主题身份 */
+  --skin-name: "海螺导演 · MiniMax";
+  --skin-mode: light;
+  --skin-accent: #C4454D;
+  /* 5.11 独立浮岛变量（与 --glass/--bg-elevated 彻底解耦，防止亮色主题弹窗变黑底） */
+  --island-bg: rgba(255, 250, 246, 0.94);
+  --island-text: #282224;
+  /* P0 · 主题级形态与尺度令牌（让 12 套主题真正区分圆角/密度/高度/字体/动效曲线） */
+  --r-1: 9px;
+  --r-2: 15px;
+  --r-pill: 999px;
+  --h-sm: 29px;
+  --h-md: 38px;
+  --h-lg: 46px;
+  --s-2: 9px;
+  --s-3: 13px;
+  --s-4: 17px;
+  --t-title: 17.5px;
+  --t-head: 22.5px;
+  --font-display: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --card-lift: -5px;
+  --ease-theme: cubic-bezier(0.18, 1.15, 0.32, 1);
+  --dur-theme: 240ms;
+}

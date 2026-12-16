@@ -89,9 +89,9 @@ html[data-v4skin="m7-qwen"], html[data-v4skin="m8-glm"], html[data-v4skin="m9-mi
 
 /* 纸雕 · Papercut (light) */
 html[data-v4skin="r-paper"] {
-    --r-1: 6px;
-    --r-2: 10px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 6px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 10px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 2px 6px rgba(62, 46, 28, 0.08), 0 8px 20px -6px rgba(62, 46, 28, 0.11);
     --e-2: 0 14px 34px -8px rgba(62, 46, 28, 0.18), 0 4px 10px rgba(62, 46, 28, 0.08);
     --shadow-1: 0 2px 6px rgba(62, 46, 28, 0.08), 0 8px 20px -6px rgba(62, 46, 28, 0.11);
@@ -100,9 +100,9 @@ html[data-v4skin="r-paper"] {
 }
 /* 宋韵 · Song (light) */
 html[data-v4skin="r1-song"] {
-    --r-1: 8px;
-    --r-2: 14px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 8px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 14px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 2px 8px rgba(35, 58, 48, 0.07), 0 8px 22px -6px rgba(35, 58, 48, 0.10);
     --e-2: 0 16px 36px -8px rgba(35, 58, 48, 0.16), 0 3px 10px rgba(35, 58, 48, 0.08);
     --shadow-1: 0 2px 8px rgba(35, 58, 48, 0.07), 0 8px 22px -6px rgba(35, 58, 48, 0.10);
@@ -111,9 +111,9 @@ html[data-v4skin="r1-song"] {
 }
 /* 慕夏 · Mucha (light) */
 html[data-v4skin="r3-mucha"] {
-    --r-1: 10px;
-    --r-2: 18px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 10px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 18px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 3px 8px rgba(68, 52, 28, 0.09), 0 10px 22px -6px rgba(68, 52, 28, 0.13);
     --e-2: 0 18px 40px -8px rgba(68, 52, 28, 0.20), 0 4px 12px rgba(180, 138, 62, 0.14);
     --shadow-1: 0 3px 8px rgba(68, 52, 28, 0.09), 0 10px 22px -6px rgba(68, 52, 28, 0.13);
@@ -122,9 +122,9 @@ html[data-v4skin="r3-mucha"] {
 }
 /* 深海 · DeepSeek (dark) */
 html[data-v4skin="m1-deepseek"] {
-    --r-1: 8px;
-    --r-2: 14px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 8px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 14px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 4px 14px rgba(4, 8, 18, 0.45), inset 0 1px 0 rgba(255,255,255,0.10);
     --e-2: 0 18px 42px -8px rgba(3, 6, 16, 0.72), 0 0 0 1px rgba(212,175,55,0.22);
     --shadow-1: 0 4px 14px rgba(4, 8, 18, 0.45), inset 0 1px 0 rgba(255,255,255,0.10);
@@ -133,9 +133,9 @@ html[data-v4skin="m1-deepseek"] {
 }
 /* 白龙 · GPT (light) */
 html[data-v4skin="m2-gpt"] {
-    --r-1: 8px;
-    --r-2: 16px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 8px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 16px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 2px 10px rgba(45, 50, 95, 0.07), 0 8px 24px -6px rgba(74, 105, 212, 0.09);
     --e-2: 0 18px 42px -10px rgba(45, 50, 95, 0.16), inset 0 1px 0 #FFFFFF;
     --shadow-1: 0 2px 10px rgba(45, 50, 95, 0.07), 0 8px 24px -6px rgba(74, 105, 212, 0.09);
@@ -144,9 +144,9 @@ html[data-v4skin="m2-gpt"] {
 }
 /* 古典 · Claude (light) */
 html[data-v4skin="m3-claude"] {
-    --r-1: 6px;
-    --r-2: 12px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 6px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 12px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 2px 6px rgba(45, 32, 20, 0.08), 0 8px 20px -6px rgba(45, 32, 20, 0.11);
     --e-2: 0 16px 36px -8px rgba(45, 32, 20, 0.18), 0 0 0 1px rgba(200,155,84,0.30);
     --shadow-1: 0 2px 6px rgba(45, 32, 20, 0.08), 0 8px 20px -6px rgba(45, 32, 20, 0.11);
@@ -155,9 +155,9 @@ html[data-v4skin="m3-claude"] {
 }
 /* 棱镜 · Gemini (dark) */
 html[data-v4skin="m4-gemini"] {
-    --r-1: 10px;
-    --r-2: 18px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 10px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 18px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 4px 16px rgba(8, 10, 28, 0.48), inset 0 1px 0 rgba(255,255,255,0.14);
     --e-2: 0 18px 44px -8px rgba(8, 10, 28, 0.72), 0 0 18px rgba(232,123,200,0.20);
     --shadow-1: 0 4px 16px rgba(8, 10, 28, 0.48), inset 0 1px 0 rgba(255,255,255,0.14);
@@ -166,9 +166,9 @@ html[data-v4skin="m4-gemini"] {
 }
 /* 哥特 · Grok (dark) */
 html[data-v4skin="m5-grok"] {
-    --r-1: 2px;
-    --r-2: 4px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 2px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 4px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 6px 18px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(212,168,75,0.16);
     --e-2: 0 22px 50px -8px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(201,42,62,0.32);
     --shadow-1: 0 6px 18px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(212,168,75,0.16);
@@ -177,9 +177,9 @@ html[data-v4skin="m5-grok"] {
 }
 /* 月面 · Kimi (dark) */
 html[data-v4skin="m6-kimi"] {
-    --r-1: 8px;
-    --r-2: 14px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 8px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 14px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 4px 16px rgba(4, 7, 18, 0.50), inset 0 1px 0 rgba(255,255,255,0.12);
     --e-2: 0 18px 44px -8px rgba(4, 7, 18, 0.74), 0 0 16px rgba(116,180,255,0.18);
     --shadow-1: 0 4px 16px rgba(4, 7, 18, 0.50), inset 0 1px 0 rgba(255,255,255,0.12);
@@ -188,9 +188,9 @@ html[data-v4skin="m6-kimi"] {
 }
 /* 绫罗 · Qwen (light) */
 html[data-v4skin="m7-qwen"] {
-    --r-1: 10px;
-    --r-2: 16px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 10px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 16px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 2px 8px rgba(40, 48, 102, 0.08), 0 8px 22px -6px rgba(73, 92, 199, 0.10);
     --e-2: 0 16px 38px -8px rgba(40, 48, 102, 0.16), 0 0 0 1px rgba(212,175,55,0.28);
     --shadow-1: 0 2px 8px rgba(40, 48, 102, 0.08), 0 8px 22px -6px rgba(73, 92, 199, 0.10);
@@ -199,9 +199,9 @@ html[data-v4skin="m7-qwen"] {
 }
 /* 学院 · GLM (light) */
 html[data-v4skin="m8-glm"] {
-    --r-1: 6px;
-    --r-2: 10px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 6px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 10px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 2px 6px rgba(15, 20, 35, 0.08), 0 8px 20px -6px rgba(15, 20, 35, 0.10);
     --e-2: 0 16px 36px -8px rgba(15, 20, 35, 0.18), 0 0 0 1px rgba(20,21,26,0.16);
     --shadow-1: 0 2px 6px rgba(15, 20, 35, 0.08), 0 8px 20px -6px rgba(15, 20, 35, 0.10);
@@ -210,9 +210,9 @@ html[data-v4skin="m8-glm"] {
 }
 /* 海螺 · MiniMax (light) */
 html[data-v4skin="m9-minimax"] {
-    --r-1: 10px;
-    --r-2: 16px;
-    --r-pill: 999px;
+    /* V3 接管：--r-1: 10px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-2: 16px; → 由 orika-tokens-v3.css 提供形态差异 */
+    /* V3 接管：--r-pill: 999px; → 由 orika-tokens-v3.css 提供形态差异 */
     --e-1: 0 2px 8px rgba(96, 48, 42, 0.08), 0 8px 22px -6px rgba(196, 69, 77, 0.10);
     --e-2: 0 16px 38px -8px rgba(96, 48, 42, 0.16), 0 0 0 1px rgba(236,107,112,0.24);
     --shadow-1: 0 2px 8px rgba(96, 48, 42, 0.08), 0 8px 22px -6px rgba(196, 69, 77, 0.10);
