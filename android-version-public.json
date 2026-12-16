@@ -1,9 +1,9 @@
 {
-  "versionCode": 20,
-  "versionName": "5.9.5",
-  "apkSha256": "b9d509c4368f57ef1fc20c0a0073cf235511e597e1b75550a58620a685070e91",
-  "apkSize": 19667722,
-  "apkFileName": "CinemaVault-v5.9.5-Android.apk",
+  "versionCode": 21,
+  "versionName": "5.10.0",
+  "apkSha256": "4b8dc52c699beba90f1f34545fb6a477b81e93c9db93ebc4c0de8f67f6601ebc",
+  "apkSize": 19700086,
+  "apkFileName": "CinemaVault-v5.10.0-Android.apk",
   "minSdk": 24,
-  "changelog": "本机在线源：搜索结果补封面缩略图（启发式抓取结果里的图片，带 Referer 防盗链）+ 取集失败的源在列表里标记提示；规则在线更新与源站登录"
+  "changelog": "对齐桌面 ORIKA（6.9.52）：界面品牌改为 ORIKA；接入 12 套形态级主题（色彩与圆角/字号/字体同时更换）；影库长按多选 + 一键批处理（收藏/已看/打标签/移出，设为语义）；新增隐私内容开关，默认隐藏 AV/里番，解锁需二次确认。"
 }
