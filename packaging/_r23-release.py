@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.50'
-TAG = 'v6.9.50'
+VER = '6.9.51'
+TAG = 'v6.9.51'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,41 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v6.9.51 · 修复主题标本卡与主题圆点
+
+**这是 6.9.50 引入的回归，两个地方直接坏掉了。**
+
+### 问题一：设置页 12 张主题卡变成灰色空壳
+
+6.9.50 接入 V3 时停用了 `orika-components-v2.css`（它的 112 个 `cv-*` 类在真实 DOM
+中确实零引用）。但**标本卡当时正在用这个文件**，40 条样式随之丢失，结果：
+
+- 卡片底色退回 `rgb(240, 240, 240)` 的灰块；
+- 主视觉 `.specimen-art` 宽度为 0，12 张卡全都长一样。
+
+本版把标本卡样式按当前设计语言重做并恢复：主视觉铺满整卡、底部渐变承托文字、
+悬停微升、选中描边 +「使用中」徽章。12 张卡的主视觉全部用纯 CSS 绘制
+（纸雕层叠、宋韵朱砂印点、慕夏鎏金双环、哥特绯红菱格……零图片、零 base64）。
+
+### 问题二：主题圆点宽高为 0
+
+V3 只给了容器 `.v4-skin-switch` 的样式，**按钮本身没有尺寸**。而旧样式里：
+
+- `.v4-skin-btn { width: auto; height: 28px }` 带 `!important`；
+- `html body .shell-workspace .v4-skin-switch` 还有一条 `repeat(5)` 网格。
+
+两者叠加，12 个主题被挤成贴边的一团。本版用同等特异性 + `!important` 覆盖，
+改成 **3 列 × 4 行胶囊**：每个按钮 108×30，带双色圆点与主题单字，
+当前主题用主色高亮描边。
+
+### 新增文件
+
+`orika-components-restore.css`，排在样式链**最末**（overrides 之后），
+确保这两块的最终形态由它决定，不会被前面的旧规则盖回去。
+
+> **升级提醒**：本版未改主进程，可直接走**增量热更新**（约 40 KB），
+> 也可以用全量安装包覆盖安装；`CinemaVault-Cache`（海报缓存与库）不会被删。
 
 ## v6.9.50 · 12 套主题升级到「形态级」
 

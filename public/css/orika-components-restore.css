@@ -1,0 +1,336 @@
+/* ============================================================================
+   orika-components-restore.css —— 恢复 V3 漏掉的组件样式 + 视觉重做
+   ----------------------------------------------------------------------------
+   背景：V3 接入时停用了 orika-components-v2.css（因为它的 112 个 cv-* 类在真实
+   DOM 中零引用）。但有两个组件**当时确实在用**，样式也随之丢失：
+
+     1. 设置页 12 张主题标本卡（.specimen-card / .specimen-art / .specimen-scrim）
+        —— 停用后卡片变成 rgb(240,240,240) 的灰色空壳，主视觉宽度为 0。
+     2. 顶栏主题圆点（.v4-skin-btn / .v4-dot）
+        —— V3 只给了容器 .v4-skin-switch 的样式，按钮本身宽高为 0。
+
+   本文件按当前设计语言重做这两块，并顺手修掉之前的排版问题：
+     · 标本卡：主视觉铺满、底部渐变承托文字、悬停微升、选中描边
+     · 圆点：做成紧凑的胶囊按钮，当前主题高亮，12 个一行排得下
+   ============================================================================ */
+
+/* ============================================================================
+   一、设置页 12 张主题标本卡
+   ============================================================================ */
+.specimen-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--s-3);
+    margin-top: var(--s-3);
+}
+
+.specimen-card {
+    position: relative;
+    height: 168px;
+    padding: 0;
+    border: 1.5px solid var(--border);
+    border-radius: var(--r-2);
+    background: var(--surface-2);
+    overflow: hidden;
+    cursor: pointer;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    text-align: left;
+    transition: transform var(--dur-theme, .24s) var(--ease-theme, ease),
+                border-color .2s ease,
+                box-shadow var(--dur-theme, .24s) var(--ease-theme, ease);
+}
+.specimen-card:hover {
+    transform: translateY(var(--card-lift, -3px));
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-2);
+}
+.specimen-card.is-active {
+    border: 2px solid var(--skin-accent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--skin-accent) 26%, transparent);
+}
+
+/* 主视觉：铺满整张卡 */
+.specimen-card .specimen-art {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background-repeat: no-repeat;
+    background-size: cover;
+    transition: transform .5s var(--ease-theme, cubic-bezier(.22,1,.36,1));
+}
+.specimen-card:hover .specimen-art {
+    transform: scale(1.06);
+}
+
+/* 底部渐变承托文字：保证任何主题下都读得清 */
+.specimen-card .specimen-scrim {
+    position: relative;
+    z-index: 2;
+    display: block;
+    padding: var(--s-3);
+    min-width: 0;
+    background: linear-gradient(180deg,
+        transparent 0%,
+        rgba(10, 12, 18, 0.60) 42%,
+        rgba(8, 10, 15, 0.88) 100%);
+    color: #FFFFFF;
+}
+
+.specimen-card .specimen-title {
+    display: block;
+    font-size: var(--t-caption);
+    font-weight: 700;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .45);
+}
+.specimen-card .specimen-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 6px;
+    border-radius: 50%;
+    vertical-align: middle;
+    box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .55);
+}
+.specimen-card .specimen-sub {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    margin-top: 3px;
+    font-size: var(--t-micro);
+    line-height: 1.45;
+    opacity: .92;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, .4);
+}
+
+/* 「使用中」徽章 */
+.specimen-card .specimen-active-pill {
+    position: absolute;
+    top: var(--s-2);
+    right: var(--s-2);
+    z-index: 3;
+    display: none;
+    padding: 2px 8px;
+    border-radius: var(--r-pill);
+    background: var(--skin-accent, var(--primary));
+    color: #fff;
+    font-size: var(--t-micro);
+    font-weight: 700;
+    line-height: 1.6;
+    letter-spacing: .02em;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+}
+.specimen-card.is-active .specimen-active-pill {
+    display: inline-flex;
+}
+
+/* 12 张卡各自的主视觉（纯 CSS，零图片） */
+
+
+/* R · 纸雕：四层纸雕景深 + 暖象牙背光 */
+.specimen-card[data-specimen="r-paper"] .specimen-art {
+    background:
+        radial-gradient(circle at 24% 26%, rgba(240, 196, 132, .70), transparent 54%),
+        linear-gradient(155deg, #FAF7F1 0 30%, #EFE6D6 30.5% 50%, #E2D4BE 50.5% 72%, #CBB79B 72.5% 100%);
+}
+/* R1 · 宋韵：宣纸网格 + 朱砂印点 */
+.specimen-card[data-specimen="r1-song"] .specimen-art {
+    background:
+        radial-gradient(circle at 80% 24%, #B84232 0 12px, transparent 13px),
+        repeating-linear-gradient(90deg, rgba(46, 99, 75, .16) 0 1px, transparent 1px 20px),
+        repeating-linear-gradient(0deg, rgba(46, 99, 75, .16) 0 1px, transparent 1px 20px),
+        linear-gradient(145deg, #F3F0E6 0%, #D9E5DC 56%, #B4CDC0 100%);
+}
+/* R3 · 慕夏：新艺术双环拱券 + 鎏金 */
+.specimen-card[data-specimen="r3-mucha"] .specimen-art {
+    background:
+        radial-gradient(circle at 50% 42%, transparent 30px, rgba(200, 155, 75, .78) 31px 34px, transparent 35px),
+        radial-gradient(circle at 50% 42%, transparent 44px, rgba(90, 112, 71, .60) 45px 47px, transparent 48px),
+        linear-gradient(135deg, #F6EFE2 0%, #E7D7BE 55%, #C9A984 100%);
+}
+/* M1 · DeepSeek：深海波纹 + 贝母蓝光 */
+.specimen-card[data-specimen="m1-deepseek"] .specimen-art {
+    background:
+        radial-gradient(circle at 76% 66%, rgba(110, 152, 242, .52), transparent 50%),
+        repeating-linear-gradient(90deg, rgba(220, 236, 255, .13) 0 2px, transparent 2px 15px),
+        linear-gradient(160deg, #0E172A 0%, #162749 52%, #233E73 100%);
+}
+/* M2 · GPT：纯雪白瓷 + 珠光紫晕 */
+.specimen-card[data-specimen="m2-gpt"] .specimen-art {
+    background:
+        radial-gradient(circle at 30% 24%, rgba(255, 255, 255, .98), transparent 46%),
+        radial-gradient(circle at 74% 38%, rgba(132, 152, 242, .44), transparent 50%),
+        repeating-linear-gradient(60deg, rgba(120, 136, 212, .11) 0 1px, transparent 1px 17px),
+        linear-gradient(145deg, #F9FAFE 0%, #E5E9F8 100%);
+}
+/* M3 · Claude：棉纸暖底 + 焦糖书脊 */
+.specimen-card[data-specimen="m3-claude"] .specimen-art {
+    background:
+        linear-gradient(90deg, transparent 0 74%, #2C2622 74% 78%, #D4A459 78% 80.5%, #2C2622 80.5% 100%),
+        radial-gradient(circle at 36% 40%, rgba(181, 78, 34, .38), transparent 48%),
+        linear-gradient(145deg, #FBF6EE 0%, #EFE4D2 100%);
+}
+/* M4 · Gemini：二向色棱镜双光斑 */
+.specimen-card[data-specimen="m4-gemini"] .specimen-art {
+    background:
+        radial-gradient(circle at 28% 34%, rgba(116, 120, 255, .66), transparent 44%),
+        radial-gradient(circle at 72% 40%, rgba(232, 123, 200, .66), transparent 46%),
+        linear-gradient(125deg, transparent 40%, rgba(255, 238, 186, .28) 47%, transparent 54%),
+        linear-gradient(155deg, #121028 0%, #1F1B44 100%);
+}
+/* M5 · Grok：绯红彩窗菱形格 + 古金 */
+.specimen-card[data-specimen="m5-grok"] .specimen-art {
+    background:
+        radial-gradient(circle at 50% 0%, rgba(216, 173, 94, .50), transparent 54%),
+        repeating-linear-gradient(45deg, rgba(224, 72, 90, .26) 0 2px, transparent 2px 17px),
+        repeating-linear-gradient(-45deg, rgba(224, 72, 90, .26) 0 2px, transparent 2px 17px),
+        linear-gradient(180deg, #1D0B10 0%, #0D090B 100%);
+}
+/* M6 · Kimi：彩虹三棱镜 + 底部琴键 */
+.specimen-card[data-specimen="m6-kimi"] .specimen-art {
+    background:
+        linear-gradient(128deg, transparent 28%, rgba(116, 180, 255, .48) 39%, rgba(196, 138, 255, .42) 47%, rgba(128, 232, 208, .42) 55%, transparent 66%),
+        repeating-linear-gradient(90deg, rgba(240, 246, 255, .74) 0 8px, #0D1528 8px 13px) bottom / 100% 26px no-repeat,
+        linear-gradient(160deg, #0A1020 0%, #162344 100%);
+}
+/* M7 · Qwen：折扇放射 + 丁香渐变 */
+.specimen-card[data-specimen="m7-qwen"] .specimen-art {
+    background:
+        repeating-conic-gradient(from 0deg at 50% 108%, rgba(90, 110, 224, .22) 0 6deg, transparent 6deg 12deg),
+        radial-gradient(circle at 50% 100%, rgba(201, 161, 67, .30), transparent 56%),
+        linear-gradient(150deg, #F6F3EE 0%, #ECE7F5 60%, #DCD8F0 100%);
+}
+/* M8 · GLM：黑白对角 + 电光蓝菱钻 */
+.specimen-card[data-specimen="m8-glm"] .specimen-art {
+    background:
+        radial-gradient(circle at 62% 42%, #2D6BFF 0 13px, transparent 14px),
+        linear-gradient(135deg, #FFFFFF 0 50%, #14151A 50% 100%);
+}
+/* M9 · MiniMax：场记板斜纹 + 珊瑚桃 */
+.specimen-card[data-specimen="m9-minimax"] .specimen-art {
+    background:
+        repeating-linear-gradient(115deg, rgba(40, 35, 37, .92) 0 10px, transparent 10px 22px) top / 100% 22px no-repeat,
+        radial-gradient(circle at 28% 66%, rgba(240, 140, 75, .40), transparent 52%),
+        linear-gradient(160deg, #FAF4F0 0%, #F2E6DE 100%);
+}
+
+/* 响应式：4 列 → 3 列 → 2 列 → 1 列 */
+@media (max-width: 1400px) {
+    .specimen-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 1100px) {
+    .specimen-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+    .specimen-grid { grid-template-columns: minmax(0, 1fr); }
+    .specimen-card { height: 148px; }
+}
+
+
+/* ============================================================================
+   二、顶栏主题切换圆点
+   ----------------------------------------------------------------------------
+   原样式来自 theme-v4.css，是给 5 套皮肤写的（纯圆点 + 下方文字）。
+   现在 12 套，纯圆点会挤成一团。改为「圆点 + 单字」的紧凑胶囊：
+     · 当前主题：主色描边 + 主色文字
+     · 悬停：轻微上浮
+     · 12 个一行排得下（宽屏），窄屏横向滚动
+   ============================================================================ */
+/* 选择器必须带 .shell-workspace：bundle 里有一条
+   `html body .shell-workspace .v4-skin-switch{grid-template-columns:repeat(5,...)}`
+   特异性 (0,3,2)，只写 html body .v4-skin-switch (0,2,2) 压不过它。 */
+html body .v4-skin-switch,
+html body .shell-workspace .v4-skin-switch {
+    display: grid !important;
+    /* 3 列 × 4 行：面板宽 351px，5 列会把单字挤到贴边；
+       3 列时每个按钮约 105px，圆点 + 名字舒展。 */
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px;
+    padding: 8px !important;
+    border-bottom: 0 !important;
+    background: var(--surface-2) !important;
+    border-radius: var(--r-2);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--r-2);
+    max-width: 100%;
+}
+
+html body .v4-skin-btn,
+html body .shell-workspace .v4-skin-btn {
+    position: relative;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start;
+    gap: 6px;
+    /* 必须带 !important：bundle 里有一条 .v4-skin-btn{width:auto;height:28px}
+       带 !important 的旧规则（order 4094），否则会把网格布局压回 auto。 */
+    height: 30px !important;
+    width: auto !important;
+    min-width: 0;
+    padding: 0 8px !important;
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--r-1);
+    background: var(--surface-1);
+    color: var(--muted);
+    font-size: var(--t-micro);
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: pointer;
+    transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s ease;
+}
+html body .v4-skin-btn:hover {
+    background: var(--surface-3);
+    color: var(--text);
+    transform: translateY(-1px);
+}
+html body .v4-skin-btn.on {
+    background: var(--primary-soft);
+    border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+    color: var(--primary);
+}
+html body .v4-skin-btn:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+}
+
+/* 圆点：双色渐变由内联 style 给出，这里只管形状 */
+html body .v4-skin-btn .v4-dot {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .22), 0 1px 2px rgba(0, 0, 0, .18);
+    transition: transform .2s var(--ease-theme, ease);
+}
+html body .v4-skin-btn:hover .v4-dot {
+    transform: scale(1.12);
+}
+html body .v4-skin-btn.on .v4-dot {
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .22),
+                0 0 0 2px color-mix(in srgb, var(--primary) 32%, transparent);
+}
+
+/* 窄屏：横向滚动，不换行压塌顶栏 */
+@media (max-width: 1280px) {
+    html body .v4-skin-switch {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    html body .v4-skin-switch::-webkit-scrollbar { display: none; }
+}

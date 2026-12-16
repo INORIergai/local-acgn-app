@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.50'
+TAG = 'v6.9.51'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,31 +36,24 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.50：12 套主题升级到「形态级」——不再只是换颜色
+COMMIT_MSG = """v6.9.51：修复主题标本卡与主题圆点（V3 接入的回归）
 
-- 根因修复：上一版（6.9.49）只把「颜色令牌」接进了应用，ORIKA 交付的
-  112 个 cv-* 组件在真实 DOM 中引用数为 0，所以 12 套主题看起来只是换底色。
-  本版换成 100% 绑定真实类名（.movie-card / .btn / .player-* / .hcs-* 等
-  91 个类）的 orika-real-dom-v3.css，形态差异真正落地。
-- 新增 15 个形态令牌（每套 62 个）：圆角 --r-1/--r-2/--r-pill、控件高度
-  --h-sm/--h-md/--h-lg、间距 --s-*、字号 --t-title/--t-head、字体
-  --font-display、悬停抬升 --card-lift、缓动 --ease-theme、时长 --dur-theme。
-  实测 12 套之间：圆角 11 种不同值（哥特 2px 锐角 ↔ 白龙 16px 大圆角）、
-  按钮高度 4 档、缓动 9 种、抬升 5 档。
-- 哥特（m5-grok）与学院（m8-glm）连胶囊也切成方角，真正「换语言」。
-- 修「亮色主题暖纸残留」：round151-v5-edition.css 用
-  html:not([data-v4skin="matinee"]) body:not(.dark) 把 AI 工作台与今夜主映
-  写死成暖黄渐变（带 !important，特异性 0,4,2）。冷色亮主题（GPT 白瓷 /
-  GLM 学院蓝）里这两块仍是暖黄，与整页冲突。修正层提到样式链最末并把
-  特异性提到 0,5,2 后收回，改为令牌驱动。
-- 七个页面全部接入 V3：library / novel-reader / comic-reader / cloud-reader /
-  player-window / login / connect。后三个原本缺 data-v4skin，本版补上
-  主题跟随脚本，全站统一。
-- 停用 V2 的 orika-tokens-v2.css 与 orika-components-v2.css（前者被 V3
-  完整包含，后者零引用），文件保留备查。
-- 版本号抬到 6.9.50：本版**未改主进程**，可走增量热更新（payload 改动）。
+- 修「设置页 12 张主题卡变成灰色空壳」：V3 接入时停用了
+  orika-components-v2.css（其 112 个 cv-* 类在真实 DOM 零引用），
+  但标本卡当时确实在用，40 条样式随之丢失 —— 卡片底色退回 rgb(240,240,240)，
+  主视觉宽度为 0。本版把标本卡样式按当前设计语言重做并恢复：
+  主视觉铺满、底部渐变承托文字、悬停微升、选中描边 +「使用中」徽章，
+  12 张卡的主视觉全部用纯 CSS 绘制（零图片、零 base64）。
+- 修「主题圆点宽高为 0 / 挤成一团」：V3 只给了容器 .v4-skin-switch 的样式，
+  按钮本身没有尺寸。原 theme-v4.css 的 .v4-skin-btn 又带 width:auto/height:28px
+  的 !important，且 shell-workspace 里还有一条 repeat(5) 的网格规则。
+  本版用同等特异性 + !important 覆盖，改成 3 列 × 4 行胶囊：
+  每个按钮 108×30，带双色圆点与主题单字，当前主题主色高亮。
+- 新增 orika-components-restore.css，排在样式链最末（overrides 之后），
+  确保这两块的最终形态由它决定。
+- 版本号抬到 6.9.51：本版**未改主进程**，可走增量热更新（payload 改动）。
 
-版本：6.9.50
+版本：6.9.51
 
 
 以下为 6.9.47 的内容：

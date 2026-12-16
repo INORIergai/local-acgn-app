@@ -250,6 +250,10 @@
          V3 没覆盖到的旧皮肤硬编码（round151 的暖纸 !important、round38 的玻璃底色等）
          需要靠「更晚加载」才能稳定压过，否则会被前面的 !important 规则盖回去。 -->
     <link rel="stylesheet" href="css/orika-overrides.css">
+    <!-- ★ 恢复 V3 漏掉的组件样式（标本卡 / 主题圆点）—— 必须在 overrides 之后，
+         因为 overrides 里也有 .specimen-grid / .v4-skin-btn 的旧值，
+         放到最后才能确保这两块的最终形态由本文件决定。 -->
+    <link rel="stylesheet" href="css/orika-components-restore.css">
 </head>
 
 <body>
