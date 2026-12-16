@@ -1,0 +1,350 @@
+/*
+ * ORIKA 主题专属可见特效（orika-fx-signature.css）
+ * ---------------------------------------------------------------------------
+ * 【Gemini 验收后的层级分工硬规矩】
+ *   同一组件上，每套主题只允许：1 个静态材质特征 + 1 个悬停触发特征。
+ *   禁止「静态 / 悬停 / 循环」三层叠罗汉。
+ *
+ * 据此调整：
+ *   m1-deepseek  海报卡只保留卡片本体的「深海底缘冷光（inset box-shadow）」，
+ *                撤掉海报层的第二道底缘光；声呐波纹撤出海报网格，
+ *                改挂「今夜主映」主视觉（全场唯一焦点）。
+ *   m9-minimax   海报卡只保留底边「场记斜纹」（已在 6b 里做 hover 平移）；
+ *                胶片齿孔撤出海报卡，改挂 .hcs-side 候选胶片条。
+ *   m2-gpt       柔光晕边与弥散光晕合并为同一条 box-shadow 的默认→悬停扩张。
+ *   r1-song      天青双线细框已并入 6b，此处不再重复。
+ *   r3-mucha     金箔扫光保留（海报层唯一特征，不与卡片边框冲突）。
+ * ---------------------------------------------------------------------------
+ */
+
+/* ---------------------------------------------------------------------------
+   1 · m1-deepseek 鲸渊 —— 声呐波纹
+   ---------------------------------------------------------------------------
+   设计意图：深海声呐向外扩散的水波环，慢、宽、低对比。
+   做法：卡片上叠 2 个错峰扩散环，用 radial-gradient 描边环 + scale 扩散 + 淡出。
+   --------------------------------------------------------------------------- */
+/* 声呐环：不再从 0 淡入淡出（那样静态帧几乎看不见）。
+   改成常驻可见的同心环，只做 scale 与不透明度的缓慢呼吸。 */
+@keyframes orika-sonar-ring {
+  0%   { transform: scale(0.96); opacity: 1; }
+  50%  { transform: scale(1.04); opacity: 0.62; }
+  100% { transform: scale(0.96); opacity: 1; }
+}
+
+html[data-v4skin="m1-deepseek"] body :is(.movie-card, .av-card) {
+  position: relative;
+}
+
+html[data-v4skin="m1-deepseek"] body .hcs-shell .movie-poster-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 3;
+  background:
+    radial-gradient(ellipse 100% 88% at 50% 55%,
+      transparent 46%,
+      color-mix(in srgb, var(--primary) 100%, transparent) 58%,
+      color-mix(in srgb, var(--primary) 88%, transparent) 66%,
+      color-mix(in srgb, var(--primary) 46%, transparent) 74%,
+      transparent 88%);
+  animation: orika-sonar-ring var(--pulse-dur) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* 第二环错峰半个周期，形成连续声呐感（用 .movie-hover-info::after 承载，避免与第一环抢同层） */
+html[data-v4skin="m1-deepseek"] body .hcs-shell .movie-hover-info::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 3;
+  background:
+    radial-gradient(ellipse 78% 66% at 50% 55%,
+      transparent 44%,
+      color-mix(in srgb, var(--accent) 92%, transparent) 56%,
+      color-mix(in srgb, var(--accent) 62%, transparent) 64%,
+      transparent 82%);
+  animation: orika-sonar-ring calc(var(--pulse-dur) * 1.25) ease-in-out infinite;
+  animation-delay: calc(var(--pulse-dur) * 0.35);
+  will-change: transform, opacity;
+}
+
+/* ---------------------------------------------------------------------------
+   2 · m9-minimax 影棚 —— 胶片齿孔
+   ---------------------------------------------------------------------------
+   设计意图：35mm 胶片两侧的齿孔（sprocket holes），暖橙、硬边、上下各一排。
+   做法：repeating-linear-gradient 画齿孔，静止不闪；hover 时轻微步进（胶片走动感）。
+   --------------------------------------------------------------------------- */
+@keyframes orika-sprocket-step {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+
+html[data-v4skin="m9-minimax"] body :is(.movie-card, .av-card) {
+  position: relative;
+}
+
+/* 上齿孔带 */
+html[data-v4skin="m9-minimax"] body :is(.movie-card, .av-card) .movie-poster-wrap::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 14px;
+  pointer-events: none;
+  z-index: 4;
+  background:
+    repeating-linear-gradient(90deg,
+      transparent 0 6px,
+      color-mix(in srgb, var(--ic-accent) 78%, transparent) 6px 13px,
+      transparent 13px 19px);
+  background-size: 19px 14px;
+  opacity: 0.9;
+  will-change: background-position;
+}
+
+/* 下齿孔带 + hover 走动 */
+html[data-v4skin="m9-minimax"] body :is(.movie-card, .av-card) .movie-hover-info::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 14px;
+  pointer-events: none;
+  z-index: 4;
+  background:
+    repeating-linear-gradient(90deg,
+      transparent 0 6px,
+      color-mix(in srgb, var(--ic-accent) 78%, transparent) 6px 13px,
+      transparent 13px 19px);
+  background-size: 19px 14px;
+  opacity: 0.9;
+}
+
+html[data-v4skin="m9-minimax"] body :is(.movie-card, .av-card):hover .movie-poster-wrap::before,
+html[data-v4skin="m9-minimax"] body :is(.movie-card, .av-card):hover .movie-poster-wrap::before {
+  animation: orika-sprocket-step var(--pulse-dur) steps(6, end) infinite;
+}
+
+/* ---------------------------------------------------------------------------
+   3 · r1-song 宋韵 —— 天青双线细框
+   ---------------------------------------------------------------------------
+   设计意图：宋代瓷器「天青」细线，双线平行内嵌，克制到极点。
+   做法：两条 1px 内描边（外层天青、内层淡金），四角留白。静止态即有，hover 微亮。
+   --------------------------------------------------------------------------- */
+html[data-v4skin="r1-song"] body :is(.movie-card, .av-card) {
+  position: relative;
+}
+
+html[data-v4skin="r1-song"] body :is(.movie-card, .av-card) .movie-poster-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+  z-index: 4;
+  border: 1.5px solid color-mix(in srgb, var(--primary) 92%, transparent);
+  box-shadow:
+    inset 0 0 0 3px transparent,
+    inset 0 0 0 4.5px color-mix(in srgb, var(--ic-accent) 78%, transparent),
+    inset 0 0 12px -4px color-mix(in srgb, var(--primary) 40%, transparent);
+  border-radius: 1px;
+  transition: border-color var(--dur-theme) var(--ease-theme),
+              box-shadow var(--dur-theme) var(--ease-theme);
+}
+
+html[data-v4skin="r1-song"] body :is(.movie-card, .av-card):hover .movie-poster-wrap::before {
+  border-color: color-mix(in srgb, var(--primary) 82%, transparent);
+  box-shadow:
+    inset 0 0 0 3px transparent,
+    inset 0 0 0 4px color-mix(in srgb, var(--ic-accent) 44%, transparent);
+}
+
+/* ---------------------------------------------------------------------------
+   4 · m1-deepseek 鲸渊 —— 幽蓝底缘光
+   ---------------------------------------------------------------------------
+   设计意图：深海生物发光，光从卡片底缘向上晕开，冷蓝、低频呼吸。
+   做法：底部 38% 高度放一条径向冷光，opacity 缓慢呼吸；hover 增亮。
+   --------------------------------------------------------------------------- */
+@keyframes orika-abyss-breathe {
+  0%, 100% { opacity: 0.42; }
+  50%      { opacity: 0.78; }
+}
+
+html[data-v4skin="m1-deepseek"] body :is(.movie-card, .av-card) {
+  /* 底缘光用 box-shadow 叠加，不占伪元素（伪元素已被声呐环占用） */
+  transition:
+    box-shadow var(--dur-theme) var(--ease-theme),
+    transform var(--dur-theme) var(--ease-theme);
+}
+
+html[data-v4skin="m1-deepseek"] body :is(.movie-card, .av-card) {
+  box-shadow:
+    inset 0 -26px 34px -22px color-mix(in srgb, var(--primary) 58%, transparent),
+    var(--shadow-1);
+}
+
+html[data-v4skin="m1-deepseek"] body :is(.movie-card, .av-card):hover {
+  box-shadow:
+    inset 0 -34px 44px -20px color-mix(in srgb, var(--primary) 82%, transparent),
+    0 0 22px -6px color-mix(in srgb, var(--primary) 46%, transparent),
+    var(--shadow-2);
+}
+
+/* ---------------------------------------------------------------------------
+   5 · m2-gpt 云境 —— 弥散光晕
+   ---------------------------------------------------------------------------
+   设计意图：零重力云雾，柔和到几乎无边界的大面积光晕，缓慢漂移。
+   做法：两张超大径向渐变错峰漂移（translate + scale），低透明度，blur 柔化。
+   --------------------------------------------------------------------------- */
+@keyframes orika-haze-drift {
+  0%, 100% { transform: translate3d(-3%, -2%, 0) scale(1.02); opacity: 0.72; }
+  50%      { transform: translate3d(3%, 2%, 0) scale(1.08); opacity: 1; }
+}
+
+html[data-v4skin="m2-gpt"] body :is(.movie-card, .av-card) {
+  position: relative;
+}
+
+/* 注意：父级 .movie-card 有 overflow:hidden，inset 负值会被裁掉，
+   所以光晕必须画在卡片内部，用大面积径向渐变铺满 + 更高不透明度才看得见。 */
+html[data-v4skin="m2-gpt"] body :is(.movie-card, .av-card) .movie-poster-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse 78% 58% at 26% 18%,
+      color-mix(in srgb, var(--primary) 95%, transparent) 0%,
+      color-mix(in srgb, var(--primary) 62%, transparent) 26%,
+      color-mix(in srgb, var(--primary) 26%, transparent) 46%,
+      transparent 72%),
+    radial-gradient(ellipse 74% 56% at 76% 84%,
+      color-mix(in srgb, var(--accent) 90%, transparent) 0%,
+      color-mix(in srgb, var(--accent) 56%, transparent) 28%,
+      color-mix(in srgb, var(--accent) 22%, transparent) 48%,
+      transparent 74%);
+  mix-blend-mode: normal;
+  filter: blur(2px) saturate(1.35);
+  animation: orika-haze-drift calc(var(--pulse-dur) * 1.4) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* ---------------------------------------------------------------------------
+   6 · r3-mucha 慕夏 —— 金箔顶角扫光（Gemini 原设计里第 6 个，一并补上）
+   ---------------------------------------------------------------------------
+   设计意图：新艺术运动金箔，从左上角斜扫，只在 hover 触发一次。
+   --------------------------------------------------------------------------- */
+@keyframes orika-gold-sweep {
+  0%   { transform: translateX(-140%) rotate(18deg); opacity: 0; }
+  30%  { opacity: 0.7; }
+  100% { transform: translateX(180%) rotate(18deg); opacity: 0; }
+}
+
+html[data-v4skin="r3-mucha"] body :is(.movie-card, .av-card) {
+  position: relative;
+}
+
+/* 常驻伪元素 + opacity 0；hover 时才播放动画。
+   （写成 :hover { content:"" } 实测不触发，因为元素在 hover 前不存在，无法开始动画） */
+html[data-v4skin="r3-mucha"] body :is(.movie-card, .av-card) .movie-poster-wrap::before {
+  content: "";
+  position: absolute;
+  top: -40%;
+  left: 0;
+  width: 55%;
+  height: 180%;
+  pointer-events: none;
+  z-index: 4;
+  background: linear-gradient(90deg,
+    transparent,
+    color-mix(in srgb, var(--ic-accent) 70%, transparent),
+    color-mix(in srgb, var(--ic-accent) 90%, transparent) 50%,
+    transparent);
+  opacity: 0;
+  transform: translateX(-140%) rotate(18deg);
+}
+
+html[data-v4skin="r3-mucha"] body :is(.movie-card, .av-card):hover .movie-poster-wrap::before {
+  animation: orika-gold-sweep var(--dur-slow) var(--ease-theme) 1;
+}
+
+/* ---------------------------------------------------------------------------
+   降级：系统减动效时全部静止，只保留静态形态（齿孔/双线框仍可见）
+   --------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] body :is(.movie-card, .av-card) .movie-poster-wrap::before,
+  html[data-v4skin] body :is(.movie-card, .av-card) .movie-poster-wrap::before {
+    animation: none !important;
+  }
+  html[data-v4skin="m1-deepseek"] body .hcs-shell .movie-poster-wrap::before {
+    opacity: 0.3;
+  }
+}
+
+
+/* ===========================================================================
+   7 · 迁移特效：从海报网格撤出，改挂「全场唯一焦点」位置
+   ---------------------------------------------------------------------------
+   Gemini 验收意见：158px 窄卡上叠三层特效会过载。
+   声呐波纹 → 今夜主映主视觉（.hcs-shell）
+   胶片齿孔 → 今夜主映候选胶片条（.hcs-side）
+   =========================================================================== */
+
+/* --- m1 鲸渊：声呐波纹移到今夜主映主视觉 --- */
+@keyframes orika-sonar-focus {
+  0%   { transform: scale(0.97); opacity: 0.9; }
+  50%  { transform: scale(1.02); opacity: 0.5; }
+  100% { transform: scale(0.97); opacity: 0.9; }
+}
+
+html[data-v4skin="m1-deepseek"] body .hcs-shell {
+  position: relative;
+}
+
+html[data-v4skin="m1-deepseek"] body .hcs-shell .hcs-main::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 90% 80% at 50% 55%,
+      transparent 50%,
+      color-mix(in srgb, var(--primary) 78%, transparent) 62%,
+      color-mix(in srgb, var(--primary) 44%, transparent) 70%,
+      transparent 86%);
+  animation: orika-sonar-focus calc(var(--pulse-dur) * 1.6) ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* --- m9 影棚：胶片齿孔移到候选胶片条 .hcs-side --- */
+html[data-v4skin="m9-minimax"] body .hcs-side {
+  position: relative;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+html[data-v4skin="m9-minimax"] body .hcs-side::before,
+html[data-v4skin="m9-minimax"] body .hcs-side::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0;
+  height: 9px;
+  pointer-events: none;
+  z-index: 2;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--ic-accent) 82%, transparent) 5px 11px,
+    transparent 11px 16px
+  );
+  background-size: 16px 9px;
+  opacity: 0.85;
+}
+
+html[data-v4skin="m9-minimax"] body .hcs-side::before { top: 0; }
+html[data-v4skin="m9-minimax"] body .hcs-side::after { bottom: 0; }

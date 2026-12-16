@@ -150,9 +150,13 @@ router.post('/batch', async (req, res) => {
             if (!name) return res.json({ code: -1, msg: '标签名不能为空' });
             let tag = getTagByName.get(name);
             if (!tag) {
-                const ins = upsertTag.run(name);
-                tag = { id: ins.lastInsertRowid, name };
+                /* upsertTag 是命名参数语句（@name/@category），传裸字符串会抛
+                   "Too many parameter values were provided"（v6.9.47 引入的 bug）。
+                   创建后按名字回查，别依赖 lastInsertRowid —— ON CONFLICT 分支下它是旧行号。 */
+                upsertTag.run({ name, category: null });
+                tag = getTagByName.get(name);
             }
+            if (!tag) return res.json({ code: -1, msg: '标签创建失败' });
             const add = db.prepare('INSERT OR IGNORE INTO movie_tag (movieId, tagId) VALUES (?, ?)');
             let n = 0;
             for (const id of ids) { try { add.run(id, tag.id); n++; } catch (e) { } }
@@ -2615,9 +2619,11 @@ router.post('/:id/add-tag', (req, res) => {
         // 查找或创建标签
         let tag = getTagByName.get(tagName);
         if (!tag) {
-            const result = upsertTag.run(tagName);
-            tag = { id: result.lastInsertRowid, name: tagName };
+            // 同上：upsertTag 走命名参数，创建后回查拿真实 id
+            upsertTag.run({ name: tagName, category: null });
+            tag = getTagByName.get(tagName);
         }
+        if (!tag) return res.json({ code: -1, msg: '标签创建失败' });
 
         // 添加关联
         addMovieTag.run(movieId, tag.id);

@@ -1,0 +1,241 @@
+/*
+ * ORIKA · 6.D 弹层系统（按真实 DOM 重建 + Gemini 参数表）
+ * ---------------------------------------------------------------------------
+ * 真实结构（实测 9 个弹窗）：.modal > .modal-content
+ *   detailModal / acgDetailModal → .modal-content.detail-modal
+ *   playerModal → .modal.player-modal > .modal-content（全屏，需豁免）
+ *   posterModal / uploadPosterModal / playlistPickModal → .modal-content
+ *
+ * 基线实测：.modal-content 当前是 mv2DrawerIn 0.4s cubic-bezier(0.25,0.85,0.35,1)，
+ *          初始 transform translateX(760px)（右侧抽屉滑入）。
+ *
+ * Gemini 防坑提示（已采纳）：
+ *   1. #playerModal 豁免大位移 —— 全屏弹窗套 +14px/0.95 会露出底层缝隙
+ *   2. 用独立 @keyframes + animation: both 驱动，避开历史 CSS 的 transform/opacity !important
+ *
+ * 硬规矩：遮罩 .modal 统一只做纯透明淡入（不缩放不位移），
+ *        全部性格集中在 .modal-content 的初始位姿/时长/曲线。
+ */
+
+/* ===========================================================================
+   0. 遮罩：所有主题统一纯淡入，时长随主题（160-200ms）
+   =========================================================================== */
+html[data-v4skin] body .modal.show {
+  animation: orika-scrim-in var(--dur-fast) ease-out both;
+}
+
+@keyframes orika-scrim-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ===========================================================================
+   1. 内容面板：12 套进场位姿
+   ---------------------------------------------------------------------------
+   用 animation + both 而非 transition，避免被既有 transform !important 覆盖。
+   每套通过 CSS 变量控制起手位姿，共用一个 keyframes。
+   =========================================================================== */
+html[data-v4skin] body .modal.show .modal-content {
+  --om-x: 0px;
+  --om-y: 12px;
+  --om-s: 0.975;
+  --om-dur: var(--dur-theme);
+  animation: orika-modal-enter var(--om-dur) var(--ease-theme) both;
+}
+
+@keyframes orika-modal-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--om-x), var(--om-y), 0) scale(var(--om-s));
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+/* --- R · 纸雕：底部托起，像把厚卡纸从桌面托到眼前 --- */
+html[data-v4skin="r-paper"] body .modal.show .modal-content {
+  --om-x: 0px; --om-y: 14px; --om-s: 0.975;
+  --om-dur: 260ms;
+}
+
+/* --- R1 · 宋韵：居中舒展，零位移原位缓缓展开（卷轴横展） --- */
+html[data-v4skin="r1-song"] body .modal.show .modal-content {
+  --om-x: 0px; --om-y: 0px; --om-s: 0.988;
+  --om-dur: 320ms;
+}
+@keyframes orika-modal-enter-song {
+  0%   { opacity: 0; transform: scaleX(0.98) scaleY(0.994); }
+  100% { opacity: 1; transform: scaleX(1) scaleY(1); }
+}
+html[data-v4skin="r1-song"] body .modal.show .modal-content {
+  animation-name: orika-modal-enter-song;
+}
+
+/* --- R3 · 慕夏：弧拱升起，比纸雕更柔缓 --- */
+html[data-v4skin="r3-mucha"] body .modal.show .modal-content {
+  --om-x: 0px; --om-y: 14px; --om-s: 0.970;
+  --om-dur: 300ms;
+}
+
+/* --- M1 · 鲸渊：深潜上浮，水面阻尼减速 --- */
+html[data-v4skin="m1-deepseek"] body .modal.show .modal-content {
+  --om-x: 0px; --om-y: 12px; --om-s: 0.975;
+  --om-dur: 280ms;
+}
+
+/* --- M2 · 云境：零重力浮出，前快后极长拖尾 --- */
+html[data-v4skin="m2-gpt"] body .modal.show .modal-content {
+  --om-x: 0px; --om-y: 12px; --om-s: 0.965;
+  --om-dur: 300ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* --- M3 · 暖笺：书页轻推，极克制 --- */
+html[data-v4skin="m3-claude"] body .modal.show .modal-content {
+  --om-x: 0px; --om-y: 6px; --om-s: 0.990;
+  --om-dur: 220ms;
+}
+
+/* --- M4 · 棱镜：0.95 起手 + 轻微过冲回弹 --- */
+html[data-v4skin="m4-gemini"] body .modal.show .modal-content {
+  --om-x: 0px; --om-y: 10px; --om-s: 0.950;
+  --om-dur: 260ms;
+  animation-timing-function: cubic-bezier(0.18, 1.12, 0.32, 1);
+}
+
+/* --- M5 · 锐刃：全套唯一从上方 -10px 向下落位，零回弹急停 --- */
+html[data-v4skin="m5-grok"] body .modal.show .modal-content {
+  --om-x: 0px; --om-y: -10px; --om-s: 0.990;
+  --om-dur: 160ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* --- M6 · 朔月：带 8px 横向侧切入位 --- */
+html[data-v4skin="m6-kimi"] body .modal.show .modal-content {
+  --om-x: 8px; --om-y: 4px; --om-s: 0.985;
+  --om-dur: 290ms;
+}
+
+/* --- M7 · 墨霄：稳态上浮 10px ---
+   Gemini 第 3 轮指出：原曲线 (0.25,0.1,0.25,1) 是标准 ease，不是「收笔缓停」。
+   改回 (0.22,1,0.36,1)，保证墨霄在卡片/弹窗/对话三处手感一致。 */
+html[data-v4skin="m7-qwen"] body .modal.show .modal-content {
+  --om-x: 0px; --om-y: 10px; --om-s: 0.980;
+  --om-dur: 280ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* --- M8 · 黑曜：最短时长 + 最小位移，几乎瞬时定格 --- */
+html[data-v4skin="m8-glm"] body .modal.show .modal-content {
+  --om-x: 0px; --om-y: 4px; --om-s: 0.995;
+  --om-dur: 150ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0.2, 1);
+}
+
+/* --- M9 · 影棚：场记脆弹，1.15 略强弹性 --- */
+html[data-v4skin="m9-minimax"] body .modal.show .modal-content {
+  --om-x: 0px; --om-y: 10px; --om-s: 0.955;
+  --om-dur: 240ms;
+  animation-timing-function: cubic-bezier(0.18, 1.15, 0.32, 1);
+}
+
+/* ===========================================================================
+   2. 豁免：#playerModal 全屏弹窗不做大位移/大缩放（Gemini 防坑提示 1）
+   =========================================================================== */
+html[data-v4skin] body #playerModal .modal-content {
+  --om-x: 0px;
+  --om-y: 0px;
+  --om-s: 0.992;
+  animation-name: orika-modal-enter;
+  animation-duration: var(--dur-fast);
+}
+
+/* ===========================================================================
+   3. 降级
+   =========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] body .modal.show,
+  html[data-v4skin] body .modal.show .modal-content {
+    animation: none;
+  }
+}
+
+
+/* ===========================================================================
+   4. 详情弹窗专用覆盖
+   ---------------------------------------------------------------------------
+   实测冲突：应用有 data-detail-mode 双模式体系
+     html[data-detail-mode="drawer"] body:not(.fx-modal-plain) #detailModal.show .modal-content.detail-modal
+       → mv2DrawerIn var(--mv2-d3)  特异性 (1,4,3)
+     html[data-detail-mode="modal"]  → mv2CenteredIn
+   两者都压过我上面的 (0,3,2) 规则。用 #detailModal + .detail-modal +
+   重复 data-v4skin 把特异性提到 (2,5,3) 并配 !important 夺回。
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body #detailModal.show .modal-content.detail-modal,
+html[data-v4skin][data-v4skin] body #acgDetailModal.show .modal-content.acg-detail-card {
+  animation: orika-modal-enter var(--om-dur, var(--dur-theme)) var(--ease-theme) both !important;
+}
+
+/* r1-song 的卷轴横展单独覆盖 */
+html[data-v4skin][data-v4skin="r1-song"] body #detailModal.show .modal-content.detail-modal,
+html[data-v4skin][data-v4skin="r1-song"] body #acgDetailModal.show .modal-content.acg-detail-card {
+  animation-name: orika-modal-enter-song !important;
+}
+
+/* 全屏播放器豁免（大位移会露缝） */
+html[data-v4skin][data-v4skin] body #playerModal.show .modal-content {
+  --om-x: 0px !important;
+  --om-y: 0px !important;
+  --om-s: 0.992 !important;
+  animation: orika-modal-enter var(--dur-fast) ease-out both !important;
+}
+
+/* 其余卡片式弹窗统一接管 */
+html[data-v4skin][data-v4skin] body .modal.show .modal-content:not(.detail-modal):not(.acg-detail-card):not(#playerWindow) {
+  animation: orika-modal-enter var(--om-dur, var(--dur-theme)) var(--ease-theme) both !important;
+}
+
+
+/* ===========================================================================
+   5. 抽屉模式修正（Gemini 第 3 轮验收决策）
+   ---------------------------------------------------------------------------
+   Gemini 原话：「抽屉贴着视口顶边、底边、右边三边齐平。一旦叠加 translateY(+14px)
+   或 scale(0.95)，抽屉边缘就会在动画过程里脱离屏幕边缘，露出一条不自然的背景缝隙。」
+
+   所以 drawer 模式下：
+     --om-y: 0px   --om-s: 1   纯 X 轴滑入
+     保留主题差异：只保留时长、缓动、滑入距离
+
+   防露底：m4-gemini / m9-minimax 的 >1 过冲曲线会让右贴边抽屉向左冲过头 4-6px，
+   右侧露白边。drawer 下收回到无过冲曲线。
+   =========================================================================== */
+
+/* 抽屉模式默认：纯 X 轴，禁用 Y 与缩放 */
+html[data-v4skin][data-detail-mode="drawer"] body #detailModal.show .modal-content.detail-modal,
+html[data-v4skin][data-detail-mode="drawer"] body #acgDetailModal.show .modal-content.acg-detail-card {
+  --om-y: 0px !important;
+  --om-s: 1 !important;
+  --om-x: 48px;
+  animation: orika-modal-drawer-in var(--om-dur, var(--dur-theme)) var(--ease-theme) both !important;
+}
+
+@keyframes orika-modal-drawer-in {
+  0%   { opacity: 0; transform: translate3d(var(--om-x, 48px), 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* 精密快切组：小距离快入 36px */
+html[data-v4skin][data-detail-mode="drawer"]:is([data-v4skin="m5-grok"], [data-v4skin="m8-glm"])
+  body #detailModal.show .modal-content.detail-modal {
+  --om-x: 36px !important;
+}
+
+/* 纸墨舒展组：48px + 各自平缓曲线（已由 --om-dur 与 --ease-theme 继承） */
+
+/* 防露底：棱镜 / 影棚的过冲曲线在 drawer 下收回 */
+html[data-v4skin][data-detail-mode="drawer"]:is([data-v4skin="m4-gemini"], [data-v4skin="m9-minimax"])
+  body #detailModal.show .modal-content.detail-modal {
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1) !important;
+}

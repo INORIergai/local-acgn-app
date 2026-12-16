@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.52'
+TAG = 'v6.9.53'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,34 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.52：应用更名为 ORIKA · 本地 ACGN 典藏库
+COMMIT_MSG = """v6.9.53：12 套主题动效体系（5 轮 Gemini 验收）
+
+- 新增 4 个主题动效层，共 1300+ 行 CSS，7 个页面全部接入：
+  · orika-cards-6b.css（436 行）海报卡族：按真实 mtb-* 铭牌体系重建
+  · orika-modal-6d.css（241 行）弹层：12 套进场位姿 + 抽屉纯 X 轴修正
+  · orika-chat-6g.css（335 行）AI 工作台：气泡分流 + 流式光标三族
+  · orika-board-6i.css（309 行）看板：今夜主映进场 + 列表行克制
+- 核心改动：动效时长/缓动/位移从固定值改为主题令牌驱动。
+  应用原有 --mv2-d1/d2/d3 定义在 :root，12 套共用一套节奏；
+  现在按主题重定义，约 300 处既有 transition 自动跟随。
+- 12 套分出 4 个物理阵营：实体纸本（r-paper/r3-mucha/m3-claude，保留 -0.4° 倾斜）、
+  端正装裱（r1-song，0° + 天青双线框）、悬浮柔光（m2/m4/m7，光晕外扩）、
+  精密锐刃（m5/m8，0° + 刀锋线 + 零过冲）。
+- 修掉 3 个真实 bug：扫光 fill-mode 默认 none 导致红纹残留；
+  3D 掀角 perspective+rotateX(2deg) 生硬改纯位移；
+  --card-lift 被 round151 !important 压住导致 12 套位移从未生效。
+- 逐族审计 orika-components-v2.css（2586 行 / 16 族）：
+  原稿 .movie-poster-art / .movie-title / .movie-badges-* 在真实 DOM 里 0 命中，
+  真实卡片用 mtb-* 铭牌体系，按真实类名重写 6.B。
+- Gemini 5 轮验收：7.8 → 9.1 → 9.3 → 9.5 → 9.6，
+  终评「12 套已真正分出四个物理阵营，不再是只换了个颜色」。
+- 版本号抬到 6.9.53：本版**未改主进程**，可走增量热更新。
+
+版本：6.9.53
+
+
+以下为 6.9.52 的内容：
+v6.9.52：应用更名为 ORIKA · 本地 ACGN 典藏库
 
 - 按用户确认，界面层品牌从「午夜场 / CINEMA VAULT」改为
   「ORIKA / 本地 ACGN 典藏库」（取自 ORIKA 设计体系的正式命名）。

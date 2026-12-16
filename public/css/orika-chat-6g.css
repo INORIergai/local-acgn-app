@@ -1,0 +1,335 @@
+/*
+ * ORIKA · 6.G AI 工作台（按 Gemini 参数表 + 真实 DOM）
+ * ---------------------------------------------------------------------------
+ * 真实 DOM（实测）：
+ *   #homeChatMessages.home-chat-messages
+ *     .home-msg.user > .bubble
+ *     .home-msg.ai   > .bubble（流式态 .bubble.typing）
+ *   .hqp-pill（4 个快捷胶囊）
+ *   .home-chat-input
+ *
+ * 设计核心（Gemini）：User 从右快速确认推入（短时长），AI 从左侧稳态展开（主时长）。
+ * 流式光标与胶囊/输入框沿用 6.B 的物理阵营，不重新发明语言。
+ *
+ * Gemini 3 个防坑提示（已采纳）：
+ *   1. 避免切会话满屏重放 → 时长 ≤ 320ms，无 animation-delay 交错
+ *   2. 光标挂 .typing::after，不占 .bubble::before（部分主题用 ::before 做尾巴）
+ *   3. 输入框聚焦态用重复 data-v4skin + #homeChatInput 提权
+ */
+
+/* ===========================================================================
+   1. User 气泡：右侧快速确认推入
+   =========================================================================== */
+html[data-v4skin] body #homeChatMessages .home-msg.user .bubble {
+  --ub-x: 10px;
+  --ub-s: 0.98;
+  --ub-dur: var(--dur-fast);
+  animation: orika-bubble-user var(--ub-dur) var(--ease-theme) both;
+}
+
+@keyframes orika-bubble-user {
+  0%   { opacity: 0; transform: translate3d(var(--ub-x), 0, 0) scale(var(--ub-s)); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* ===========================================================================
+   2. AI 气泡：左侧稳态展开
+   =========================================================================== */
+html[data-v4skin] body #homeChatMessages .home-msg.ai .bubble {
+  --ab-x: -6px;
+  --ab-y: 8px;
+  --ab-dur: var(--dur-theme);
+  animation: orika-bubble-ai var(--ab-dur) var(--ease-theme) both;
+}
+
+@keyframes orika-bubble-ai {
+  0%   { opacity: 0; transform: translate3d(var(--ab-x), var(--ab-y), 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* ===========================================================================
+   3. 12 套参数
+   =========================================================================== */
+
+/* R · 纸雕 */
+html[data-v4skin="r-paper"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 10px; --ub-s: 0.98; --ub-dur: 160ms; }
+html[data-v4skin="r-paper"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: -6px; --ab-y: 8px; --ab-dur: 260ms; }
+
+/* R1 · 宋韵 */
+html[data-v4skin="r1-song"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 6px; --ub-s: 0.99; --ub-dur: 200ms; }
+html[data-v4skin="r1-song"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: 0px; --ab-y: 5px; --ab-dur: 320ms; }
+
+/* R3 · 慕夏 */
+html[data-v4skin="r3-mucha"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 10px; --ub-s: 0.98; --ub-dur: 180ms; }
+html[data-v4skin="r3-mucha"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: -6px; --ab-y: 10px; --ab-dur: 300ms; }
+
+/* M1 · 鲸渊 */
+html[data-v4skin="m1-deepseek"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 10px; --ub-s: 0.985; --ub-dur: 160ms; }
+html[data-v4skin="m1-deepseek"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: -6px; --ab-y: 8px; --ab-dur: 280ms; }
+
+/* M2 · 云境 */
+html[data-v4skin="m2-gpt"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 12px; --ub-s: 0.97; --ub-dur: 180ms; }
+html[data-v4skin="m2-gpt"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: -8px; --ab-y: 10px; --ab-dur: 300ms; animation-timing-function: cubic-bezier(0.16,1,0.3,1); }
+
+/* M3 · 暖笺 */
+html[data-v4skin="m3-claude"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 6px; --ub-s: 0.995; --ub-dur: 140ms; }
+html[data-v4skin="m3-claude"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: -4px; --ab-y: 4px; --ab-dur: 220ms; }
+
+/* M4 · 棱镜 */
+html[data-v4skin="m4-gemini"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 10px; --ub-s: 0.96; --ub-dur: 150ms; }
+html[data-v4skin="m4-gemini"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: -8px; --ab-y: 8px; --ab-dur: 260ms; animation-timing-function: cubic-bezier(0.18,1.12,0.32,1); }
+
+/* M5 · 锐刃 */
+html[data-v4skin="m5-grok"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 6px; --ub-s: 1; --ub-dur: 120ms; }
+html[data-v4skin="m5-grok"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: -6px; --ab-y: 0px; --ab-dur: 160ms; animation-timing-function: cubic-bezier(0.2,0,0,1); }
+
+/* M6 · 朔月 */
+html[data-v4skin="m6-kimi"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 8px; --ub-s: 0.985; --ub-dur: 170ms; }
+html[data-v4skin="m6-kimi"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: -8px; --ab-y: 6px; --ab-dur: 290ms; }
+
+/* M7 · 墨霄 */
+html[data-v4skin="m7-qwen"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 8px; --ub-s: 0.985; --ub-dur: 160ms; }
+html[data-v4skin="m7-qwen"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: -6px; --ab-y: 8px; --ab-dur: 280ms; }
+
+/* M8 · 黑曜 */
+html[data-v4skin="m8-glm"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 4px; --ub-s: 0.995; --ub-dur: 120ms; }
+html[data-v4skin="m8-glm"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: -4px; --ab-y: 3px; --ab-dur: 150ms; animation-timing-function: cubic-bezier(0.2,0,0.2,1); }
+
+/* M9 · 影棚 */
+html[data-v4skin="m9-minimax"] body #homeChatMessages .home-msg.user .bubble { --ub-x: 10px; --ub-s: 0.965; --ub-dur: 140ms; }
+html[data-v4skin="m9-minimax"] body #homeChatMessages .home-msg.ai .bubble { --ab-x: -8px; --ab-y: 8px; --ab-dur: 240ms; animation-timing-function: cubic-bezier(0.18,1.15,0.32,1); }
+
+/* ===========================================================================
+   4. 流式光标（挂 .bubble.typing::after，不占 ::before —— Gemini 防坑提示 2）
+   =========================================================================== */
+html[data-v4skin] body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 4px;
+  vertical-align: -0.15em;
+  background: var(--primary);
+  animation: orika-cursor-breathe 900ms var(--ease-theme) infinite;
+}
+
+@keyframes orika-cursor-breathe {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.18; }
+}
+
+/* R1 宋韵：2px 天青细竖线，1100ms 缓息 */
+html[data-v4skin="r1-song"] body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  background: var(--primary);
+  animation-duration: 1100ms;
+}
+
+/* M1 鲸渊：3px 幽蓝竖条，850ms 声呐呼吸 */
+html[data-v4skin="m1-deepseek"] body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  width: 3px;
+  background: var(--primary);
+  animation-duration: 850ms;
+}
+
+/* M2 云境：7px 圆点，900ms 柔和缩放脉动 */
+html[data-v4skin="m2-gpt"] body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  width: 7px; height: 7px; border-radius: 999px; vertical-align: 0.08em;
+  animation: orika-cursor-dot 900ms ease-in-out infinite;
+}
+@keyframes orika-cursor-dot {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50%      { opacity: 1; transform: scale(1.15); }
+}
+
+/* M4 棱镜：7px 圆点，微弹脉动 800ms */
+html[data-v4skin="m4-gemini"] body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  width: 7px; height: 7px; border-radius: 999px; vertical-align: 0.08em;
+  animation: orika-cursor-dot 800ms cubic-bezier(0.18,1.12,0.32,1) infinite;
+}
+
+/* M5 锐刃：7px 终端方块，steps(2) 700ms 硬闪 */
+html[data-v4skin="m5-grok"] body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  width: 7px; height: 14px; border-radius: 0;
+  animation: orika-cursor-blink-hard 700ms steps(2) infinite;
+}
+@keyframes orika-cursor-blink-hard {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0; }
+}
+
+/* M8 黑曜：7px 示波方块，steps(2) 650ms */
+html[data-v4skin="m8-glm"] body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  width: 7px; height: 14px; border-radius: 0;
+  animation: orika-cursor-blink-hard 650ms steps(2) infinite;
+}
+
+/* M7 墨霄：3px 紫靛笔锋竖线，900ms 吐纳 */
+html[data-v4skin="m7-qwen"] body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  width: 3px;
+  animation-duration: 900ms;
+}
+
+/* M9 影棚：4px 胶片竖条，750ms 节拍闪烁 */
+html[data-v4skin="m9-minimax"] body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  width: 4px;
+  animation: orika-cursor-blink-hard 750ms steps(3) infinite;
+}
+
+/* ===========================================================================
+   5. 快捷胶囊 .hqp-pill（沿用 6.B 物理阵营）
+   =========================================================================== */
+html[data-v4skin] body .hqp-pill {
+  transition:
+    transform var(--dur-fast) var(--ease-theme),
+    border-color var(--dur-fast) var(--ease-theme),
+    box-shadow var(--dur-fast) var(--ease-theme),
+    background-color var(--dur-fast) var(--ease-theme);
+}
+
+html[data-v4skin] body .hqp-pill:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+}
+
+/* 纸雕：硬边纸影拉开 */
+html[data-v4skin="r-paper"] body .hqp-pill:hover {
+  box-shadow: 0 2px 0 0 var(--surface-2), 0 4px 0 -1px var(--surface-1), 0 6px 0 -2px var(--border);
+}
+
+/* 宋韵：0 位移，仅天青双线 */
+html[data-v4skin="r1-song"] body .hqp-pill:hover {
+  transform: none;
+  box-shadow: inset 0 0 0 2px transparent, inset 0 0 0 3px color-mix(in srgb, var(--ic-accent) 42%, transparent);
+}
+
+/* 暖笺：压实 1.5px 纸边 */
+html[data-v4skin="m3-claude"] body .hqp-pill:hover {
+  transform: translateY(-1px);
+  border-width: 1.5px;
+}
+
+/* 锐刃：2px 锐角锁边零阴影 */
+html[data-v4skin="m5-grok"] body .hqp-pill:hover {
+  transform: translateY(-1px);
+  border-width: 2px;
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+/* 黑曜：0 位移仅 1px 细线点亮 */
+html[data-v4skin="m8-glm"] body .hqp-pill:hover {
+  transform: none;
+  border-color: var(--text);
+}
+
+/* 鲸渊：底缘冷光 inset */
+html[data-v4skin="m1-deepseek"] body .hqp-pill:hover {
+  box-shadow: inset 0 -2px 0 0 color-mix(in srgb, var(--primary) 62%, transparent);
+}
+
+/* 云境：柔光晕扩散 */
+html[data-v4skin="m2-gpt"] body .hqp-pill:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 0 16px -4px color-mix(in srgb, var(--primary) 42%, transparent);
+}
+
+/* 棱镜：双色折射边 */
+html[data-v4skin="m4-gemini"] body .hqp-pill:hover {
+  transform: translateY(-3px);
+  box-shadow:
+    inset 1px 0 0 color-mix(in srgb, var(--primary) 40%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+/* 墨霄：紫靛外晕 */
+html[data-v4skin="m7-qwen"] body .hqp-pill:hover {
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--primary) 48%, transparent);
+}
+
+/* 影棚：底边斜纹轻移 */
+html[data-v4skin="m9-minimax"] body .hqp-pill:hover {
+  box-shadow: inset 0 -3px 0 -1px color-mix(in srgb, var(--ic-accent) 42%, transparent);
+}
+
+/* ===========================================================================
+   6. 输入框聚焦（Gemini 防坑提示 3：用重复 data-v4skin + 提权）
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body #homeChatInput.home-chat-input:focus,
+html[data-v4skin][data-v4skin] body .home-chat-input:focus-within {
+  outline: none;
+  border-color: var(--primary);
+  transition:
+    border-color var(--dur-fast) var(--ease-theme),
+    box-shadow var(--dur-fast) var(--ease-theme);
+}
+
+/* 纸雕：内高光 + 双层纸影 */
+html[data-v4skin][data-v4skin="r-paper"] body #homeChatInput.home-chat-input:focus {
+  box-shadow: inset 0 1px 0 var(--specular), 0 2px 0 0 var(--surface-1), 0 4px 0 -1px var(--border);
+}
+
+/* 宋韵：无外晕，内线点亮 */
+html[data-v4skin][data-v4skin="r1-song"] body #homeChatInput.home-chat-input:focus {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 52%, transparent);
+}
+
+/* 暖笺：实边框无晕影 */
+html[data-v4skin][data-v4skin="m3-claude"] body #homeChatInput.home-chat-input:focus {
+  border-width: 1.5px;
+  box-shadow: none;
+}
+
+/* 锐刃：120ms 硬边锁红 */
+html[data-v4skin][data-v4skin="m5-grok"] body #homeChatInput.home-chat-input:focus {
+  border-width: 2px;
+  border-radius: 2px;
+  box-shadow: none;
+  transition-duration: 120ms;
+}
+
+/* 黑曜：极细高亮无扩散 */
+html[data-v4skin][data-v4skin="m8-glm"] body #homeChatInput.home-chat-input:focus {
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+
+/* 鲸渊：底部亮青水线 */
+html[data-v4skin][data-v4skin="m1-deepseek"] body #homeChatInput.home-chat-input:focus {
+  box-shadow: inset 0 -2px 0 0 color-mix(in srgb, var(--primary) 68%, transparent);
+}
+
+/* 云境：环状云雾外晕 */
+html[data-v4skin][data-v4skin="m2-gpt"] body #homeChatInput.home-chat-input:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent), 0 0 18px -4px color-mix(in srgb, var(--primary) 36%, transparent);
+}
+
+/* 棱镜：左右双色内描边 */
+html[data-v4skin][data-v4skin="m4-gemini"] body #homeChatInput.home-chat-input:focus {
+  box-shadow:
+    inset 1px 0 0 color-mix(in srgb, var(--primary) 44%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--accent) 44%, transparent);
+}
+
+/* 朔月：只提亮边线 */
+html[data-v4skin][data-v4skin="m6-kimi"] body #homeChatInput.home-chat-input:focus {
+  box-shadow: none;
+}
+
+/* 墨霄：外围紫靛柔晕 */
+html[data-v4skin][data-v4skin="m7-qwen"] body #homeChatInput.home-chat-input:focus {
+  box-shadow: 0 0 16px -3px color-mix(in srgb, var(--primary) 42%, transparent);
+}
+
+/* 影棚：轻弹微亮 */
+html[data-v4skin][data-v4skin="m9-minimax"] body #homeChatInput.home-chat-input:focus {
+  box-shadow: 0 0 12px -3px color-mix(in srgb, var(--ic-accent) 38%, transparent);
+}
+
+/* ===========================================================================
+   7. 降级
+   =========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] body #homeChatMessages .home-msg .bubble,
+  html[data-v4skin] body #homeChatMessages .home-msg.ai .bubble.typing::after {
+    animation: none;
+  }
+}

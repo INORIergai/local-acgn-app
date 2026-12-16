@@ -1,0 +1,309 @@
+/*
+ * ORIKA · 6.I 看板（今夜主映 + 排行 + 周历 + 统计卡）
+ * ---------------------------------------------------------------------------
+ * 真实 DOM（Gemini 指定 + 实测确认）：
+ *   今夜主映：.hcs-shell / .hcs-main / .hcs-kicker / .hcs-reason / .hcs-badge
+ *            .hcs-pulse-card / .hcs-pulse-num / .hcs-side / .hcs-side-link
+ *   排行周历：.rank-item / .rank-num / .rank-go / .cal-tab / .cal-chip / .cal-item / .stat-card
+ *
+ * 核心克制原则（Gemini）：
+ *   看板里既有「今夜主映」这个全场唯一焦点，也有高密度排行列表与 7 天日历。
+ *   .hcs-shell 承担戏剧化切入与专属材质；
+ *   .rank-item / .cal-item 禁止纵向 translateY 上跳（列表行上下跳会破坏齐平阅读），
+ *   改用轻微横向微移或左侧/底侧指示线。
+ *
+ * Gemini 3 个防坑提示（已采纳）：
+ *   1. .hcs-main 声呐波纹峰值 opacity ≤ 0.14，周期 2.4s，pointer-events: none，不晃不缩放
+ *   2. .rank-item / .cal-item 禁止 animation-delay 交错，只做 ≤180ms 容器整体淡入
+ *   3. .hcs-side 胶片齿孔用 repeating-linear-gradient 画在顶部/底部细边带，不插 DOM
+ */
+
+/* ===========================================================================
+   1. 今夜主映「换一部」进场（.hcs-kicker / .hcs-reason / .hcs-badge）
+   =========================================================================== */
+html[data-v4skin] body .hcs-main.is-rack-in .hcs-kicker,
+html[data-v4skin] body .hcs-main.is-rack-in .hcs-reason,
+html[data-v4skin] body .hcs-main.is-rack-in .hcs-badge {
+  --hcs-y: 8px;
+  --hcs-s: 0.985;
+  --hcs-dur: var(--dur-slow);
+  animation: orika-hcs-enter var(--hcs-dur) var(--ease-theme) both;
+}
+
+@keyframes orika-hcs-enter {
+  0%   { opacity: 0; transform: translate3d(0, var(--hcs-y), 0) scale(var(--hcs-s)); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* 12 套今夜主映进场 */
+html[data-v4skin="r-paper"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 10px; --hcs-s: 0.985; --hcs-dur: 260ms; }
+html[data-v4skin="r1-song"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 4px; --hcs-s: 0.994; --hcs-dur: 320ms; }
+html[data-v4skin="r3-mucha"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 10px; --hcs-s: 0.980; --hcs-dur: 300ms; }
+html[data-v4skin="m1-deepseek"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 8px; --hcs-s: 0.985; --hcs-dur: 280ms; }
+html[data-v4skin="m2-gpt"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 10px; --hcs-s: 0.975; --hcs-dur: 300ms; animation-timing-function: cubic-bezier(0.16,1,0.3,1); }
+html[data-v4skin="m3-claude"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 5px; --hcs-s: 0.995; --hcs-dur: 220ms; }
+html[data-v4skin="m4-gemini"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 8px; --hcs-s: 0.965; --hcs-dur: 260ms; animation-timing-function: cubic-bezier(0.18,1.12,0.32,1); }
+html[data-v4skin="m5-grok"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 0px; --hcs-s: 1; --hcs-dur: 160ms; animation-timing-function: cubic-bezier(0.2,0,0,1); }
+html[data-v4skin="m6-kimi"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 4px; --hcs-s: 0.988; --hcs-dur: 290ms; }
+html[data-v4skin="m7-qwen"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 8px; --hcs-s: 0.985; --hcs-dur: 280ms; }
+html[data-v4skin="m8-glm"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 3px; --hcs-s: 0.996; --hcs-dur: 150ms; animation-timing-function: cubic-bezier(0.2,0,0.2,1); }
+html[data-v4skin="m9-minimax"] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) { --hcs-y: 0px; --hcs-s: 0.970; --hcs-dur: 240ms; animation-timing-function: cubic-bezier(0.18,1.15,0.32,1); }
+
+/* 锐刃 / 影棚：横向切入（X 轴） */
+html[data-v4skin]:is([data-v4skin="m5-grok"],[data-v4skin="m9-minimax"]) body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge) {
+  animation-name: orika-hcs-enter-x;
+}
+@keyframes orika-hcs-enter-x {
+  0%   { opacity: 0; transform: translate3d(14px, 0, 0) scale(var(--hcs-s)); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* ===========================================================================
+   2. 脉搏数字（.hcs-pulse-num）
+   =========================================================================== */
+html[data-v4skin] body .hcs-pulse-num {
+  --pn-y: 4px;
+  --pn-dur: 160ms;
+  animation: orika-pulse-tick var(--pn-dur) var(--ease-theme) both;
+}
+
+@keyframes orika-pulse-tick {
+  0%   { opacity: 0.4; transform: translateY(var(--pn-y)); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+html[data-v4skin="r-paper"] body .hcs-pulse-num { --pn-y: 4px; --pn-dur: 160ms; }
+html[data-v4skin="r1-song"] body .hcs-pulse-num { --pn-y: 2px; --pn-dur: 200ms; }
+html[data-v4skin="r3-mucha"] body .hcs-pulse-num { --pn-y: 4px; --pn-dur: 180ms; }
+html[data-v4skin="m1-deepseek"] body .hcs-pulse-num { --pn-y: 4px; --pn-dur: 160ms; }
+html[data-v4skin="m2-gpt"] body .hcs-pulse-num { --pn-y: 5px; --pn-dur: 180ms; }
+html[data-v4skin="m3-claude"] body .hcs-pulse-num { --pn-y: 2px; --pn-dur: 140ms; }
+html[data-v4skin="m4-gemini"] body .hcs-pulse-num { --pn-y: 4px; --pn-dur: 150ms; }
+html[data-v4skin="m5-grok"] body .hcs-pulse-num { --pn-y: 3px; --pn-dur: 120ms; }
+html[data-v4skin="m6-kimi"] body .hcs-pulse-num { --pn-y: 3px; --pn-dur: 170ms; }
+html[data-v4skin="m7-qwen"] body .hcs-pulse-num { --pn-y: 4px; --pn-dur: 160ms; }
+html[data-v4skin="m8-glm"] body .hcs-pulse-num { --pn-y: 2px; --pn-dur: 120ms; }
+html[data-v4skin="m9-minimax"] body .hcs-pulse-num { --pn-y: 4px; --pn-dur: 140ms; }
+
+/* ===========================================================================
+   3. 列表行悬停（.rank-item / .cal-item）—— 禁纵向跳，改横向微移 + 指示线
+   =========================================================================== */
+html[data-v4skin] body :is(.rank-item, .cal-item) {
+  --li-x: 3px;
+  --li-dur: 160ms;
+  position: relative;
+  transition:
+    transform var(--li-dur) var(--ease-theme),
+    background-color var(--li-dur) var(--ease-theme),
+    border-color var(--li-dur) var(--ease-theme);
+}
+
+html[data-v4skin] body :is(.rank-item, .cal-item):hover {
+  transform: translateX(var(--li-x));
+}
+
+/* 左侧指示线（用 ::before，不占内容层） */
+html[data-v4skin] body :is(.rank-item, .cal-item)::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 2px;
+  height: 0;
+  transform: translateY(-50%);
+  background: var(--primary);
+  transition: height var(--li-dur) var(--ease-theme);
+  pointer-events: none;
+  border-radius: 1px;
+}
+
+html[data-v4skin] body :is(.rank-item, .cal-item):hover::before {
+  height: 62%;
+}
+
+/* 宋韵 / 黑曜：0 位移，只显指示线 */
+html[data-v4skin]:is([data-v4skin="r1-song"],[data-v4skin="m8-glm"]) body :is(.rank-item, .cal-item):hover {
+  transform: none;
+}
+
+/* 12 套横向微移与时长 */
+html[data-v4skin="r-paper"] body :is(.rank-item,.cal-item) { --li-x: 3px; --li-dur: 160ms; }
+html[data-v4skin="r1-song"] body :is(.rank-item,.cal-item) { --li-x: 0px; --li-dur: 200ms; }
+html[data-v4skin="r3-mucha"] body :is(.rank-item,.cal-item) { --li-x: 3px; --li-dur: 180ms; }
+html[data-v4skin="m1-deepseek"] body :is(.rank-item,.cal-item) { --li-x: 3px; --li-dur: 160ms; }
+html[data-v4skin="m2-gpt"] body :is(.rank-item,.cal-item) { --li-x: 4px; --li-dur: 180ms; }
+html[data-v4skin="m3-claude"] body :is(.rank-item,.cal-item) { --li-x: 2px; --li-dur: 140ms; }
+html[data-v4skin="m4-gemini"] body :is(.rank-item,.cal-item) { --li-x: 3px; --li-dur: 150ms; }
+html[data-v4skin="m5-grok"] body :is(.rank-item,.cal-item) { --li-x: 2px; --li-dur: 120ms; }
+html[data-v4skin="m6-kimi"] body :is(.rank-item,.cal-item) { --li-x: 3px; --li-dur: 170ms; }
+html[data-v4skin="m7-qwen"] body :is(.rank-item,.cal-item) { --li-x: 3px; --li-dur: 160ms; }
+html[data-v4skin="m8-glm"] body :is(.rank-item,.cal-item) { --li-x: 0px; --li-dur: 120ms; }
+html[data-v4skin="m9-minimax"] body :is(.rank-item,.cal-item) { --li-x: 3px; --li-dur: 140ms; }
+
+/* 锐刃：2px 锐红竖刀线（替代默认 2px 圆头线） */
+html[data-v4skin="m5-grok"] body :is(.rank-item,.cal-item)::before {
+  width: 2px; border-radius: 0; background: var(--primary);
+}
+
+/* 影棚：底边场记斜纹单次右移 12px */
+html[data-v4skin="m9-minimax"] body :is(.rank-item,.cal-item)::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 2px;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(-45deg,
+    color-mix(in srgb, var(--ic-accent) 72%, transparent) 0 3px,
+    transparent 3px 6px);
+  background-size: 12px 2px;
+  background-position-x: 0;
+  transition: background-position-x 140ms var(--ease-theme);
+}
+html[data-v4skin="m9-minimax"] body :is(.rank-item,.cal-item):hover::after {
+  background-position-x: 12px;
+}
+
+/* ===========================================================================
+   4. 统计卡（.stat-card / .hcs-pulse-card）
+   =========================================================================== */
+html[data-v4skin] body :is(.stat-card, .hcs-pulse-card) {
+  --sc-y: -2px;
+  transition:
+    transform var(--dur-fast) var(--ease-theme),
+    box-shadow var(--dur-fast) var(--ease-theme),
+    border-color var(--dur-fast) var(--ease-theme);
+}
+
+html[data-v4skin] body :is(.stat-card, .hcs-pulse-card):hover {
+  transform: translateY(var(--sc-y));
+}
+
+html[data-v4skin="r-paper"] body :is(.stat-card,.hcs-pulse-card):hover {
+  box-shadow: 0 2px 0 0 var(--surface-2), 0 4px 0 -1px var(--surface-1), 0 6px 0 -2px var(--border);
+}
+html[data-v4skin="r1-song"] body :is(.stat-card,.hcs-pulse-card) { --sc-y: 0px; }
+html[data-v4skin="r1-song"] body :is(.stat-card,.hcs-pulse-card):hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ic-accent) 40%, transparent);
+}
+html[data-v4skin="r3-mucha"] body :is(.stat-card,.hcs-pulse-card):hover {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ic-accent) 40%, transparent);
+}
+html[data-v4skin="m1-deepseek"] body :is(.stat-card,.hcs-pulse-card):hover {
+  box-shadow: inset 0 -2px 0 0 color-mix(in srgb, var(--primary) 60%, transparent);
+}
+html[data-v4skin="m2-gpt"] body :is(.stat-card,.hcs-pulse-card) { --sc-y: -3px; }
+html[data-v4skin="m2-gpt"] body :is(.stat-card,.hcs-pulse-card):hover {
+  box-shadow: 0 0 18px -4px color-mix(in srgb, var(--primary) 40%, transparent);
+}
+html[data-v4skin="m3-claude"] body :is(.stat-card,.hcs-pulse-card) { --sc-y: -1px; }
+html[data-v4skin="m3-claude"] body :is(.stat-card,.hcs-pulse-card):hover { border-width: 1.5px; }
+html[data-v4skin="m4-gemini"] body :is(.stat-card,.hcs-pulse-card) { --sc-y: -3px; }
+html[data-v4skin="m4-gemini"] body :is(.stat-card,.hcs-pulse-card):hover {
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--primary) 42%, transparent),
+              inset -1px 0 0 color-mix(in srgb, var(--accent) 42%, transparent);
+}
+html[data-v4skin="m5-grok"] body :is(.stat-card,.hcs-pulse-card) { --sc-y: 0px; }
+html[data-v4skin="m5-grok"] body :is(.stat-card,.hcs-pulse-card):hover {
+  border-width: 2px; border-radius: 2px; box-shadow: none;
+}
+html[data-v4skin="m6-kimi"] body :is(.stat-card,.hcs-pulse-card):hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 34%, transparent);
+}
+html[data-v4skin="m7-qwen"] body :is(.stat-card,.hcs-pulse-card):hover {
+  box-shadow: 0 0 14px -3px color-mix(in srgb, var(--primary) 44%, transparent);
+}
+html[data-v4skin="m8-glm"] body :is(.stat-card,.hcs-pulse-card) { --sc-y: 0px; }
+html[data-v4skin="m8-glm"] body :is(.stat-card,.hcs-pulse-card):hover {
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+html[data-v4skin="m9-minimax"] body :is(.stat-card,.hcs-pulse-card):hover {
+  box-shadow: inset 0 -3px 0 -1px color-mix(in srgb, var(--ic-accent) 40%, transparent);
+}
+
+/* ===========================================================================
+   5. 专属焦点位：鲸渊声呐波纹（.hcs-main，峰值 opacity ≤ 0.14，2.4s）
+   =========================================================================== */
+@keyframes orika-sonar-subtle {
+  0%, 100% { opacity: 0.05; transform: scale(0.985); }
+  50%      { opacity: 0.14; transform: scale(1.015); }
+}
+
+html[data-v4skin="m1-deepseek"] body .hcs-main {
+  position: relative;
+}
+
+html[data-v4skin="m1-deepseek"] body .hcs-main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 92% 82% at 50% 55%,
+      transparent 52%,
+      color-mix(in srgb, var(--primary) 88%, transparent) 64%,
+      transparent 84%);
+  animation: orika-sonar-subtle 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* ===========================================================================
+   6. 专属焦点位：影棚胶片齿孔（.hcs-side 顶部/底部细边带，不插 DOM）
+   =========================================================================== */
+html[data-v4skin="m9-minimax"] body .hcs-side {
+  position: relative;
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+html[data-v4skin="m9-minimax"] body .hcs-side::before,
+html[data-v4skin="m9-minimax"] body .hcs-side::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0;
+  height: 8px;
+  pointer-events: none;
+  z-index: 2;
+  background-image: repeating-linear-gradient(90deg,
+    transparent 0 5px,
+    color-mix(in srgb, var(--ic-accent) 80%, transparent) 5px 10px,
+    transparent 10px 15px);
+  background-size: 15px 8px;
+  opacity: 0.8;
+}
+
+html[data-v4skin="m9-minimax"] body .hcs-side::before { top: 0; }
+html[data-v4skin="m9-minimax"] body .hcs-side::after  { bottom: 0; }
+
+/* ===========================================================================
+   7. 防坑：排行/周历容器整体淡入，禁止逐条交错（Gemini 提示 2）
+   =========================================================================== */
+html[data-v4skin] body :is(.rank-item, .cal-item) {
+  animation: none;
+  animation-delay: 0ms !important;
+}
+
+html[data-v4skin] body :is(.home-rank, .cal-list, .rank-list) {
+  animation: orika-list-fade 180ms ease-out both;
+}
+
+@keyframes orika-list-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ===========================================================================
+   8. 降级
+   =========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] body .hcs-main.is-rack-in :is(.hcs-kicker,.hcs-reason,.hcs-badge),
+  html[data-v4skin] body .hcs-pulse-num,
+  html[data-v4skin] body .hcs-main::after {
+    animation: none;
+  }
+  html[data-v4skin] body :is(.rank-item, .cal-item):hover,
+  html[data-v4skin] body :is(.stat-card, .hcs-pulse-card):hover {
+    transform: none;
+  }
+}

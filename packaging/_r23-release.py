@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.52'
-TAG = 'v6.9.52'
+VER = '6.9.53'
+TAG = 'v6.9.53'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,63 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v6.9.53 · 12 套主题动效体系
+
+**这一版回答的是「为什么切主题只像换了个颜色」。**
+
+根因：应用原有的动效令牌 `--mv2-d1/d2/d3` 定义在 `:root`，
+12 套主题共用同一套节奏 —— 颜色变了，动效的速度、幅度、缓动全都一样。
+本版把这套令牌按主题重定义，**约 300 处既有 transition 自动跟随**。
+
+### 新增 4 个动效层（1300+ 行，7 页接入）
+
+| 文件 | 行数 | 内容 |
+| :--- | ---: | :--- |
+| `orika-cards-6b.css` | 436 | 海报卡族：按真实 `mtb-*` 铭牌体系重建，12 套边框/阴影物理语言 |
+| `orika-modal-6d.css` | 241 | 弹层：12 套进场位姿 + 抽屉模式纯 X 轴修正 |
+| `orika-chat-6g.css` | 335 | AI 工作台：气泡分流 + 流式光标三族 + 输入框 12 套 |
+| `orika-board-6i.css` | 309 | 看板：今夜主映进场 + 列表行克制 + 专属焦点位 |
+
+### 12 套主题分出 4 个物理阵营
+
+- **实体纸本**（r-paper / r3-mucha / m3-claude）：保留 -0.4° 书页倾斜，纸层剥离阴影
+- **端正装裱**（r1-song）：0° 端正，天青双线细框，零外部模糊阴影
+- **悬浮柔光**（m2-gpt / m4-gemini / m7-qwen）：光晕外扩，轻盈失重
+- **精密锐刃**（m5-grok / m8-glm）：0° 倾斜，刀锋线横劈，零过冲急停
+
+节奏跨度：卡片悬停 -2px ~ -6px（5 档），时长 0.15s ~ 0.32s（2.1 倍）。
+
+### 修掉 3 个真实 bug
+
+1. **红纹残留**：扫光动画 `animation-fill-mode` 默认 `none`，260ms 后 `transform` 回退到 `none`，
+   而 `::after` 是 `inset:0` 全屏 —— 那条渐变会永久停在卡片正中。
+2. **动效生硬**：`perspective(700px) rotateX(2deg)` 配 260ms，视觉上是「卡片歪了一下」
+   而不是「纸片被掀起」。已改为纯 `translateY`。
+3. **主题差异从未生效**：`--card-lift` 被 `round151-v5-edition.css` 的 `!important` 压住，
+   竖版布局下 12 套位移其实都是 -6px。
+
+### 顺带做的逐族审计
+
+`orika-components-v2.css`（2586 行 / 16 族）此前被判定「零引用」停用，判定有误。
+逐族核对后发现：原稿的 `.movie-poster-art` / `.movie-title` / `.movie-badges-*` 等
+类名在真实 DOM 里 **0 命中** —— 真实卡片用的是 `mtb-*` 铭牌体系，两套命名完全不同。
+本版按真实类名重写了 6.B，其余族按需重建。
+
+### Gemini 5 轮验收
+
+| 轮次 | 内容 | 打分 |
+| :--- | :--- | :--- |
+| 1 | 6.B 海报卡 | 7.8 |
+| 2 | 按验收意见改进 | 9.1 |
+| 3 | 6.D 弹层 | 9.3 |
+| 4 | 6.G AI 工作台 | 9.5 |
+| 5 | 6.I 看板 | **9.6** |
+
+终评：「12 套主题在视觉与运动手感上已真正分出四个物理阵营，不再是只换了个颜色。」
+
+> **升级提醒**：本版未改主进程，可直接走**增量热更新**，也可用全量安装包覆盖安装；
+> `CinemaVault-Cache`（海报缓存与库）不会被删。
 
 ## v6.9.52 · 更名为 ORIKA · 本地 ACGN 典藏库
 

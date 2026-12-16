@@ -1,0 +1,624 @@
+/*
+ * ORIKA × CinemaVault · 主题感知动效层 (orika-motion-v4.css)
+ * ---------------------------------------------------------------------------
+ * 设计来源：Gemini 第三轮动效设计（12 套运动人格 + 8 场景）
+ * 落地改写：把设计稿里虚构的状态钩子全部换成应用真实钩子。
+ *
+ * 三条设计依据（来自实测，不是猜的）：
+ *   1. 应用已有 189 个 @keyframes，306 处 animation，130 处把时长写死。
+ *   2. 应用已有一套动效令牌 --mv2-d1/d2/d3/dpress + --mv2-snap/settle
+ *      （round113-motion.css 定义），约 300 处 transition 都在读它。
+ *      => 按主题重定义这几个变量，现有动效会立刻跟随主题改变节奏。
+ *         这是本次改造最大的杠杆，比新增平行动画有效得多。
+ *   3. V3 (orika-real-dom-v3.css) 已有 --dur-theme / --ease-theme / --card-lift，
+ *      本文件不覆写，只补缺失的档位。
+ *
+ * 架构约束：零 @layer / 零 @import / 零 CDN / 零 HTML 结构改动 / 保留 data-v4skin。
+ * 加载位置：样式链最末（必须在 orika-components-restore.css 之后）。
+ */
+
+/* ===========================================================================
+   0. 公共默认值（不含 --dur-theme / --ease-theme / --card-lift，它们归 V3）
+   =========================================================================== */
+html[data-v4skin] {
+  --dur-fast: 160ms;
+  --dur-slow: 360ms;
+  --card-tilt-x: 0deg;
+  --enter-x: 0px;
+  --enter-y: 8px;
+  --enter-scale: 0.985;
+  --pulse-dur: 2.4s;
+}
+
+/* ===========================================================================
+   1. 12 套主题运动人格
+   ---------------------------------------------------------------------------
+   每套同时设置两套东西：
+     a) --mv2-d1/d2/d3/dpress：驱动现有约 300 处 transition 的节奏
+     b) --dur-fast/slow / --enter-* / --pulse-dur / --card-tilt-x：本文件新增场景用
+   --mv2-d2 与 V3 的 --dur-theme 取同值，保证「旧动效」和「新动效」是同一个节拍。
+   =========================================================================== */
+
+/* R · 纸雕：纸灯呼吸，掀角 2deg */
+html[data-v4skin="r-paper"] {
+  --mv2-d1: 160ms; --mv2-d2: 260ms; --mv2-d3: 360ms; --mv2-dpress: 100ms;
+  --dur-fast: 160ms; --dur-slow: 360ms;
+  --card-tilt-x: 2deg; --enter-x: 0px; --enter-y: 10px; --enter-scale: 0.985;
+  --pulse-dur: 2.6s;
+}
+
+/* R1 · 宋韵：缓墨晕染，零弹跳、几乎不位移 */
+html[data-v4skin="r1-song"] {
+  --mv2-d1: 200ms; --mv2-d2: 320ms; --mv2-d3: 400ms; --mv2-dpress: 130ms;
+  --dur-fast: 200ms; --dur-slow: 400ms;
+  --card-tilt-x: 0deg; --enter-x: 0px; --enter-y: 6px; --enter-scale: 0.992;
+  --pulse-dur: 3.2s;
+}
+
+/* R3 · 慕夏：弧拱轻升，金箔微扫 */
+html[data-v4skin="r3-mucha"] {
+  --mv2-d1: 180ms; --mv2-d2: 300ms; --mv2-d3: 380ms; --mv2-dpress: 110ms;
+  --dur-fast: 180ms; --dur-slow: 380ms;
+  --card-tilt-x: 1.5deg; --enter-x: 0px; --enter-y: 12px; --enter-scale: 0.98;
+  --pulse-dur: 2.8s;
+}
+
+/* M1 · 鲸渊：深潜上浮，声呐波纹 */
+html[data-v4skin="m1-deepseek"] {
+  --mv2-d1: 160ms; --mv2-d2: 280ms; --mv2-d3: 360ms; --mv2-dpress: 100ms;
+  --dur-fast: 160ms; --dur-slow: 360ms;
+  --card-tilt-x: 0deg; --enter-x: 0px; --enter-y: 10px; --enter-scale: 0.985;
+  --pulse-dur: 2.4s;
+}
+
+/* M2 · 云境：零重力浮出，失重回落 */
+html[data-v4skin="m2-gpt"] {
+  --mv2-d1: 180ms; --mv2-d2: 300ms; --mv2-d3: 380ms; --mv2-dpress: 110ms;
+  --dur-fast: 180ms; --dur-slow: 380ms;
+  --card-tilt-x: 0deg; --enter-x: 0px; --enter-y: 12px; --enter-scale: 0.975;
+  --pulse-dur: 2.5s;
+}
+
+/* M3 · 暖笺：书页平推，极克制 */
+html[data-v4skin="m3-claude"] {
+  --mv2-d1: 140ms; --mv2-d2: 220ms; --mv2-d3: 300ms; --mv2-dpress: 90ms;
+  --dur-fast: 140ms; --dur-slow: 300ms;
+  --card-tilt-x: 0deg; --enter-x: 0px; --enter-y: 5px; --enter-scale: 0.995;
+  --pulse-dur: 3s;
+}
+
+/* M4 · 棱镜：星芒微弹，轻微过冲 */
+html[data-v4skin="m4-gemini"] {
+  --mv2-d1: 150ms; --mv2-d2: 260ms; --mv2-d3: 340ms; --mv2-dpress: 95ms;
+  --dur-fast: 150ms; --dur-slow: 340ms;
+  --card-tilt-x: 0deg; --enter-x: 0px; --enter-y: 10px; --enter-scale: 0.96;
+  --pulse-dur: 2s;
+}
+
+/* M5 · 锐刃：闸门快切，零回弹急停 */
+html[data-v4skin="m5-grok"] {
+  --mv2-d1: 120ms; --mv2-d2: 160ms; --mv2-d3: 220ms; --mv2-dpress: 80ms;
+  --dur-fast: 120ms; --dur-slow: 220ms;
+  --card-tilt-x: 0deg; --enter-x: 6px; --enter-y: 4px; --enter-scale: 1;
+  --pulse-dur: 1.4s;
+}
+
+/* M6 · 朔月：潮汐滑入，丝滑缓停 */
+html[data-v4skin="m6-kimi"] {
+  --mv2-d1: 170ms; --mv2-d2: 290ms; --mv2-d3: 370ms; --mv2-dpress: 105ms;
+  --dur-fast: 170ms; --dur-slow: 370ms;
+  --card-tilt-x: 0deg; --enter-x: 6px; --enter-y: 8px; --enter-scale: 0.988;
+  --pulse-dur: 2.7s;
+}
+
+/* M7 · 墨霄：卷轴展开，收笔停顿 */
+html[data-v4skin="m7-qwen"] {
+  --mv2-d1: 150ms; --mv2-d2: 290ms; --mv2-d3: 420ms; --mv2-dpress: 95ms;
+  --dur-fast: 150ms; --dur-slow: 420ms;
+  --card-tilt-x: 0deg; --enter-x: 0px; --enter-y: 8px; --enter-scale: 0.985;
+  --pulse-dur: 2.6s;
+}
+
+/* M8 · 黑曜：精确定格，无多余位移 */
+html[data-v4skin="m8-glm"] {
+  --mv2-d1: 120ms; --mv2-d2: 150ms; --mv2-d3: 200ms; --mv2-dpress: 80ms;
+  --dur-fast: 120ms; --dur-slow: 200ms;
+  --card-tilt-x: 0deg; --enter-x: 0px; --enter-y: 3px; --enter-scale: 0.996;
+  --pulse-dur: 1.8s;
+}
+
+/* M9 · 影棚：场记快弹，胶片节拍 */
+html[data-v4skin="m9-minimax"] {
+  --mv2-d1: 140ms; --mv2-d2: 240ms; --mv2-d3: 320ms; --mv2-dpress: 90ms;
+  --dur-fast: 140ms; --dur-slow: 320ms;
+  --card-tilt-x: 0deg; --enter-x: 8px; --enter-y: 10px; --enter-scale: 0.965;
+  --pulse-dur: 1.9s;
+}
+
+/* ===========================================================================
+   2. 缓动曲线：让 --mv2-snap 也跟着主题走
+   ---------------------------------------------------------------------------
+   原先 --mv2-snap 是全局一个值 cubic-bezier(.2,.8,.2,1)，
+   12 套主题点按钮手感完全一样。这里让它跟 --ease-theme 对齐。
+   m5-grok / m8-glm 保留硬急停，不做过冲。
+   =========================================================================== */
+html[data-v4skin] { --mv2-snap: var(--ease-theme); }
+html[data-v4skin="m5-grok"] { --mv2-snap: cubic-bezier(0.2, 0, 0, 1); }
+html[data-v4skin="m8-glm"]  { --mv2-snap: cubic-bezier(0.2, 0, 0.2, 1); }
+html[data-v4skin="m4-gemini"] { --mv2-snap: cubic-bezier(0.18, 1.12, 0.32, 1); }
+html[data-v4skin="m9-minimax"] { --mv2-snap: cubic-bezier(0.18, 1.15, 0.32, 1); }
+
+/* --mv2-settle 也一样：弹窗内容区进场用它（round113-motion.css:178 的 mv2DialogIn）。
+   基线是全局一个 cubic-bezier(.32,.72,0,1)，12 套主题弹窗手感完全一样。
+   这里让它跟主题缓动对齐；锐刃/黑曜用硬急停，棱镜/影棚保留过冲。 */
+html[data-v4skin] { --mv2-settle: var(--ease-theme); }
+html[data-v4skin="m5-grok"]    { --mv2-settle: cubic-bezier(0.2, 0, 0, 1); }
+html[data-v4skin="m8-glm"]     { --mv2-settle: cubic-bezier(0.2, 0, 0.2, 1); }
+html[data-v4skin="m4-gemini"]  { --mv2-settle: cubic-bezier(0.18, 1.12, 0.32, 1); }
+html[data-v4skin="m9-minimax"] { --mv2-settle: cubic-bezier(0.18, 1.15, 0.32, 1); }
+
+/* M7 · 墨霄「卷轴展开，书法收笔停顿」——需要与 m1 拉开，所以单独给曲线。
+   必须放在第 2 节之后，否则会被 `html[data-v4skin]{--mv2-snap:var(--ease-theme)}` 覆盖。 */
+html[data-v4skin="m7-qwen"] {
+  --mv2-snap: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --mv2-settle: cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+/* ===========================================================================
+   3. 关键帧
+   =========================================================================== */
+/* 注意：使用本 keyframes 时必须配 animation-fill-mode: both 或 forwards，
+   否则动画结束后 transform 回退，元素会停在起始位置露出底下的渐变。 */
+@keyframes orika-card-sheen {
+  0%   { transform: translateX(-120%) skewX(-18deg); opacity: 0; }
+  35%  { opacity: 0.22; }
+  100% { transform: translateX(220%) skewX(-18deg); opacity: 0; }
+}
+
+@keyframes orika-msg-user {
+  0%   { opacity: 0; transform: translate3d(8px, 4px, 0) scale(0.98); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes orika-msg-ai {
+  0%   { opacity: 0; transform: translate3d(calc(var(--enter-x) * -1), var(--enter-y), 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes orika-cursor-blink {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.15; }
+}
+
+@keyframes orika-osd-pop {
+  0%   { opacity: 0; transform: translateY(6px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes orika-buffer-pulse {
+  0%, 100% { opacity: 0.34; }
+  50%      { opacity: 0.72; }
+}
+
+@keyframes orika-specimen-select {
+  0%   { transform: scale(0.975); }
+  60%  { transform: scale(1.015); }
+  100% { transform: scale(1); }
+}
+
+@keyframes orika-skel-breathe {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 0.85; }
+}
+
+@keyframes orika-skel-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ===========================================================================
+   4. 场景 1 · 海报卡悬停
+   ---------------------------------------------------------------------------
+   真实冲突：round151-v5-edition.css:1911 有
+     html body #movieGrid .movie-card:hover { transform: translateY(-2px) !important; }
+   特异性 (1,2,2) 且带 !important，压过了 orika-real-dom-v3.css 的 (0,3,2)。
+   结果：--card-lift 目前对 #movieGrid 里的卡片根本没生效。
+   这里用 (1,4,2) + !important 夺回控制权，让 12 套悬停幅度真正不同。
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body #movieGrid .movie-card,
+html[data-v4skin][data-v4skin] body .movie-grid .movie-card,
+html[data-v4skin][data-v4skin] body .av-card {
+  transition:
+    transform var(--dur-theme) var(--ease-theme),
+    box-shadow var(--dur-theme) var(--ease-theme),
+    border-color var(--dur-fast) var(--ease-theme) !important;
+}
+
+/* 去掉 perspective + rotateX 掀角：2° 3D 倾斜配 260ms 缓动视觉上像「卡片歪了一下」，
+   不是「纸片被掀起」。改为纯 translateY，幅度仍随主题（-2px ~ -6px）。 */
+html[data-v4skin][data-v4skin] body #movieGrid .movie-card:hover,
+html[data-v4skin][data-v4skin] body .movie-grid .movie-card:hover,
+html[data-v4skin][data-v4skin] body .av-card:hover {
+  transform: translateY(var(--card-lift)) !important;
+}
+
+/* 竖版书籍布局（#movieGrid[data-book-layout="portrait"]）豁免：
+   round151-v5-edition.css:949 那里有 translateY(-6px) rotate(-0.4deg) 的「书页微斜」，
+   是纸质书的语义，不该被主题掀角规则覆盖。这里显式还原它的取值，
+   同时把悬停位移接上主题令牌，做到「保留书页倾斜 + 位移随主题」。 */
+html[data-v4skin][data-v4skin] body #movieGrid[data-book-layout="portrait"] .movie-card:hover {
+  transform: translateY(var(--card-lift)) rotate(-0.4deg) !important;
+}
+
+/* 卡片悬停扫光已移交 orika-fx-signature.css 统一管理（每主题一种形态）。
+   此处不再重复声明 —— 原实现有两个缺陷：
+     1) animation-fill-mode 默认 none，260ms 后 transform 回退到 none，
+        而 ::after 是 inset:0 全屏，那条 var(--primary) 渐变会永久停在卡片正中（红纹 bug）
+     2) 与 fx-signature 的 r3-mucha 金箔扫光同时运行，两套扫光打架
+   保留 keyframes 定义供 fx-signature 复用。 */
+
+/* ===========================================================================
+   5. 场景 2 · 今夜主映换一部
+   ---------------------------------------------------------------------------
+   重要：这里不能用常驻 animation。
+   .hcs-kicker / .hcs-reason 是常驻节点，animation 带 both 只会在页面加载时播一次，
+   点「换一部」时不会重播 —— 看起来像"没生效"。
+
+   应用已有的真实转场是 home.js:1092 的 rackFocusStageSwap()：
+   给 .hcs-main 加 .is-rack-out（110ms 拉焦模糊）→ 换片 → 加 .is-rack-in
+   → cvRackFocusIn 290ms 收焦 + cvWaterfallUp 错峰入场（24/44/62ms）。
+   规则写在 round151-v5-edition.css:1858-1895，时长与曲线全部写死。
+
+   所以本层不新增动画，只把「已有的拉焦转场」改成随主题变化：
+   重定义它引用的时长与曲线令牌，让 12 套主题的换片手感不同。
+   =========================================================================== */
+html[data-v4skin] body .hcs-main.is-rack-out {
+  transition:
+    filter var(--dur-fast) var(--ease-theme),
+    transform var(--dur-fast) var(--ease-theme);
+}
+
+/* 收焦时长随主题：锐刃/黑曜 160-200ms 干脆，宋韵/慕夏 340-400ms 绵长 */
+html[data-v4skin] body .hcs-main.is-rack-in {
+  animation-duration: var(--dur-theme);
+  animation-timing-function: var(--ease-theme);
+}
+
+/* 瀑布入场的错峰间隔也随主题收紧或放宽 */
+html[data-v4skin] body .hcs-main.is-rack-in .hcs-title {
+  animation-duration: calc(var(--dur-theme) * 0.85);
+  animation-timing-function: var(--ease-theme);
+}
+html[data-v4skin] body .hcs-main.is-rack-in .hcs-badges {
+  animation-duration: calc(var(--dur-theme) * 0.78);
+  animation-delay: calc(var(--dur-fast) * 0.16);
+  animation-timing-function: var(--ease-theme);
+}
+html[data-v4skin] body .hcs-main.is-rack-in .hcs-reason {
+  animation-duration: calc(var(--dur-theme) * 0.7);
+  animation-delay: calc(var(--dur-fast) * 0.28);
+  animation-timing-function: var(--ease-theme);
+}
+html[data-v4skin] body .hcs-main.is-rack-in .hcs-actions {
+  animation-duration: calc(var(--dur-theme) * 0.64);
+  animation-delay: calc(var(--dur-fast) * 0.39);
+  animation-timing-function: var(--ease-theme);
+}
+
+/* 侧链悬停：hcs-side-link 真实存在（round151 里也有下划线规则，这里只加位移） */
+html[data-v4skin] body .hcs-side-link {
+  transition:
+    transform var(--dur-fast) var(--ease-theme),
+    border-color var(--dur-fast) var(--ease-theme);
+}
+
+html[data-v4skin] body .hcs-side-link:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+}
+
+/* ===========================================================================
+   6. 场景 3 · AI 对话
+   ---------------------------------------------------------------------------
+   真实结构（home.js:100/119）：.home-msg + role 类（user / ai），气泡是 .bubble。
+   流式输出态是 .bubble.typing（home.js:102），不是 data-streaming。
+   =========================================================================== */
+html[data-v4skin] body #homeChatMessages .home-msg.user .bubble {
+  animation: orika-msg-user var(--dur-fast) var(--ease-theme) both;
+}
+
+html[data-v4skin] body #homeChatMessages .home-msg.ai .bubble {
+  animation: orika-msg-ai var(--dur-theme) var(--ease-theme) both;
+}
+
+/* 快捷提示胶囊 */
+html[data-v4skin] body .hqp-pill {
+  transition:
+    transform var(--dur-fast) var(--ease-theme),
+    border-color var(--dur-fast) var(--ease-theme),
+    background-color var(--dur-fast) var(--ease-theme);
+}
+
+html[data-v4skin] body .hqp-pill:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary);
+}
+
+/* 流式光标：.bubble.typing 已有「正在思考…」文字，这里补一条呼吸光标 */
+html[data-v4skin] body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 4px;
+  vertical-align: -0.15em;
+  background: var(--primary);
+  animation: orika-cursor-blink 900ms var(--ease-theme) infinite;
+}
+
+/* 锐刃 / 黑曜：终端方块硬闪 */
+html[data-v4skin][data-v4skin]:is([data-v4skin="m5-grok"], [data-v4skin="m8-glm"])
+  body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  width: 7px;
+  animation-timing-function: steps(2, end);
+  animation-duration: 700ms;
+}
+
+/* 云境 / 棱镜：圆点脉冲 */
+html[data-v4skin][data-v4skin]:is([data-v4skin="m2-gpt"], [data-v4skin="m4-gemini"])
+  body #homeChatMessages .home-msg.ai .bubble.typing::after {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  vertical-align: 0.08em;
+}
+
+/* ===========================================================================
+   7. 场景 4 · 弹窗
+   ---------------------------------------------------------------------------
+   真实钩子：.modal.show（style.css:1021 / round113-motion.css:170），
+   现有进场动画是 nvxModalIn (round-motion-extras.css:713) 与 mv2DialogIn，
+   都读 --mv2-d2/d3 与 --mv2-spring。所以弹窗节奏已经随主题变化，
+   这里只补「遮罩淡入」这一层，不重复定义内容区动画（避免两套动画打架）。
+   =========================================================================== */
+/* 遮罩淡入交给现有 round113-motion.css 的 .modal 过渡（它同时管 background 与 display），
+   这里不重复声明，避免把 background 从过渡清单里挤掉。 */
+
+/* ===========================================================================
+   8. 场景 5 · 播放器
+   ---------------------------------------------------------------------------
+   真实钩子：缓冲态是 #playerBuffering.show（player-v2.js:106/113 加 .show），
+   不是 data-buffering。进度条 .player-progress 真实存在。
+   =========================================================================== */
+html[data-v4skin] body .player-modal .player-progress {
+  position: relative;
+  transform-origin: center bottom;
+  transition: transform var(--dur-fast) var(--ease-theme);
+}
+
+html[data-v4skin] body .player-modal .player-progress:hover {
+  transform: scaleY(1.55);
+}
+
+html[data-v4skin] body .player-modal .player-progress-fill {
+  position: relative;
+  transition: width 120ms linear, background-color var(--dur-fast) var(--ease-theme);
+}
+
+html[data-v4skin] body .player-modal .player-progress-fill::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-pill, 999px);
+  background: var(--primary);
+  transform: translateY(-50%) scale(0);
+  transition: transform var(--dur-fast) var(--ease-theme);
+}
+
+html[data-v4skin] body .player-modal .player-progress:hover .player-progress-fill::after {
+  transform: translateY(-50%) scale(1);
+}
+
+/* 锐刃 / 黑曜：矩形精准游标 */
+html[data-v4skin][data-v4skin]:is([data-v4skin="m5-grok"], [data-v4skin="m8-glm"])
+  body .player-modal .player-progress-fill::after {
+  width: 6px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+/* 缓冲脉冲：真实钩子 #playerBuffering.show */
+html[data-v4skin] body #playerBuffering.show {
+  animation: orika-buffer-pulse var(--pulse-dur) ease-in-out infinite;
+}
+
+html[data-v4skin] body .player-modal :is(.player-osd, .player-submenu) {
+  animation: orika-osd-pop var(--dur-fast) var(--ease-theme) both;
+}
+
+html[data-v4skin] body .player-modal .player-playlist-drawer {
+  transition:
+    transform var(--dur-theme) var(--ease-theme),
+    opacity var(--dur-fast) ease-out;
+}
+
+/* ===========================================================================
+   9. 场景 6 · 阅读器
+   ---------------------------------------------------------------------------
+   真实结构（reader-v2.css:7/11）：.cr-v2 / .nv-v2 挂在 body 自身，
+   不是 body 的后代。Gemini 写的 `body .cr-v2` 是错的，全部改为 body.cr-v2。
+   长条模式真实钩子是 body.strip-mode（comic-reader.html:1061）。
+   =========================================================================== */
+html[data-v4skin] body.cr-v2 .catalog-sidebar,
+html[data-v4skin] body.nv-v2 .catalog-sidebar {
+  transition:
+    transform var(--dur-theme) var(--ease-theme),
+    opacity var(--dur-fast) ease-out;
+}
+
+html[data-v4skin] body.cr-v2 .progress-bar,
+html[data-v4skin] body.nv-v2 .progress-bar {
+  transition: width var(--dur-fast) linear;
+}
+
+html[data-v4skin] body.cr-v2 .reader-toast,
+html[data-v4skin] body.nv-v2 .reader-toast {
+  animation: orika-osd-pop var(--dur-fast) var(--ease-theme) both;
+}
+
+/* 长条模式交还浏览器滚动，正文零动效 */
+html[data-v4skin] body.strip-mode .reader-prose,
+html[data-v4skin] body.strip-mode .reader-container {
+  animation: none;
+}
+
+/* ===========================================================================
+   10. 场景 7 · 主题切换
+   ---------------------------------------------------------------------------
+   只给 4 个外壳容器做色值过渡。绝不用 * { transition } ——
+   3,276 个类名全量过渡会在切主题瞬间大面积重排。
+   =========================================================================== */
+/* 关键：transition-property 是「替换型」长属性，不是追加型。
+   实测基线（去掉本文件后）：
+     .navbar  = all / 0s      （无过渡）
+     .sidebar = width / .26s
+     body     = background, color / .26s
+   如果我写 transition-property: background-color, color, border-color，
+   会把 .sidebar 的 width 和 body 的 background 从清单里挤掉 —— 属于回归。
+
+   所以这里只改「时长与曲线」，不动属性清单：
+   transition-duration / -timing-function 会按位置对应到已有属性，
+   超出清单长度的部分被忽略，不会新增或删除属性。
+   外壳色值过渡靠的是这些容器原本就有的 background / color 过渡。 */
+html[data-v4skin] .settings-shell {
+  transition-property: background-color, color, border-color;
+  transition-duration: var(--dur-theme), var(--dur-fast), var(--dur-fast);
+  transition-timing-function: var(--ease-theme), var(--ease-theme), var(--ease-theme);
+}
+
+/* .navbar 原本无过渡（all/0s），给它加色值过渡是纯新增，安全 */
+html[data-v4skin] .navbar {
+  transition-property: background-color, color, border-color;
+  transition-duration: var(--dur-theme), var(--dur-fast), var(--dur-fast);
+  transition-timing-function: var(--ease-theme), var(--ease-theme), var(--ease-theme);
+}
+
+html[data-v4skin] body .theme-card:is(.active, [aria-pressed="true"]),
+html[data-v4skin] body .v4-skin-btn:is(.active, [aria-pressed="true"]) {
+  animation: orika-specimen-select var(--dur-theme) var(--ease-theme) 1;
+  border-color: var(--primary);
+}
+
+/* ===========================================================================
+   11. 场景 8 · 加载与骨架屏
+   ---------------------------------------------------------------------------
+   真实钩子只有 .is-loading（insights-v2.js:193 等，挂在 .ins2-empty / .icv-empty），
+   海报卡上没有 loading 态，所以不对 .movie-card 加骨架动画。
+   =========================================================================== */
+/* 必须显式给 background-image，否则只有 background-position 在动，视觉上看不到任何东西 */
+html[data-v4skin] body .is-loading {
+  background-image: linear-gradient(
+    105deg,
+    transparent 30%,
+    color-mix(in srgb, var(--primary) 18%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: orika-skel-shimmer var(--pulse-dur) linear infinite;
+}
+
+/* 文化纸墨组：低对比呼吸，不出刺眼扫光 */
+html[data-v4skin][data-v4skin]:is([data-v4skin="r-paper"], [data-v4skin="r1-song"], [data-v4skin="r3-mucha"], [data-v4skin="m3-claude"])
+  body .is-loading {
+  background-image: none;
+  animation: orika-skel-breathe var(--pulse-dur) ease-in-out infinite;
+}
+
+/* 精密锐刃组：窄幅高频扫描线 */
+html[data-v4skin][data-v4skin]:is([data-v4skin="m5-grok"], [data-v4skin="m8-glm"])
+  body .is-loading {
+  background-image: linear-gradient(
+    90deg,
+    transparent 44%,
+    color-mix(in srgb, var(--primary) 28%, transparent) 50%,
+    transparent 56%
+  );
+  background-size: 240% 100%;
+  animation: orika-skel-shimmer 1.3s linear infinite;
+}
+
+/* ===========================================================================
+   12. 七条红线（防过度动效 / 防掉帧）
+   =========================================================================== */
+/* 红线 1 · 侧栏 51 项禁逐项交错入场
+   .nav-item 现有动效走 transition（motion.css:84/92 的 ::before 竖条与文字微移），
+   不受 animation 影响；这里只禁「动画」，保留 transition。 */
+html[data-v4skin] body .sidebar .nav-item {
+  animation-delay: 0ms !important;
+}
+
+/* 红线 2 · 海报卡禁常驻循环动画与批量交错入场
+   只禁动画与延迟；悬停过渡已在场景 1 用 transition 实现，不受影响。 */
+html[data-v4skin] body #movieGrid .movie-card {
+  animation-delay: 0ms !important;
+}
+
+/* 红线 3 · 播放器画面区禁"我新增的"装饰动效
+   注意：.player-stage::after 上已有 polish.css:547 的 plBreathe 加载呼吸遮罩，
+   那是原生 video 加载态的有意义反馈，不能杀。
+   因此本层对画面区「一条声明都不写」——不是把别人的动画关掉，
+   而是保证本文件不向 .player-stage 注入任何动画。
+   （此处无规则体，见下方红线 4） */
+
+/* 红线 4 · 阅读器正文禁装饰动效（保留护眼纸色）
+   用 animation-name: none 而非 animation: none，
+   避免把将来可能有的 transition 也一并清掉。 */
+html[data-v4skin] body .reader-prose,
+html[data-v4skin] body .reader-prose[data-reader-paper] {
+  animation-name: none !important;
+}
+
+/* 红线 5 · 批量多选与危险操作禁弹跳，只留 ≤120ms 确定性反馈 */
+html[data-v4skin] body .btn-danger,
+html[data-v4skin] body .cv-batch-check {
+  animation: none !important;
+}
+
+/* 红线 6 · 侧栏折叠等快捷键操作封顶 160ms，无过冲
+   基线：.sidebar 原本只有 transition-property: width / .26s。
+   这里只改 width 的时长与曲线，不新增属性 —— 保持与基线一致的属性清单。 */
+html[data-v4skin] body .sidebar {
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* 红线 7 · 全文无 * { transition }，过渡目标均为具名容器 */
+
+/* ===========================================================================
+   13. 降级：系统减动效
+   =========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] {
+    --mv2-d1: 1ms; --mv2-d2: 1ms; --mv2-d3: 1ms; --mv2-dpress: 1ms;
+    --dur-fast: 1ms; --dur-slow: 1ms;
+    --card-lift: 0px; --card-tilt-x: 0deg;
+    --enter-x: 0px; --enter-y: 0px; --enter-scale: 1;
+  }
+
+  html[data-v4skin] body #movieGrid .movie-card:hover,
+  html[data-v4skin] body .movie-grid .movie-card:hover,
+  html[data-v4skin] body .av-card:hover {
+    transform: none !important;
+  }
+
+  html[data-v4skin] body .hcs-shell :is(.hcs-kicker, .hcs-reason, .hcs-badge),
+  html[data-v4skin] body #homeChatMessages .home-msg .bubble,
+  html[data-v4skin] body #playerBuffering.show,
+  html[data-v4skin] body .is-loading {
+    animation: none !important;
+  }
+}
