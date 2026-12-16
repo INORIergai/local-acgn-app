@@ -1,9 +1,9 @@
 {
-  "versionCode": 21,
-  "versionName": "5.10.0",
-  "apkSha256": "4b8dc52c699beba90f1f34545fb6a477b81e93c9db93ebc4c0de8f67f6601ebc",
-  "apkSize": 19700086,
-  "apkFileName": "CinemaVault-v5.10.0-Android.apk",
+  "versionCode": 22,
+  "versionName": "5.10.1",
+  "apkSha256": "8626cb31f2d03562ff9ae4ac141faa92458a1a42c8d9447ef64be7acb499d3e6",
+  "apkSize": 19701530,
+  "apkFileName": "CinemaVault-v5.10.1-Android.apk",
   "minSdk": 24,
-  "changelog": "对齐桌面 ORIKA（6.9.52）：界面品牌改为 ORIKA；接入 12 套形态级主题（色彩与圆角/字号/字体同时更换）；影库长按多选 + 一键批处理（收藏/已看/打标签/移出，设为语义）；新增隐私内容开关，默认隐藏 AV/里番，解锁需二次确认。"
+  "changelog": "批量操作补全：新增批量去标签（面板带数量）与批量刮封面（异步进度就地显示，完成显示成功/失败数）；批量栏改为两行横向滚动，8 个动作一屏可达。修复批量打标签必定失败的问题（服务端参数写法错误，自桌面端 6.9.47 起存在）。"
 }
