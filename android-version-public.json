@@ -1,9 +1,9 @@
 {
-  "versionCode": 31,
-  "versionName": "5.10.10",
-  "apkSha256": "d0c0f35a83f389dcef75e63628a6853bb1dcb67d3c9261edb30243704592efae",
-  "apkSize": 19872658,
-  "apkFileName": "CinemaVault-v5.10.10-Android.apk",
+  "versionCode": 32,
+  "versionName": "5.10.11",
+  "apkSha256": "861a151aa7418dac824f8dfdb4cdf6f13e0f7564e69a53bde38a1ec385dc2f7a",
+  "apkSize": 19877478,
+  "apkFileName": "CinemaVault-v5.10.11-Android.apk",
   "minSdk": 24,
-  "changelog": "播放器续播与倍速：本地影片自动记忆播放位置并从上次位置继续，每 5 秒/暂停/退出回写进度，播到 95% 自动标记已看并清除续播点；新增倍速档位 0.75×/1×/1.25×/1.5×/2×（顶栏点击循环切换）并跨次记住上次选择。"
+  "changelog": "阅读器续播与直链播放记忆：在线阅读器记住上次章节，重开从该章继续；本地漫画/小说阅读器退出时补写一次最终进度（含章内字符位置）；在线源直链播放按站点+标题在本地记住播放位置，重开续播、看完自动清除。"
 }
