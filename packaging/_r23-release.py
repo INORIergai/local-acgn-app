@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.55'
-TAG = 'v6.9.55'
+VER = '6.9.56'
+TAG = 'v6.9.56'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,41 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v6.9.56 · ORIKA 收尾轮：6.L 陪伴角色 + 6.P 杂项 + 6.O 响应式微调
+
+**13 轮打磨正式收官，12 套主题的组件族全部闭环。**
+
+### 6.L 陪伴角色（`orika-companion-6l.css`）
+
+- 12 套主题全部保留角色，只换气泡材质/边框/圆角/阴影、关闭按钮形态、舞台投影与显隐过渡
+- 不给 `#companionCanvas` 加 blur 或缩放；390px 下舞台底边 772 避开底栏 786
+- 触控端关闭按钮放大到 28×28 并常显；`prefers-reduced-motion` / `.low-perf` 全降级
+
+### 6.P 杂项（`orika-misc-6p.css` + 禁用主色清单文档）
+
+- 大数字统一 `tabular-nums lining-nums` + 数字字体，正文不强制等宽
+- 长标题单/双行安全截断、空标题显示「未命名」、芯片标签省略号
+- 海报/封面/头像纯 CSS 主题斜纹破图占位（无 base64 / 外链图）
+- 新增 `docs/ORIKA-6P-禁用主色清单.md`（9 类禁用 `--primary` 场景）
+
+### 6.O 响应式微调（`orika-resp-6o.css`）
+
+- ≥1400px 海报网格列宽护栏（1920 仍 6 列、1440 仍 4 列）
+- <640px 普通弹窗内容区 padding 收敛到 18px 16px；详情/AI 底部抽屉与播放器满屏保持原样
+- 表格 `overflow-x:auto`、芯片/标签 wrap 防溢出；1920/1440/1280/1024/800/390 六档视口零横向溢出
+- 不动 860px 主断点、不动播放器控制条与侧栏 rail 逻辑
+
+### Gemini 第 13 轮验收
+
+- 6.L 陪伴角色：**9.6 / 10**
+- 6.P 杂项：**9.5 / 10**
+- 6.O 响应式微调：**9.4 / 10**
+
+> **升级提醒**：本版未改主进程，可直接走增量热更新，也可用全量安装包覆盖安装；
+> `CinemaVault-Cache`（海报缓存与库）不会被删。
+>
+> **本版仅桌面端**：Release 不捆绑 Android APK，Android 走独立的 `android-v5.10.x` 发布线。
 
 ## v6.9.55 · 6.A 图标 + 6.C 导航外壳 + 样式表截断修复
 

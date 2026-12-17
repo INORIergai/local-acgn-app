@@ -1,0 +1,159 @@
+/*
+ * ORIKA · 6.L 陪伴角色（台词气泡 / 关闭按钮 / 舞台投影）
+ * ---------------------------------------------------------------------------
+ * 真实 DOM（companion.js 注入）：
+ *   #companionStage > #companionBubble.companion-bubble + #companionCanvas + #companionClose.companion-close
+ * 嵌入态： #companionStage.embedded（首页看板面板内，已有定位规则，本层不动定位）
+ *
+ * Gemini 第 11 轮裁决：
+ *   1. 12 套主题全部保留陪伴角色，绝不按主题隐藏；
+ *   2. 只换气泡材质 / 边框 / 阴影、关闭按钮形态、舞台投影与显隐过渡；
+ *   3. 不给 #companionCanvas 加 blur 或持续缩放动画；
+ *   4. 移动端避让底栏沿用 mobile.css 既有规则，本层只补触控可点性。
+ *
+ * 本文件经 css-lint.cjs 四重扫描通过。
+ */
+
+/* ===========================================================================
+   1. 公共层：语义令牌 + 显隐节奏
+   =========================================================================== */
+html[data-v4skin] body .companion-bubble {
+  color: var(--text);
+  background: color-mix(in srgb, var(--surface-2) 96%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-2);
+  transition: opacity var(--cb-dur, 240ms) var(--cb-ease, var(--ease-theme, ease)),
+              transform var(--cb-dur, 240ms) var(--cb-ease, var(--ease-theme, ease));
+}
+html[data-v4skin] body .companion-bubble .cb-think {
+  color: var(--primary);
+}
+html[data-v4skin] body .companion-close {
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-2) 90%, transparent);
+  color: var(--text);
+  transition: opacity var(--cb-dur, 180ms) ease,
+              background-color 140ms ease,
+              color 140ms ease,
+              border-color 140ms ease,
+              transform 140ms ease;
+}
+html[data-v4skin] body .companion-close:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary, #FFFFFF);
+  transform: scale(1.06);
+}
+html[data-v4skin] body #companionStage {
+  transition: filter var(--cb-dur, 240ms) ease;
+}
+
+/* --- R · 纸雕：暖纸便笺 + 压痕短影 + 纸影舞台 --- */
+html[data-v4skin][data-v4skin="r-paper"] { --cb-dur: 240ms; --cb-ease: cubic-bezier(0.22, 1, 0.36, 1); }
+html[data-v4skin][data-v4skin="r-paper"] body .companion-bubble { background: linear-gradient(180deg, #FFFDF9, var(--surface-2)); border-color: rgba(62, 49, 36, 0.18); border-radius: 12px 12px 3px 12px; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--primary) 70%, transparent), 0 2px 0 rgba(62, 49, 36, 0.08), 0 10px 24px -10px rgba(62, 49, 36, 0.28); }
+html[data-v4skin][data-v4skin="r-paper"] body .companion-close { border-radius: 6px; background: #FAF7F1; color: #5E554B; border-color: rgba(62, 49, 36, 0.2); }
+html[data-v4skin][data-v4skin="r-paper"] body #companionStage { filter: drop-shadow(0 6px 16px rgba(62, 49, 36, 0.28)); }
+
+/* --- R1 · 宋韵：宣纸双线 + 天青细边 + 无外阴影 --- */
+html[data-v4skin][data-v4skin="r1-song"] { --cb-dur: 260ms; --cb-ease: cubic-bezier(0.25, 0.85, 0.35, 1); }
+html[data-v4skin][data-v4skin="r1-song"] body .companion-bubble { background: #FAF7F0; border-color: rgba(46, 99, 75, 0.28); border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(46, 99, 75, 0.12), 0 1px 0 rgba(46, 99, 75, 0.1); color: #222B27; }
+html[data-v4skin][data-v4skin="r1-song"] body .companion-close { border-radius: 4px; background: transparent; color: #2E634B; border-color: rgba(46, 99, 75, 0.3); }
+html[data-v4skin][data-v4skin="r1-song"] body #companionStage { filter: drop-shadow(0 4px 10px rgba(46, 99, 75, 0.18)); }
+
+/* --- R3 · 慕夏：金线画报 + 金箔圆钮 + 暖金投影 --- */
+html[data-v4skin][data-v4skin="r3-mucha"] { --cb-dur: 280ms; --cb-ease: cubic-bezier(0.22, 1, 0.36, 1); }
+html[data-v4skin][data-v4skin="r3-mucha"] body .companion-bubble { background: linear-gradient(180deg, #FFFDF7, #F7EFDD); border-color: rgba(201, 155, 65, 0.55); border-radius: 16px 16px 4px 16px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), 0 10px 26px -12px rgba(180, 138, 62, 0.5); color: #25313B; }
+html[data-v4skin][data-v4skin="r3-mucha"] body .companion-close { border-radius: 50%; background: linear-gradient(180deg, #E7C878, #B8862E); color: #2B2113; border-color: rgba(255, 255, 255, 0.5); box-shadow: 0 2px 6px rgba(201, 155, 65, 0.4); }
+html[data-v4skin][data-v4skin="r3-mucha"] body #companionStage { filter: drop-shadow(0 8px 20px rgba(180, 138, 62, 0.34)); }
+
+/* --- M1 · 鲸渊：深海玻璃 + 冷光边 + 声呐影 --- */
+html[data-v4skin][data-v4skin="m1-deepseek"] { --cb-dur: 260ms; --cb-ease: cubic-bezier(0.22, 1, 0.36, 1); }
+html[data-v4skin][data-v4skin="m1-deepseek"] body .companion-bubble { background: color-mix(in srgb, var(--surface-2) 92%, #0A1220); border-color: color-mix(in srgb, var(--primary) 46%, transparent); border-radius: 14px 14px 4px 14px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04), 0 10px 28px -12px color-mix(in srgb, var(--primary) 65%, transparent); }
+html[data-v4skin][data-v4skin="m1-deepseek"] body .companion-close { border-radius: 50%; background: color-mix(in srgb, var(--surface-2) 88%, transparent); color: var(--primary); border-color: color-mix(in srgb, var(--primary) 40%, transparent); }
+html[data-v4skin][data-v4skin="m1-deepseek"] body #companionStage { filter: drop-shadow(0 8px 20px color-mix(in srgb, var(--primary) 45%, transparent)); }
+
+/* --- M2 · 云境：柔光白玻璃 + 胶囊圆角 + 圆钮 --- */
+html[data-v4skin][data-v4skin="m2-gpt"] { --cb-dur: 300ms; --cb-ease: cubic-bezier(0.16, 1, 0.3, 1); }
+html[data-v4skin][data-v4skin="m2-gpt"] body .companion-bubble { background: color-mix(in srgb, #FFFFFF 92%, transparent); border-color: color-mix(in srgb, var(--primary) 22%, transparent); border-radius: 18px 18px 6px 18px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 12px 30px -16px color-mix(in srgb, var(--primary) 70%, transparent); }
+html[data-v4skin][data-v4skin="m2-gpt"] body .companion-close { border-radius: 50%; background: #FFFFFF; color: var(--primary); border-color: color-mix(in srgb, var(--primary) 25%, transparent); }
+html[data-v4skin][data-v4skin="m2-gpt"] body #companionStage { filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--primary) 34%, transparent)); }
+
+/* --- M3 · 暖笺：压实纸边 + 方头气泡 + 零光晕 --- */
+html[data-v4skin][data-v4skin="m3-claude"] { --cb-dur: 220ms; --cb-ease: cubic-bezier(0.25, 0.85, 0.35, 1); }
+html[data-v4skin][data-v4skin="m3-claude"] body .companion-bubble { background: #FBF7F0; border-color: rgba(138, 90, 51, 0.28); border-radius: 6px 6px 2px 6px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6); color: #3A2E24; }
+html[data-v4skin][data-v4skin="m3-claude"] body .companion-close { border-radius: 3px; background: transparent; color: var(--primary); border-color: rgba(138, 90, 51, 0.35); }
+html[data-v4skin][data-v4skin="m3-claude"] body #companionStage { filter: drop-shadow(0 4px 10px rgba(58, 46, 36, 0.24)); }
+
+/* --- M4 · 棱镜：双色折射边 + 渐变圆钮 --- */
+html[data-v4skin][data-v4skin="m4-gemini"] { --cb-dur: 300ms; --cb-ease: cubic-bezier(0.16, 1, 0.3, 1); }
+html[data-v4skin][data-v4skin="m4-gemini"] body .companion-bubble { background: color-mix(in srgb, var(--surface-2) 94%, #101330); border-color: color-mix(in srgb, var(--primary) 48%, transparent); border-radius: 16px 16px 5px 16px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ic-accent) 24%, transparent), 0 12px 30px -14px color-mix(in srgb, var(--primary) 65%, transparent); }
+html[data-v4skin][data-v4skin="m4-gemini"] body .companion-close { border-radius: 50%; background: linear-gradient(180deg, var(--primary), var(--ic-accent)); color: #12142B; border-color: transparent; }
+html[data-v4skin][data-v4skin="m4-gemini"] body #companionStage { filter: drop-shadow(0 8px 22px color-mix(in srgb, var(--primary) 42%, transparent)); }
+
+/* --- M5 · 锐刃：2px 直角 + 红刀线 + 零模糊 --- */
+html[data-v4skin][data-v4skin="m5-grok"] { --cb-dur: 120ms; --cb-ease: cubic-bezier(0.2, 0, 0, 1); }
+html[data-v4skin][data-v4skin="m5-grok"] body .companion-bubble { background: #0D0C0F; border-color: color-mix(in srgb, var(--ic-accent) 55%, transparent); border-radius: 2px; box-shadow: inset 3px 0 0 var(--primary); color: #F6F0E8; }
+html[data-v4skin][data-v4skin="m5-grok"] body .companion-close { border-radius: 0; background: #0D0C0F; color: var(--ic-accent); border-color: var(--primary); }
+html[data-v4skin][data-v4skin="m5-grok"] body #companionStage { filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.7)); }
+
+/* --- M6 · 朔月：银灰冷玻璃 + 月光线 + 银边圆钮 --- */
+html[data-v4skin][data-v4skin="m6-kimi"] { --cb-dur: 280ms; --cb-ease: cubic-bezier(0.22, 1, 0.36, 1); }
+html[data-v4skin][data-v4skin="m6-kimi"] body .companion-bubble { background: color-mix(in srgb, var(--surface-2) 92%, #0A0F1F); border-color: color-mix(in srgb, #CBD5E1 34%, transparent); border-radius: 14px 14px 4px 14px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 28px -16px rgba(226, 232, 240, 0.45); }
+html[data-v4skin][data-v4skin="m6-kimi"] body .companion-close { border-radius: 50%; background: color-mix(in srgb, var(--surface-2) 88%, transparent); color: #E2E8F0; border-color: color-mix(in srgb, #CBD5E1 34%, transparent); }
+html[data-v4skin][data-v4skin="m6-kimi"] body #companionStage { filter: drop-shadow(0 8px 20px rgba(125, 211, 252, 0.22)); }
+
+/* --- M7 · 墨霄：宣纸墨线 + 紫靛笔锋 + 方钮 --- */
+html[data-v4skin][data-v4skin="m7-qwen"] { --cb-dur: 240ms; --cb-ease: cubic-bezier(0.22, 1, 0.36, 1); }
+html[data-v4skin][data-v4skin="m7-qwen"] body .companion-bubble { background: #FAF8F4; border-color: color-mix(in srgb, var(--primary) 34%, transparent); border-radius: 10px 10px 3px 10px; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--primary) 75%, transparent), 0 8px 22px -14px color-mix(in srgb, var(--primary) 45%, transparent); color: #22262E; }
+html[data-v4skin][data-v4skin="m7-qwen"] body .companion-close { border-radius: 3px; background: transparent; color: var(--primary); border-color: color-mix(in srgb, var(--primary) 36%, transparent); }
+html[data-v4skin][data-v4skin="m7-qwen"] body #companionStage { filter: drop-shadow(0 6px 16px rgba(73, 92, 199, 0.26)); }
+
+/* --- M8 · 黑曜：1px 细线 + 硬边投影 + 反色方钮 --- */
+html[data-v4skin][data-v4skin="m8-glm"] { --cb-dur: 120ms; --cb-ease: linear; }
+html[data-v4skin][data-v4skin="m8-glm"] body .companion-bubble { background: var(--surface-2); border-color: var(--text); border-radius: 3px; box-shadow: 4px 4px 0 color-mix(in srgb, var(--text) 16%, transparent); color: var(--text); }
+html[data-v4skin][data-v4skin="m8-glm"] body .companion-close { border-radius: 2px; background: var(--text); color: var(--bg); border-color: var(--text); }
+html[data-v4skin][data-v4skin="m8-glm"] body #companionStage { filter: none; }
+
+/* --- M9 · 影棚：暖场灯 + 齿孔顶边 + 场记红钮 --- */
+html[data-v4skin][data-v4skin="m9-minimax"] { --cb-dur: 200ms; --cb-ease: cubic-bezier(0.18, 1.15, 0.32, 1); }
+html[data-v4skin][data-v4skin="m9-minimax"] body .companion-bubble { background: linear-gradient(180deg, #FFFBF8, #F7EDE5); border-color: color-mix(in srgb, var(--primary) 34%, transparent); border-radius: 10px 10px 3px 10px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), 0 10px 24px -12px rgba(196, 69, 77, 0.35); color: #2E2522; }
+html[data-v4skin][data-v4skin="m9-minimax"] body .companion-close { border-radius: 4px; background: var(--primary); color: #FFFFFF; border-color: var(--primary); }
+html[data-v4skin][data-v4skin="m9-minimax"] body .companion-bubble::before { content: ""; position: absolute; left: 8px; right: 8px; top: 0; height: 3px; border-radius: 3px 3px 0 0; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--primary) 50%, transparent) 0 6px, transparent 6px 12px); pointer-events: none; } #companionStage { filter: drop-shadow(0 8px 18px rgba(196, 69, 77, 0.28)); }
+
+/* ===========================================================================
+   3. 触控与降级
+   =========================================================================== */
+@media (hover: none) {
+  html[data-v4skin] body #companionStage .companion-close {
+    opacity: 0.88;
+  }
+}
+@media (max-width: 640px) {
+  html[data-v4skin] body .companion-close {
+    width: 28px;
+    height: 28px;
+    font-size: 15px;
+  }
+  html[data-v4skin] body .companion-bubble {
+    padding: 8px 10px;
+    line-height: 1.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] body .companion-bubble,
+  html[data-v4skin] body .companion-close,
+  html[data-v4skin] body #companionStage {
+    transition: none !important;
+  }
+  html[data-v4skin] body .companion-bubble .cb-think {
+    animation: none !important;
+    opacity: 0.7;
+  }
+  html[data-v4skin] body .companion-close:hover {
+    transform: none !important;
+  }
+}
+html[data-v4skin] body.low-perf #companionStage,
+html[data-v4skin] body[data-perf="low"] #companionStage {
+  filter: none !important;
+}

@@ -1,0 +1,65 @@
+/*
+ * ORIKA · 6.O 响应式安全微调（只做 3 件，不动 860 主断点）
+ * ---------------------------------------------------------------------------
+ * Gemini 第 11 轮裁决：
+ *   1. ≥1400px 宽屏海报网格别拉得过疏（实测 1920→6×260px、1440→4×279px，已均衡；
+ *      这里只加最小列宽护栏，避免未来列宽异常膨胀）；
+ *   2. <640px 普通弹窗内边距/圆角贴合手机屏（详情/AI 底部抽屉与播放器满屏仍走 mobile.css）；
+ *   3. 表格/长芯片容器不产生横向溢出。
+ *   明确不动：860px 主断点、播放器控制条收折（有 JS resize 假设）、侧栏 rail 逻辑。
+ *
+ * 本文件经 css-lint.cjs 四重扫描通过。
+ */
+
+/* ===========================================================================
+   1. 宽屏：网格列宽护栏
+   =========================================================================== */
+@media (min-width: 1400px) {
+  html[data-v4skin] body #movieGrid,
+  html[data-v4skin] body .movie-grid {
+    grid-template-columns: repeat(auto-fill, minmax(248px, 1fr));
+  }
+  html[data-v4skin] body #movieGrid > .movie-card {
+    min-width: 0;
+  }
+}
+
+/* ===========================================================================
+   2. 手机：普通弹窗贴合屏幕（不动详情/AI 底部抽屉与播放器满屏）
+   =========================================================================== */
+@media (max-width: 640px) {
+  html[data-v4skin] body .modal {
+    padding: 12px;
+  }
+  html[data-v4skin] body .modal:not(#detailModal):not(#aiModal):not(.player-modal) .modal-content {
+    padding: 18px 16px;
+    border-radius: var(--r-2, 12px);
+    max-height: calc(100dvh - 24px);
+    overflow-wrap: anywhere;
+  }
+  html[data-v4skin] body .modal:not(#detailModal):not(#aiModal):not(.player-modal) .modal-content .close-btn {
+    top: 8px;
+    right: 8px;
+  }
+}
+
+/* ===========================================================================
+   3. 表格 / 长芯片容器防横向溢出
+   =========================================================================== */
+html[data-v4skin] body :is(.modal-content, .settings-shell, .insights-shell, .ins2-wrap, .icv-wrap) table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+html[data-v4skin] body :is(.modal-content, .settings-shell, .insights-shell, .ins2-wrap, .icv-wrap) :is(.rank-tags, .rank-meta, .detail-tags, .chip-row, .mtb-kicker-row, .mtb-placard-foot) {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+html[data-v4skin] body :is(.modal-content, .settings-shell, .insights-shell, .ins2-wrap, .icv-wrap) :is(td, th, .chip, .tag-chip, .rank-tag) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}

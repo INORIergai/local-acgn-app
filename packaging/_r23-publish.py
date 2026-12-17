@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.55'
+TAG = 'v6.9.56'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,21 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.55：6.A 图标系统 + 6.C 导航外壳上线；修复样式表被截断的严重 bug
+COMMIT_MSG = """v6.9.56：ORIKA 收尾轮 —— 6.L 陪伴角色 + 6.P 杂项 + 6.O 响应式微调
+
+- 6.L 陪伴角色：12 套主题气泡材质/边框/圆角/阴影/关闭按钮/舞台投影全部差异化，
+  所有主题保留角色、不碰 canvas；窄屏避让底栏，触控关闭钮 28×28。
+- 6.P 杂项：大数字 tabular-nums 等宽对齐、长标题单/双行安全截断、空标题兜底、
+  纯 CSS 破图斜纹占位、9 类禁用主色清单文档；未写 @media print。
+- 6.O 响应式微调：≥1400px 宽屏网格列宽护栏、<640px 弹窗内容区 padding 收敛、
+  表格/芯片防横向溢出；1920-390 六档视口零横向溢出，不动 860 主断点。
+- Gemini 第 13 轮验收：6.L 9.6 / 10，6.P 9.5 / 10，6.O 9.4 / 10，同意发版。
+- 版本号抬到 6.9.56：本版**未改主进程**，可走增量热更新。
+
+版本：6.9.56
+
+以下为 6.9.55 的内容：
+v6.9.55：6.A 图标系统 + 6.C 导航外壳上线；修复样式表被截断的严重 bug
 
 - 修复 orika-player-6e.css:229 选择器缺少闭合 ]，导致浏览器从该处起停止解析整张样式表，
   6.F 阅读器 / 6.K·6.H 设置页 / 6.J 骨架屏在 6.9.54 实际 0 生效；现已恢复。

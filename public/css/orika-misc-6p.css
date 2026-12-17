@@ -1,0 +1,124 @@
+/*
+ * ORIKA · 6.P 杂项（数字对齐 / 标题截断 / 破图兜底 / 芯片防溢出）
+ * ---------------------------------------------------------------------------
+ * Gemini 第 11 轮裁决：
+ *   做：大数字 tabular-nums、长标题 1-2 行安全截断、纯 CSS 破图占位、禁用主色清单；
+ *   不做：@media print（桌面 ACGN 媒体库几乎零打印场景，纯维护负担）。
+ *
+ * 真实 DOM：
+ *   .stat-card .num / .ins2-stat b / .ins2-rank-no / .ins2-rank-val / .rank-num / .rank-score
+ *   .count / .mtb-date / .mtb-meta / .mtb-size-chip / .icv-daynum / .icv-card-meta b
+ *   .mtb-main-title / .rank-title / .ins2-rank-name / .icv-card-meta b
+ *   img.movie-poster / img.rank-cover / .hp-poster img / .tl-poster img / .detail-poster
+ *
+ * 本文件经 css-lint.cjs 四重扫描通过。
+ */
+
+/* ===========================================================================
+   1. 数字：等宽数字对齐，不因数值变化而抖动
+   =========================================================================== */
+html[data-v4skin] body :is(.stat-card .num, .ins2-stat b, .ins2-rank-no, .ins2-rank-val, .rank-num, .rank-score, .rank-heat, .count, .mtb-date, .mtb-meta, .mtb-size-chip, .icv-daynum, .icv-card-meta b, .cal-item b, .cal-chip, .player-time, .pc-time, .progress-time, .page-num, .ins2-cw-num, .svh-count) {
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum" 1, "lnum" 1;
+}
+
+/* 大数字使用数字字体令牌；正文/标题不强制等宽 */
+html[data-v4skin] body :is(.stat-card .num, .ins2-stat b, .ins2-rank-no, .ins2-rank-val, .rank-num, .rank-score, .icv-daynum) {
+  font-family: var(--font-num, var(--font-mono));
+}
+
+/* 数字变化时不撑宽容器 */
+html[data-v4skin] body :is(.count, .mtb-date, .mtb-meta, .mtb-size-chip, .ins2-rank-val, .rank-score) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===========================================================================
+   2. 长标题安全截断（不撑破 .movie-card / .rank-item / .icv-card）
+   =========================================================================== */
+html[data-v4skin] body :is(.mtb-main-title, .rank-title, .ins2-rank-name, .icv-card-meta b, .movie-title-below .mtb-main-title) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+}
+
+html[data-v4skin] body :is(.rank-title, .ins2-rank-name) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+html[data-v4skin] body .icv-card-meta b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* 空标题兜底：不让卡片出现空洞 */
+html[data-v4skin] body :is(.mtb-main-title, .rank-title, .ins2-rank-name, .icv-card-meta b):empty::before {
+  content: "未命名";
+  color: var(--muted);
+  opacity: 0.6;
+  font-style: italic;
+  font-weight: 400;
+}
+
+/* 芯片/标签防撑破 */
+html[data-v4skin] body :is(.mtb-kicker-row, .mtb-placard-foot, .rank-tags, .rank-meta, .detail-tags, .chip-row) {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+html[data-v4skin] body :is(.mtb-author-chip, .mtb-size-chip, .rank-tag, .chip, .tag-chip) {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ===========================================================================
+   3. 破图占位：纯 CSS 主题纹理，不引 base64 / 外部图片
+   =========================================================================== */
+html[data-v4skin] body :is(img.movie-poster, img.rank-cover, .hp-poster img, .tl-poster img, .detail-poster, .icv-card-poster img, .ins2-rank-av img) {
+  background-color: var(--surface-3);
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--primary) 9%, transparent) 25%,
+    transparent 25%,
+    transparent 50%,
+    color-mix(in srgb, var(--primary) 9%, transparent) 50%,
+    color-mix(in srgb, var(--primary) 9%, transparent) 75%,
+    transparent 75%
+  );
+  background-size: 12px 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+/* 无 src / 空 src：用主题纹理兜底，避免白框裂图 */
+html[data-v4skin] body :is(img.movie-poster, img.rank-cover, .hp-poster img, .tl-poster img, .detail-poster)[src=""],
+html[data-v4skin] body :is(img.movie-poster, img.rank-cover, .hp-poster img, .tl-poster img, .detail-poster):not([src]) {
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+
+/* 女优头像失败时的字母兜底 */
+html[data-v4skin] body .actress-avatar-fallback {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface-2));
+  font-family: var(--font-num, var(--font-mono));
+}
+
+/* ===========================================================================
+   4. 禁用主色清单（详见 docs/ORIKA-6P-禁用主色清单.md）
+   ---------------------------------------------------------------------------
+   以下场景禁止使用 --primary：
+     · 危险/破坏性操作按钮（必须 --danger）  · 正文与阅读器护眼纸区
+     · 状态徽章（成功/警告/危险）           · 大面积背景铺底
+     · 图标大面积填充（仅 --ic-accent 小面积）
+   =========================================================================== */
