@@ -1,9 +1,9 @@
 {
-  "versionCode": 26,
-  "versionName": "5.10.5",
-  "apkSha256": "b97eae80eb5f62bced02c5f382134758dd7d98e846f5a899aa9be33e3d983c83",
-  "apkSize": 19823094,
-  "apkFileName": "CinemaVault-v5.10.5-Android.apk",
+  "versionCode": 27,
+  "versionName": "5.10.6",
+  "apkSha256": "5d0582229b6c1a341c3a110ec099c92965e42d27ec6f021012f0f27c24aaaa89",
+  "apkSize": 19822062,
+  "apkFileName": "CinemaVault-v5.10.6-Android.apk",
   "minSdk": 24,
-  "changelog": "新增「我的 → 数据源与刮削」：刮削源与代理（代理地址/超时/请求间隔/启用数据源/刮削源/优先显示原名/自动重命名/编辑同步原文件，保存不改其它配置）、批量重命名（先生成只读预览再执行，显示进度与结果）、导出 NFO（写入同名 .nfo，可选覆盖）。内部：扫描/监控/清理从临时协程收进 ViewModel。自本版起 APK 独立发布，不再随桌面端一起。"
+  "changelog": "APK 与桌面端彻底剥离：手机端检查更新只走 GitHub 公网（android-v* Release），无论是否连着电脑；桌面端 EXE 不再携带安卓安装包与版本文件，PC 也不再托管 APK；「我的 → 应用更新」提示文案同步更新。"
 }
