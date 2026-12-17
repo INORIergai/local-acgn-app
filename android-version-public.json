@@ -1,9 +1,9 @@
 {
-  "versionCode": 28,
-  "versionName": "5.10.7",
-  "apkSha256": "9b5e6b3d080d683b82556d684b9fe22e63321957fd24b648b2e5f4c7058d5c3e",
-  "apkSize": 19846966,
-  "apkFileName": "CinemaVault-v5.10.7-Android.apk",
+  "versionCode": 29,
+  "versionName": "5.10.8",
+  "apkSha256": "7e3259bca578cd835a53b902edc1050078c4051d3efafc1e22454b707987aecc",
+  "apkSize": 19865214,
+  "apkFileName": "CinemaVault-v5.10.8-Android.apk",
   "minSdk": 24,
-  "changelog": "新增「我的 → 我的内容」：收藏夹（隐私口径与影库一致）、观看记录（倒序时间线，点开续看，需解锁隐私）、通知中心（未读高亮/点击已读/全部已读）。修正隐私隐藏时影人库/标签库/观看记录入口不再露出；年度报告按隐私口径统计。修复观看记录海报缩略图不显示。"
+  "changelog": "资料库补齐两个桌面端视图（隐私解锁后可见）：新作监视时间线（近 30 天新作按日期分组，含封面/标题/发行日期/女优/番号，未读高亮）；刮削失败页（列出未刮到元数据的条目与原因/类型/重试次数，顶部可一键重刮并查看进度）。"
 }
