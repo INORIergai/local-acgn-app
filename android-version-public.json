@@ -1,9 +1,9 @@
 {
-  "versionCode": 29,
-  "versionName": "5.10.8",
-  "apkSha256": "7e3259bca578cd835a53b902edc1050078c4051d3efafc1e22454b707987aecc",
-  "apkSize": 19865214,
-  "apkFileName": "CinemaVault-v5.10.8-Android.apk",
+  "versionCode": 30,
+  "versionName": "5.10.9",
+  "apkSha256": "523772569cf55a4f7774871d731e4fa100e3319b308592f28053061baf9e5bb5",
+  "apkSize": 19867850,
+  "apkFileName": "CinemaVault-v5.10.9-Android.apk",
   "minSdk": 24,
-  "changelog": "资料库补齐两个桌面端视图（隐私解锁后可见）：新作监视时间线（近 30 天新作按日期分组，含封面/标题/发行日期/女优/番号，未读高亮）；刮削失败页（列出未刮到元数据的条目与原因/类型/重试次数，顶部可一键重刮并查看进度）。"
+  "changelog": "新作监视时间线支持已读操作：点未读条目标记为已读（卡片变为已读底色）；标题显示「未读 N」，右上角「全部已读」按通知类型批量标记；已读状态与通知中心共用，互相同步。"
 }
