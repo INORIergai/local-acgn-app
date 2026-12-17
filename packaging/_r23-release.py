@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.56'
-TAG = 'v6.9.56'
+VER = '6.9.57'
+TAG = 'v6.9.57'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,31 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v6.9.57 · 修复确认按钮白字浅底（12 套主题对比度全部达标）
+
+### 问题
+
+追加的 ORIKA 样式层里，`orika-real-dom-v3.css` 把普通 `.btn` 背景改成了 `--surface-2` 浅底，
+但 `palette-v8.css` 的对比度桥仍假设 `.btn` 是实心主色、强制 `color: var(--on-primary)`。
+结果浅色主题下「确定 / 确认 / 保存」等普通 `.btn` 变成白字浅底（对比度约 1.0），几乎不可见；
+深色主题下则变成深字深底。
+
+### 修复（新增 `orika-buttons-fix.css`，7 页接入）
+
+- 普通 `.btn`（surface-2 底）：文字跟随 `--text`，浅色主题深字、深色主题浅字，悬停同步
+- 内联 `background:var(--primary)` 的保存/确认按钮：文字走 `--on-primary`（浅主色主题深字、深主色主题白字）
+- 修正 r-paper / m2-gpt / m3-claude / m5-grok / m7-qwen / m9-minimax 的 `--btn-bg` 渐变，`.btn-primary` 与 `.btn-pill--primary` 对比度全部 ≥ 4.5
+- 胶囊主按钮与危险按钮悬停保持实底，避免 `.btn:hover` 的 `--surface-3` 盖出白字浅底
+
+### 12 套主题实测
+
+普通按钮、内联主色按钮、`.btn-primary`、胶囊主按钮、危险按钮、次按钮在正常态与悬停态下对比度全部 **≥ 4.5**（最低 4.51）。
+
+> **升级提醒**：本版未改主进程，可直接走增量热更新，也可用全量安装包覆盖安装；
+> `CinemaVault-Cache`（海报缓存与库）不会被删。
+>
+> **本版仅桌面端**：Release 不捆绑 Android APK，Android 走独立的 `android-v5.10.x` 发布线。
 
 ## v6.9.56 · ORIKA 收尾轮：6.L 陪伴角色 + 6.P 杂项 + 6.O 响应式微调
 

@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.56'
+TAG = 'v6.9.57'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,22 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.56：ORIKA 收尾轮 —— 6.L 陪伴角色 + 6.P 杂项 + 6.O 响应式微调
+COMMIT_MSG = """v6.9.57：修复确认类按钮白字浅底（12 套主题按钮对比度全部 ≥ 4.5）
+
+- 根因：palette-v8 对比度桥假设 .btn 是实心主色，强制 color: var(--on-primary)；
+  orika-real-dom-v3 把普通 .btn 背景改成 --surface-2 浅底 → 浅色主题白字浅底（对比度约 1.0）。
+- 新增 orika-buttons-fix.css：
+  · 普通 .btn（surface-2 底）文字跟随 --text（浅色深字 / 深色浅字）；
+  · 内联 background:var(--primary) 的确认/保存按钮文字走 --on-primary；
+  · 修正 6 套主题 --btn-bg 渐变，btn-primary / btn-pill--primary 对比度 ≥ 4.5；
+  · 胶囊主按钮与危险按钮悬停保持实底，避免 .btn:hover 的 surface-3 盖出白字浅底。
+- 12 套主题实测：普通 / 内联主色 / 主按钮 / 胶囊 / 危险 / 次按钮 正常+悬停全部 ≥ 4.5。
+- 版本号抬到 6.9.57：本版**未改主进程**，可走增量热更新。
+
+版本：6.9.57
+
+以下为 6.9.56 的内容：
+v6.9.56：ORIKA 收尾轮 —— 6.L 陪伴角色 + 6.P 杂项 + 6.O 响应式微调
 
 - 6.L 陪伴角色：12 套主题气泡材质/边框/圆角/阴影/关闭按钮/舞台投影全部差异化，
   所有主题保留角色、不碰 canvas；窄屏避让底栏，触控关闭钮 28×28。

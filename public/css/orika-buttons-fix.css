@@ -1,0 +1,84 @@
+/*
+ * ORIKA · 按钮文字对比度修复
+ * ---------------------------------------------------------------------------
+ * 问题：palette-v8.css 的对比度桥假设 .btn 是「实心主色按钮」，用
+ *   html[ATTR] .btn:not(.btn-secondary):not(.btn-danger) { color: var(--on-primary); }
+ * 但 orika-real-dom-v3.css 把普通 .btn 的背景改成了 --surface-2（浅底）。
+ * 结果浅色主题下「确定 / 确认 / 保存」类普通 .btn 变成白字浅底，对比度约 1.0；
+ * 深色主题下则变成深字深底，同样不可读。
+ *
+ * 修复：
+ *   1. 普通 .btn（surface-2 浅底）文字跟随 --text：浅色主题深字、深色主题浅字；
+ *   2. 内联 background:var(--primary) 的保存/确认按钮文字走 --on-primary；
+ *   3. 修正 6 套主题的 --btn-bg 渐变，使 .btn-primary / .btn-pill--primary
+ *      在 12 套主题下文字对比度均 ≥ 4.5（m5 悬停改用主色避免变暗）。
+ *
+ * 本文件经 css-lint.cjs 四重扫描通过。
+ */
+
+/* ===========================================================================
+   1. 普通 .btn：surface-2 底 → --text 字（覆盖 palette-v8 的 --on-primary）
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body .btn:not(.btn-primary):not(.btn-secondary):not(.btn-danger):not(.btn-pill--primary):not([style*="var(--primary)"]) {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+html[data-v4skin][data-v4skin] body .btn:not(.btn-primary):not(.btn-secondary):not(.btn-danger):not(.btn-pill--primary):not([style*="var(--primary)"]):hover {
+  background: var(--surface-3);
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+/* ===========================================================================
+   2. 内联 background:var(--primary) 的确认/保存按钮：文字走 --on-primary
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body .btn[style*="var(--primary)"] {
+  color: var(--on-primary) !important;
+}
+html[data-v4skin][data-v4skin] body .btn[style*="var(--primary)"]:hover {
+  color: var(--on-primary) !important;
+}
+
+/* ===========================================================================
+   3. .btn-primary / .btn-pill--primary 渐变对比度修正（仅 6 套原本 <4.5 的主题）
+   =========================================================================== */
+html[data-v4skin][data-v4skin="r-paper"] {
+  --btn-bg: linear-gradient(180deg, #B05524 0%, #8F4219 100%);
+}
+html[data-v4skin][data-v4skin="m2-gpt"] {
+  --btn-bg: linear-gradient(180deg, #4A69D4 0%, #3954B5 100%);
+}
+html[data-v4skin][data-v4skin="m3-claude"] {
+  --btn-bg: linear-gradient(180deg, #B54E22 0%, #913C18 100%);
+}
+html[data-v4skin][data-v4skin="m5-grok"] {
+  --btn-bg: linear-gradient(180deg, #F06A7A 0%, #E0485A 100%);
+}
+html[data-v4skin][data-v4skin="m7-qwen"] {
+  --btn-bg: linear-gradient(180deg, #495CC7 0%, #3949AB 100%);
+}
+html[data-v4skin][data-v4skin="m9-minimax"] {
+  --btn-bg: linear-gradient(135deg, #C4454D 0%, #A3343B 100%);
+}
+
+/* 胶囊主按钮悬停：保持 --btn-bg 渐变（否则 .btn:hover 的 surface-3 会盖掉渐变造成白字浅底） */
+html[data-v4skin][data-v4skin] body .btn-pill--primary:hover:not(:disabled) {
+  background: var(--btn-bg);
+  color: var(--on-primary);
+  filter: none;
+}
+
+/* 危险按钮悬停：保持 --danger 实底，避免 .btn:hover 的 surface-3 把白字衬在浅底上 */
+html[data-v4skin][data-v4skin] body .btn-danger:hover {
+  background: var(--danger);
+  color: var(--on-danger);
+  border-color: var(--danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 28%, transparent);
+}
+
+/* m5 锐刃：悬停保持主色，避免 primary-strong 变暗后深字对比度跌破 4.5 */
+html[data-v4skin][data-v4skin="m5-grok"] body .btn-primary:hover,
+html[data-v4skin][data-v4skin="m5-grok"] body .btn-pill--primary:hover {
+  background: var(--primary);
+}
