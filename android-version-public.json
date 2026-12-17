@@ -1,9 +1,9 @@
 {
-  "versionCode": 25,
-  "versionName": "5.10.4",
-  "apkSha256": "8bc126b3309534fd1b8e7eb3a44d064f663d173928c8fa0b85cab4991bb1f357",
-  "apkSize": 19789446,
-  "apkFileName": "CinemaVault-v5.10.4-Android.apk",
+  "versionCode": 26,
+  "versionName": "5.10.5",
+  "apkSha256": "b97eae80eb5f62bced02c5f382134758dd7d98e846f5a899aa9be33e3d983c83",
+  "apkSize": 19823094,
+  "apkFileName": "CinemaVault-v5.10.5-Android.apk",
   "minSdk": 24,
-  "changelog": "设置页补齐扫描与维护：库概览与扫描（总条目/占用/时长/已看/收藏/影人/标签，支持快速扫描、全量扫描、按库扫描，实时进度）、目录监控（开关/通道/轮询次数/下次倒计时/立即检查/监控目录列表与告警）、任务中心（全部后台任务与进度）、海报缓存（占用/引用/缺失/孤立 + 一键清理孤立文件）。"
+  "changelog": "新增「我的 → 数据源与刮削」：刮削源与代理（代理地址/超时/请求间隔/启用数据源/刮削源/优先显示原名/自动重命名/编辑同步原文件，保存不改其它配置）、批量重命名（先生成只读预览再执行，显示进度与结果）、导出 NFO（写入同名 .nfo，可选覆盖）。内部：扫描/监控/清理从临时协程收进 ViewModel。自本版起 APK 独立发布，不再随桌面端一起。"
 }
