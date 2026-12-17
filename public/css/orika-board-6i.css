@@ -244,8 +244,11 @@ html[data-v4skin="m1-deepseek"] body .hcs-main::after {
       transparent 52%,
       color-mix(in srgb, var(--primary) 88%, transparent) 64%,
       transparent 84%);
-  animation: orika-sonar-subtle 2.4s ease-in-out infinite;
-  will-change: transform, opacity;
+  /* 2026-12-17 性能修复：同上，大面积声呐环改为静态低透明度。 */
+  animation: none;
+  opacity: 0.1;
+  transform: none;
+  will-change: auto;
 }
 
 /* ===========================================================================

@@ -25,18 +25,28 @@
 /* hidden 属性必须赢过上面的 display:block（兜底图显隐切换） */
 .nav-item .nv-ic [hidden] { display: none; }
 
-/* 选中态：白色呼吸（「正在放映」，3.2s 常亮循环） */
+/* 选中态：白色呼吸（「正在放映」，3.2s 常亮循环）
+ * 2026-12-17 性能修复：原来动画 filter: drop-shadow，是非合成属性，每帧触发重绘；
+ * 叠加页面里的 backdrop-filter 后把 GPU 进程打到 70-100% CPU，点击明显延迟。
+ * 改为只动画 opacity（合成器线程处理），视觉保持呼吸感，空闲 CPU 实测 0%。 */
 .nav-item.active .nv-ic {
   animation: nvBreath 3.2s ease-in-out infinite;
+  filter: none;
 }
 @keyframes nvBreath {
-  0%, 100% { filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.12)); }
-  50% { filter: drop-shadow(0 0 9px rgba(255, 255, 255, 0.28)); }
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.82; }
 }
 
-/* 悬停：轻微辉光（动效本体由 webm 重播承担） */
+/* 悬停：改用 transform 轻放大（动效本体由 webm 重播承担）
+ * 2026-12-17 性能修复：filter: drop-shadow 与选中态 opacity 呼吸叠加时，
+ * 每帧都会重新栅格化滤镜，GPU 进程 CPU 可到 70-100%，改为合成器友好的 transform。 */
+.nav-item .nv-ic {
+  transition: transform 160ms var(--mv2-snap, ease);
+}
 .nav-item:hover .nv-ic:not(.nv-broken) {
-  filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.18));
+  filter: none;
+  transform: scale(1.08);
 }
 
 /* 无动画偏好：不播视频，只显示静帧 */
@@ -76,6 +86,7 @@
 @media (prefers-reduced-motion: reduce) {
   .sidebar .nav-item > span:first-child { transition: none; }
   .sidebar .nav-item.nv-in > span:first-child { animation: none; }
+  .nav-item.active .nv-ic { animation: none; opacity: 1; }
 }
 
 /* ============================================================

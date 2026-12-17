@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.57'
+TAG = 'v6.9.58'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,25 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.57：修复确认类按钮白字浅底（12 套主题按钮对比度全部 ≥ 4.5）
+COMMIT_MSG = """v6.9.58：修复桌面端整页卡顿（GPU/渲染空闲 CPU 70-100% → 0-1%）
+
+- 根因 1：round-nav-icons.css 的 nvBreath 对 filter: drop-shadow 做无限动画，
+  且悬停 .nav-item:hover .nv-ic 仍挂 filter；非合成属性每帧触发重绘。
+  修复：nvBreath 改为只动画 opacity（合成器友好），悬停改用 transform 轻放大。
+- 根因 2：perf-round89.css 的全局去毛玻璃规则特异性为 0，被后续类级 !important 压掉，
+  实测仍有 37 个元素在跑 backdrop-filter（隐藏的整屏 #aiModal blur(12px)+卡片 blur(30px)、
+  首页 536×1904 聊天气泡 blur(18px)），任意动画都会让 GPU 进程 CPU 飙到 70-100%。
+  修复：用高特异性 :not(#id) 选择器让性能层真正生效，白名单也关闭模糊。
+- 根因 3：m1-deepseek 在 .hcs-main 上两个大面积径向渐变声呐环持续动画，GPU 约 59%；
+  修复：改为静态声呐环（保留视觉层次）。
+- 实测：12 套主题/主要视图 backdrop=0，空闲仅 nvBreath(opacity)，CPU 0-1%；
+  真实窗口点击 settle 8-141ms，长任务 62-141ms。
+- 版本号抬到 6.9.58：本版**未改主进程**，可走增量热更新。
+
+版本：6.9.58
+
+以下为 6.9.57 的内容：
+v6.9.57：修复确认类按钮白字浅底（12 套主题按钮对比度全部 ≥ 4.5）
 
 - 根因：palette-v8 对比度桥假设 .btn 是实心主色，强制 color: var(--on-primary)；
   orika-real-dom-v3 把普通 .btn 背景改成 --surface-2 浅底 → 浅色主题白字浅底（对比度约 1.0）。

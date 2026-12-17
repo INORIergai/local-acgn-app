@@ -317,8 +317,12 @@ html[data-v4skin="m1-deepseek"] body .hcs-shell .hcs-main::before {
       color-mix(in srgb, var(--primary) 78%, transparent) 62%,
       color-mix(in srgb, var(--primary) 44%, transparent) 70%,
       transparent 86%);
-  animation: orika-sonar-focus calc(var(--pulse-dur) * 1.6) ease-in-out infinite;
-  will-change: transform, opacity;
+  /* 2026-12-17 性能修复：大面积径向渐变声呐环持续动画在真实 Electron 上把 GPU 进程打到 ~59% CPU，
+     改为静态声呐环（保留层次，不再每帧重算），m1 空闲 GPU CPU 回落到 ~1%。 */
+  animation: none;
+  opacity: 0.62;
+  transform: none;
+  will-change: auto;
 }
 
 /* --- m9 影棚：胶片齿孔移到候选胶片条 .hcs-side --- */

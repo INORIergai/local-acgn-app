@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.57'
-TAG = 'v6.9.57'
+VER = '6.9.58'
+TAG = 'v6.9.58'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,29 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v6.9.58 · 修复桌面端整页卡顿（空闲 GPU/渲染 CPU 70-100% → 0-1%）
+
+### 深度定位到的三个根因
+
+1. **导航选中图标 nvBreath 无限动画 filter: drop-shadow**
+   round-nav-icons.css 对 .nav-item.active .nv-ic 做 filter 呼吸动画，.nav-item:hover .nv-ic 也挂 filter；filter 是非合成属性，每帧触发重绘。
+2. **性能层去毛玻璃规则被后续 !important 压掉**
+   perf-round89.css 的全局 * { backdrop-filter: none !important } 特异性为 0，被 round-motion-extras / polish / round131-glass-ui / player-v2 等类级 !important 覆盖，实测仍有 **37 个元素在跑 backdrop-filter**（包括隐藏但仍在渲染的整屏 #aiModal blur 12px + 卡片 blur 30px、首页 536×1904 聊天气泡 blur 18px）。任意持续动画都会让 GPU 进程逐帧重算这些模糊，CPU 飙到 70–100%，点击和窗口操作因此延迟约 1 秒。
+3. **m1 鲸渊主题大面积声呐环持续动画**
+   .hcs-main 上两个大面积径向渐变声呐环（orika-sonar-focus / orika-sonar-subtle）即使只用 transform/opacity，也把 GPU 进程 CPU 拉到约 59%。
+
+### 修复
+
+- nvBreath 改为只动画 opacity（合成器友好），悬停反馈改用 transform: scale(1.08)，去掉 .nv-ic 上的 filter。
+- perf-round89.css 用高特异性 :not(#id) 选择器让全局去毛玻璃规则真正生效，并关闭白名单模糊。
+- m1 声呐环改为静态低透明度显示，不再持续动画。
+- 实测：12 套主题与主要视图 backdrop=0，空闲仅剩 nvBreath(opacity)，渲染/GPU CPU 0–1%；真实窗口点击 settle 8–141ms，长任务 62–141ms。
+
+> **升级提醒**：本版未改主进程，可直接走增量热更新，也可用全量安装包覆盖安装；
+> CinemaVault-Cache（海报缓存与库）不会被删。
+>
+> **本版仅桌面端**：Release 不捆绑 Android APK，Android 走独立的 android-v5.10.x 发布线。
 
 ## v6.9.57 · 修复确认按钮白字浅底（12 套主题对比度全部达标）
 

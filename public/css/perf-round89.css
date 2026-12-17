@@ -8,8 +8,15 @@
  * 白名单恢复；动态背景去重模糊；装饰性无限动画停用。
  * ============================================================ */
 
-/* 1) 全皮肤：毛玻璃降级（去模糊、留透明度——视觉近似、合成开销大减） */
-*, *::before, *::after {
+/* 1) 全皮肤：毛玻璃降级（去模糊、留透明度——视觉近似、合成开销大减）
+ * 2026-12-17 修复：原来的 * 选择器特异性为 0，虽然带 !important，
+ * 仍被后续 round-motion-extras / polish / round131-glass-ui 等类级 !important 规则压掉，
+ * 实测页面仍有 37 个元素在跑 backdrop-filter（含隐藏的整屏 #aiModal blur(12px)+卡片 blur(30px)、
+ * 首页 536×1904 聊天气泡 blur(18px)），任意动画都会让 GPU 进程 CPU 飙到 70-100%。
+ * 这里用 :not(#id) 提高特异性，确保真正压过所有类级 !important。 */
+html body *:not(#__cv_perf_keep1__):not(#__cv_perf_keep2__):not(#__cv_perf_keep3__),
+html body *:not(#__cv_perf_keep1__):not(#__cv_perf_keep2__):not(#__cv_perf_keep3__)::before,
+html body *:not(#__cv_perf_keep1__):not(#__cv_perf_keep2__):not(#__cv_perf_keep3__)::after {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
 }
@@ -27,10 +34,12 @@
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
 }
+/* 白名单同样关闭：实测任何持续动画/滚动都会让大面积毛玻璃逐帧重算，
+ * 半透明底色已足够维持层次，优先保证交互跟手。 */
 #ttsPanel,
 .glass-chat {
-    backdrop-filter: blur(14px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(14px) saturate(140%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 
 /* 2b) 软件渲染兜底（main.js 降级时给 <html> 注入 data-software-render="1"）：
