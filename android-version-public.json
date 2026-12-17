@@ -1,9 +1,9 @@
 {
-  "versionCode": 30,
-  "versionName": "5.10.9",
-  "apkSha256": "523772569cf55a4f7774871d731e4fa100e3319b308592f28053061baf9e5bb5",
-  "apkSize": 19867850,
-  "apkFileName": "CinemaVault-v5.10.9-Android.apk",
+  "versionCode": 31,
+  "versionName": "5.10.10",
+  "apkSha256": "d0c0f35a83f389dcef75e63628a6853bb1dcb67d3c9261edb30243704592efae",
+  "apkSize": 19872658,
+  "apkFileName": "CinemaVault-v5.10.10-Android.apk",
   "minSdk": 24,
-  "changelog": "新作监视时间线支持已读操作：点未读条目标记为已读（卡片变为已读底色）；标题显示「未读 N」，右上角「全部已读」按通知类型批量标记；已读状态与通知中心共用，互相同步。"
+  "changelog": "播放器续播与倍速：本地影片自动记忆播放位置并从上次位置继续，每 5 秒/暂停/退出回写进度，播到 95% 自动标记已看并清除续播点；新增倍速档位 0.75×/1×/1.25×/1.5×/2×（顶栏点击循环切换）并跨次记住上次选择。"
 }
