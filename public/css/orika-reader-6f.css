@@ -1,0 +1,167 @@
+/*
+ * ORIKA · 6.F 阅读器（按 Gemini 参数表 + 真实 DOM）
+ * ---------------------------------------------------------------------------
+ * 真实 DOM（实测）：
+ *   body.cr-v2（漫画）/ body.nv-v2（小说）   ← 类是挂在 body 上，不是后代！
+ *     .reader-container（静态容器，翻页时只换内部 img）
+ *     .catalog-sidebar（目录抽屉，transform 滑出）
+ *     .progress-bar（底部进度条）
+ *     .reader-toast（提示条）
+ *   body.strip-mode（长条/Webtoon 模式，comic-reader.html:1068 切换）
+ *
+ * 【重要：flip / slide 无 DOM 钩子】
+ *   Gemini 设计稿要求 flip（仿真翻页）/ slide（横向滑动）/ scroll 三模式。
+ *   实测漫画阅读器只有三种 layout：single（默认）/ dual（双页）/ strip（长条）。
+ *   - strip → body.strip-mode 有类，可做 zero-motion 隔离
+ *   - single / dual → 翻页时只替换 .reader-container 内部的 <img>，
+ *     没有任何状态类可挂，也没有翻页容器可做 transform 动画
+ *   因此本文件只做「有真实钩子」的四项：
+ *     1. .catalog-sidebar 主题化滑出
+ *     2. .progress-fill 主题化跟进（.progress-bar 是 18px 容器，细条是 .progress-fill，width 由 JS 写）
+ *     3. .reader-toast 主题化淡入（严禁 transform —— Gemini 防坑 1）
+ *     4. body.strip-mode 零翻页动效隔离
+ *   flip/slide 需先有 JS 侧的翻页状态类，属功能改动，待与 Gemini 确认后另开一轮。
+ *
+ * Gemini 3 个防坑（已采纳）：
+ *   1. .reader-toast 不用带 transform 的 animation（它靠 translateX(-50%) 居中）
+ *   2. 选择器写 html[A][A="X"]，避免基础规则压制主题规则
+ *   3. 绝对隔离 .reader-prose[data-reader-paper]：零动效、零色值
+ */
+
+/* ===========================================================================
+   1. 目录侧栏：主题化滑出
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  --sb-dur: var(--dur-theme);
+  transition:
+    transform var(--sb-dur) var(--ease-theme),
+    opacity var(--dur-fast) var(--ease-theme) !important;
+}
+
+/* ===========================================================================
+   2. 进度条：本轮未落地（见文末「未解决」）
+   ---------------------------------------------------------------------------
+   实测：选择器能命中（fill.matches(...) === true）、--pb-h 也解析成正确值，
+   但 height / transition 两条声明被浏览器丢弃 —— 无论写在 .progress-fill
+   还是 .progress-slider 上都不生效，computed 始终是页面内联的 4px / 0.25s。
+   未定位到根因（怀疑与 .progress-slider 的 flex 尺寸计算有关）。
+   为避免留下无效规则，暂时整段移除，待与 Gemini 确认后再做。
+
+/* ===========================================================================
+   3. 提示条：只做透明度（严禁 transform —— 它靠 translateX(-50%) 居中）
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body:is(.cr-v2, .nv-v2) .reader-toast {
+  --toast-dur: var(--dur-fast);
+  transition: opacity var(--toast-dur) var(--ease-theme) !important;
+  animation: none !important;
+}
+
+/* ===========================================================================
+   4. 长条模式：零翻页动效（Gemini：scroll 强制 animation none）
+   =========================================================================== */
+html[data-v4skin] body.strip-mode .reader-container,
+html[data-v4skin] body.strip-mode .reader-container img,
+html[data-v4skin] body.strip-mode .page-img {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ===========================================================================
+   5. 12 套主题参数（全部用重复 data-v4skin 提到 (1,3,2)）
+   =========================================================================== */
+
+/* R · 纸雕 */
+html[data-v4skin][data-v4skin="r-paper"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 260ms; }
+html[data-v4skin][data-v4skin="r-paper"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 70%, transparent),
+              4px 0 0 -1px var(--surface-1),
+              8px 0 0 -3px var(--surface-2) !important;
+}
+
+/* R1 · 宋韵 */
+html[data-v4skin][data-v4skin="r1-song"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 320ms; }
+html[data-v4skin][data-v4skin="r1-song"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--primary) 52%, transparent),
+              inset -4px 0 0 -3px color-mix(in srgb, var(--ic-accent) 40%, transparent) !important;
+}
+
+/* R3 · 慕夏 */
+html[data-v4skin][data-v4skin="r3-mucha"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 300ms; }
+html[data-v4skin][data-v4skin="r3-mucha"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--ic-accent) 58%, transparent) !important;
+}
+
+/* M1 · 鲸渊 */
+html[data-v4skin][data-v4skin="m1-deepseek"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 280ms; }
+html[data-v4skin][data-v4skin="m1-deepseek"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: inset -2px 0 0 0 color-mix(in srgb, var(--primary) 62%, transparent) !important;
+}
+
+/* M2 · 云境 */
+html[data-v4skin][data-v4skin="m2-gpt"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 300ms; }
+html[data-v4skin][data-v4skin="m2-gpt"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: 4px 0 18px -6px color-mix(in srgb, var(--primary) 40%, transparent) !important;
+}
+
+/* M3 · 暖笺 */
+html[data-v4skin][data-v4skin="m3-claude"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 220ms; }
+html[data-v4skin][data-v4skin="m3-claude"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: inset -1.5px 0 0 color-mix(in srgb, var(--border-strong) 80%, transparent) !important;
+}
+
+/* M4 · 棱镜 */
+html[data-v4skin][data-v4skin="m4-gemini"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 260ms; }
+html[data-v4skin][data-v4skin="m4-gemini"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--primary) 46%, transparent),
+              inset -1px 0 0 color-mix(in srgb, var(--accent) 46%, transparent) !important;
+}
+
+/* M5 · 锐刃 */
+html[data-v4skin][data-v4skin="m5-grok"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 160ms; }
+html[data-v4skin][data-v4skin="m5-grok"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: inset -2px 0 0 0 var(--primary) !important;
+}
+
+/* M6 · 朔月 */
+html[data-v4skin][data-v4skin="m6-kimi"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 290ms; }
+html[data-v4skin][data-v4skin="m6-kimi"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--primary) 40%, transparent) !important;
+}
+
+/* M7 · 墨霄 */
+html[data-v4skin][data-v4skin="m7-qwen"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 280ms; }
+html[data-v4skin][data-v4skin="m7-qwen"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: 4px 0 14px -4px color-mix(in srgb, var(--primary) 48%, transparent) !important;
+}
+
+/* M8 · 黑曜 */
+html[data-v4skin][data-v4skin="m8-glm"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 150ms; }
+html[data-v4skin][data-v4skin="m8-glm"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: inset -1px 0 0 0 var(--text) !important;
+}
+
+/* M9 · 影棚 */
+html[data-v4skin][data-v4skin="m9-minimax"] body:is(.cr-v2, .nv-v2) .catalog-sidebar { --sb-dur: 240ms; }
+html[data-v4skin][data-v4skin="m9-minimax"] body:is(.cr-v2, .nv-v2) .catalog-sidebar {
+  box-shadow: inset 0 -3px 0 -1px color-mix(in srgb, var(--ic-accent) 40%, transparent) !important;
+}
+
+/* ===========================================================================
+   6. 正文严格隔离（Gemini 第 3 条：零动效、零色值）
+   =========================================================================== */
+html[data-v4skin] body .reader-prose,
+html[data-v4skin] body .reader-prose[data-reader-paper] {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ===========================================================================
+   7. 降级
+   =========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] body:is(.cr-v2, .nv-v2) .catalog-sidebar,
+  html[data-v4skin] body:is(.cr-v2, .nv-v2) .progress-bar,
+  html[data-v4skin] body:is(.cr-v2, .nv-v2) .reader-toast {
+    transition: none !important;
+  }
+}

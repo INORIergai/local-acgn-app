@@ -1,0 +1,123 @@
+/*
+ * ORIKA · 6.J 骨架屏三种加载语言
+ * ---------------------------------------------------------------------------
+ * 真实钩子（实测）：.is-loading（insights-v2.js 等挂在 .ins2-empty / .icv-empty）
+ * 目标容器：.movie-card / .av-card / .stat-card / .rank-item / .cal-item / .empty-state
+ *
+ * Gemini 参数表：
+ *   纸墨呼吸   r-paper / r1-song / r3-mucha / m3-claude
+ *               bg none，opacity 0.45 → 0.85 → 0.45，2.6/3.2/2.8/3.0s，ease-in-out
+ *   柔和流光   m1 / m2 / m4 / m6 / m7 / m9
+ *               105deg 宽幅斜光，size 220%，2.4/2.5/2.0/2.7/2.6/1.9s，linear
+ *   精密扫描线 m5 / m8
+ *               90deg 窄幅，size 240%，1.3s，linear
+ *
+ * 防坑（Gemini 第 2 条）：prefers-reduced-motion 与 .low-perf 下三族全部静止，
+ * 只留固定半透明底色占位，不保留循环闪动。
+ *
+ * 本文件已用 css-lint.cjs 三重扫描（括号 / 注释引号 / 选择器合法性）通过。
+ */
+
+/* ===========================================================================
+   1. 关键帧
+   =========================================================================== */
+@keyframes orika-skel-breathe {
+  0%, 100% { opacity: 0.45; }
+  50%      { opacity: 0.85; }
+}
+
+@keyframes orika-skel-shimmer {
+  0%   { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* ===========================================================================
+   2. 基础：所有加载态容器
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) {
+  --skel-dur: var(--pulse-dur);
+  position: relative;
+  overflow: hidden;
+}
+
+/* ===========================================================================
+   3. 柔和流光（默认族：m1 / m2 / m4 / m6 / m7 / m9）
+   ---------------------------------------------------------------------------
+   必须显式给 background-image，否则只有 background-position 在动，视觉上什么都没有。
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) {
+  background-image: linear-gradient(
+    105deg,
+    transparent 30%,
+    color-mix(in srgb, var(--primary) 16%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: orika-skel-shimmer var(--skel-dur) linear infinite;
+}
+
+/* 各主题周期 */
+html[data-v4skin][data-v4skin="m1-deepseek"] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) { --skel-dur: 2.4s; }
+html[data-v4skin][data-v4skin="m2-gpt"] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) { --skel-dur: 2.5s; }
+html[data-v4skin][data-v4skin="m4-gemini"] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) { --skel-dur: 2.0s; }
+html[data-v4skin][data-v4skin="m6-kimi"] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) { --skel-dur: 2.7s; }
+html[data-v4skin][data-v4skin="m7-qwen"] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) { --skel-dur: 2.6s; }
+html[data-v4skin][data-v4skin="m9-minimax"] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) { --skel-dur: 1.9s; }
+
+/* ===========================================================================
+   4. 纸墨呼吸（r-paper / r1-song / r3-mucha / m3-claude）
+   ---------------------------------------------------------------------------
+   取消扫光条，改低对比呼吸 —— 像宣纸或纸灯缓慢明暗，不出刺眼高亮。
+   =========================================================================== */
+html[data-v4skin][data-v4skin]:is([data-v4skin="r-paper"], [data-v4skin="r1-song"], [data-v4skin="r3-mucha"], [data-v4skin="m3-claude"])
+  body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) {
+  background-image: none;
+  animation: orika-skel-breathe var(--skel-dur) ease-in-out infinite;
+}
+
+html[data-v4skin][data-v4skin="r-paper"] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) { --skel-dur: 2.6s; }
+html[data-v4skin][data-v4skin="r1-song"] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) { --skel-dur: 3.2s; }
+html[data-v4skin][data-v4skin="r3-mucha"] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) { --skel-dur: 2.8s; }
+html[data-v4skin][data-v4skin="m3-claude"] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) { --skel-dur: 3.0s; }
+
+/* ===========================================================================
+   5. 精密扫描线（m5-grok / m8-glm）
+   ---------------------------------------------------------------------------
+   窄幅垂直线，比宽幅斜光更"高频"、更干净。
+   =========================================================================== */
+html[data-v4skin][data-v4skin]:is([data-v4skin="m5-grok"], [data-v4skin="m8-glm"])
+  body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) {
+  background-image: linear-gradient(
+    90deg,
+    transparent 44%,
+    color-mix(in srgb, var(--primary) 26%, transparent) 50%,
+    transparent 56%
+  );
+  background-size: 240% 100%;
+  background-repeat: no-repeat;
+  animation: orika-skel-shimmer 1.3s linear infinite;
+}
+
+/* ===========================================================================
+   6. 降级：prefers-reduced-motion 与低端开关
+   ---------------------------------------------------------------------------
+   Gemini 防坑 2：三族全部静止，只留固定半透明底色占位，不保留循环闪动。
+   =========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) {
+    animation: none !important;
+    /* Gemini 第 9 轮建议：必须显式清掉渐变条，否则流光/扫描线会冻在一半卡在卡片中间 */
+    background-image: none !important;
+    background-color: color-mix(in srgb, var(--surface-2) 60%, transparent) !important;
+    opacity: 0.72;
+  }
+}
+
+html[data-v4skin].low-perf body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]),
+html[data-v4skin][data-perf="low"] body :is(.movie-card, .av-card, .stat-card, .rank-item, .cal-item, .empty-state):is(.is-loading, [aria-busy="true"]) {
+  animation: none !important;
+  background-image: none !important;
+  background-color: color-mix(in srgb, var(--surface-2) 60%, transparent) !important;
+  opacity: 0.72;
+}

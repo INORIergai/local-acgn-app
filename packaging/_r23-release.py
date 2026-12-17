@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.53'
-TAG = 'v6.9.53'
+VER = '6.9.54'
+TAG = 'v6.9.54'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -41,9 +41,9 @@ def _android_ver():
 ASSETS = [
     ('CinemaVault-Setup-%s.exe' % VER, ['安装版', 'dist']),
     ('CinemaVault-Portable-%s.exe' % VER, ['便携版', 'dist']),
-    # Android 安装包：与 PC 同一 Release 下发。版本号从 android-version.json 动态读，
-    # 避免发新版 APK 时还得回来改这里（曾因写死 v5.1.0 导致上传被跳过）。
-    ('CinemaVault-v%s-Android.apk' % _android_ver(), ['android-dist', 'out']),
+    # 6.9.54 起只发桌面端，不捆 APK：Android 走独立的 android-v5.10.x Release 线，
+    # 不再与 PC 版本共用同一个 Release。需要恢复捆绑时把下面这行取消注释即可：
+    # ('CinemaVault-v%s-Android.apk' % _android_ver(), ['android-dist', 'out']),
 ]
 
 # 增量热更新产物：发布者在跑本脚本前手动执行
@@ -91,6 +91,58 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v6.9.54 · 12 套主题物理与动效人格完整闭环
+
+**12 套主题从「换色」升级为完整的物理与动效人格。**
+
+本轮统一打通 9 个组件族，覆盖 4 个物理阵营：
+纸雕/宋韵/慕夏（纸墨系）、云境/棱镜/鲸渊（悬浮系）、锐刃/黑曜（精密系）、影棚（胶片系）。
+
+### 组件族全覆盖
+
+| 族 | 内容 |
+| :--- | :--- |
+| 6.B 海报卡 | 按真实 `mtb-*` 铭牌体系重建，12 套边框/阴影物理语言 |
+| 6.D 弹层 | 12 套进场位姿 + 抽屉模式纯 X 轴修正（防露底） |
+| 6.E 播放器 | 进度条增厚 4 档、把手 8 档（锐刃/黑曜矩形游标）、缓冲转速、OSD 快弹 |
+| 6.F 阅读器 | 目录侧栏、Toast、长条模式隔离（安全子集） |
+| 6.G AI 工作台 | 气泡分流 + 三族流式光标（竖线呼吸 / 圆点脉动 / 方块硬闪） |
+| 6.H 设置页 | 外壳 220ms 色值过渡，消除切皮肤闪跳 |
+| 6.I 看板 | 今夜主映进场、列表行禁纵向跳、专属焦点位 |
+| 6.J 骨架屏 | 三族加载语言（纸墨呼吸 / 柔和流光 / 精密扫描） |
+| 6.K 标本卡 | 6 档时长 + 激活动画 + 顶栏主题点 |
+| 6.M/6.N | 降级与无障碍 |
+
+### 高频交互手感细节
+
+- **海报卡按物理阵营收缩倾斜**：仅纸本 3 套保留 -0.4°，纸雕四层硬边剥离，锐刃 120ms 刀锋锁边，宋韵无阴影双线框
+- **AI 对话三族流式光标**：竖线呼吸 / 圆点脉动 / 方块硬闪
+- **播放器把手分化**：锐刃 6×14 直角、黑曜 5×12 圆角 1px，其余圆珠 10–15px
+- 修复 OSD 居中位移丢失、缓冲圈旋转被顶掉
+
+### 严谨的无障碍与降级
+
+`prefers-reduced-motion: reduce` 与 `.low-perf` / `[data-perf="low"]` 下所有新增动效与渐变扫光统一静止降级。
+阅读器护眼纸张区 `.reader-prose` 与播放器画面区 `.player-stage` 严守零装饰动效。
+
+### 修复两处长期静默丢弃样式的历史 CSS bug
+
+`polish.css` 与 `round31.css` 中各有一处多余的孤立闭合花括号 `}`，
+导致解析器深度变负、后续规则被整段吞掉。这两处可能从很早版本就存在。
+
+### 新增全库 CSS 三重校验工具
+
+`css-lint.cjs`：131 个样式文件的括号平衡、注释引号、选择器合法性扫描，当前 **0 问题**。
+
+### Gemini 10 轮验收打分
+
+7.8 → 9.1 → 9.3 → 9.5 → **9.6** → 9.5 → 9.2 → **9.7**
+
+> **升级提醒**：本版未改主进程，可直接走增量热更新，也可用全量安装包覆盖安装；
+> `CinemaVault-Cache`（海报缓存与库）不会被删。
+>
+> **本版仅桌面端**：Release 不再捆绑 Android APK，Android 走独立的 `android-v5.10.x` 发布线。
 
 ## v6.9.53 · 12 套主题动效体系
 
@@ -550,7 +602,7 @@ else:
     s, rel = api('POST', '/repos/%s/%s/releases' % (OWNER, REPO), {
         'tag_name': TAG,
         'target_commitish': 'android-native-v5-handoff',
-        'name': 'Cinema Vault %s · 午夜场' % TAG,
+        'name': 'ORIKA %s · 本地 ACGN 典藏库' % TAG,
         'body': BODY,
         'draft': False,
         'prerelease': False,

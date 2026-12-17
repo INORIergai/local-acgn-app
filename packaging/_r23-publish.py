@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.53'
+TAG = 'v6.9.54'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,28 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.53：12 套主题动效体系（5 轮 Gemini 验收）
+COMMIT_MSG = """v6.9.54：12 套主题物理与动效人格完整闭环（10 轮 Gemini 验收）
+
+- 新增 6 个动效层，累计 10 层 2919 行 CSS，7 页全部接入：
+  · orika-player-6e.css（246 行）播放器：进度条/把手/缓冲/OSD 12 套
+  · orika-reader-6f.css（167 行）阅读器：侧栏/Toast/strip 隔离
+  · orika-settings-6k.css（84 行）标本卡 + 设置页切主题
+  · orika-skeleton-6j.css（123 行）骨架屏三族加载语言
+- 12 套主题分出 4 个物理阵营：纸墨系（r-paper/r1-song/r3-mucha/m3-claude）、
+  悬浮系（m1/m2/m4/m6/m7/m9）、精密系（m5/m8）、胶片系（m9）。
+- 高频交互细节：海报卡仅纸本 3 套保留 -0.4° 倾斜；AI 对话三族流式光标；
+  播放器锐刃 6×14 直角游标 / 黑曜 5×12 圆角 1px；纸雕四层硬边剥离；锐刃 120ms 刀锋锁边。
+- 修复两处长期静默丢弃样式的历史 CSS bug：polish.css 与 round31.css
+  各有一处多余的孤立闭合花括号 }，导致后续规则被解析器整段吞掉。
+- 新增 css-lint.cjs：131 个 CSS 的括号平衡 / 注释引号 / 选择器合法性扫描，0 问题。
+- Gemini 10 轮验收：7.8 → 9.1 → 9.3 → 9.5 → 9.6 → 9.5 → 9.2 → 9.7。
+- 版本号抬到 6.9.54：本版**未改主进程**，可走增量热更新。
+
+版本：6.9.54
+
+
+以下为 6.9.53 的内容：
+v6.9.53：12 套主题动效体系（5 轮 Gemini 验收）
 
 - 新增 4 个主题动效层，共 1300+ 行 CSS，7 个页面全部接入：
   · orika-cards-6b.css（436 行）海报卡族：按真实 mtb-* 铭牌体系重建

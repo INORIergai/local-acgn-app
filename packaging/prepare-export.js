@@ -274,8 +274,14 @@ function main() {
     }
 
     // 安卓版本信息 + 安装包：随 PC 更新一起下发，手机才能离线从 PC 取更新
-    console.log('导出安卓分发元数据 ...');
-    exportAndroid();
+    // 6.9.54 起支持 CV_SKIP_ANDROID=1：仅发桌面端时跳过安卓元数据/安装包，
+    // 避免把独立 android-v5.10.x 线的 APK 捆进桌面端增量补丁与安装包。
+    if (process.env.CV_SKIP_ANDROID === '1') {
+        console.log('  · CV_SKIP_ANDROID=1：跳过安卓分发元数据与安装包（仅桌面端）');
+    } else {
+        console.log('导出安卓分发元数据 ...');
+        exportAndroid();
+    }
 
     // 公开仓库的 .gitignore：绝不让真实配置/数据被提交
     fs.writeFileSync(path.join(DST, '.gitignore'), [

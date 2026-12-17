@@ -1,0 +1,246 @@
+/*
+ * ORIKA · 6.E 播放器（按 Gemini 参数表 + 真实 DOM 重建）
+ * ---------------------------------------------------------------------------
+ * 真实 DOM（实测 library.html:1019 起）：
+ *   #playerModal.modal.player-modal > .modal-content#playerWindow
+ *     .player-head#playerHead > .ph-dot / .ph-title / .ph-avid / .ph-ep / .ph-actions > .ph-btn / .close-btn
+ *     .player-stage#playerStage > video / .sr-canvas / .player-bigplay / .player-buffering#playerBuffering
+ *                              / .player-error / .player-osd#playerOsd / .danmaku-layer / .ass-sub-layer
+ *     .player-foot > .player-ctrl-main > .pc-btn / .pc-time / .player-progress#playerProgress
+ *                                      > .player-progress-fill#playerProgressFill
+ *                 > .pc-btn / .pc-volume / .pc-vol-pct / .pc-btn
+ *                  > .player-ctrl-sub > .btn / .player-submenu
+ *     .player-playlist-drawer#playerPlaylistDrawer > .ppd-head / .ppd-list
+ *
+ * 基线（实测，全部带 !important）：
+ *   round-motion-extras.css:867  .player-modal .player-progress { height:6px; transition height .2s }
+ *   round-motion-extras.css:877  .player-foot:hover .player-progress { height:9px }
+ *   round-motion-extras.css:888  .player-progress-fill::after { 13px 圆珠, scale(0)→scale(1) }
+ *   player-v2.css:80/83/87       同上，用 --pl-accent 着色
+ * 夺回方式：重复 data-v4skin + #playerModal + body，把特异性提到 (1,4,2)~ (0,6,2)，再配 !important。
+ *
+ * Gemini 红线（严格保留）：.player-stage 画面区零装饰动效。
+ * 本文件只碰控制条、进度条、缓冲圈、OSD、抽屉 —— 不碰 .player-stage 本体。
+ */
+
+/* ===========================================================================
+   1. 进度条：悬停增厚，厚度与时长随主题
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body #playerModal .player-progress {
+  --pp-hover-h: 9px;
+  --pp-dur: var(--dur-theme);
+  --pp-ease: var(--ease-theme);
+  height: 6px !important;
+  border-radius: 999px !important;
+  overflow: visible !important;
+  cursor: pointer !important;
+  position: relative !important;
+  transition: height var(--pp-dur) var(--pp-ease) !important;
+}
+
+html[data-v4skin][data-v4skin] body #playerModal .player-foot:hover .player-progress {
+  height: var(--pp-hover-h) !important;
+}
+
+/* ===========================================================================
+   2. 把手：圆珠 / 矩形游标（锐刃、黑曜为矩形）
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body #playerModal .player-progress-fill::after {
+  --pp-handle-w: 13px;
+  --pp-handle-h: 13px;
+  --pp-handle-r: 50%;
+  content: "" !important;
+  position: absolute !important;
+  right: calc(var(--pp-handle-w) / -2) !important;
+  top: 50% !important;
+  width: var(--pp-handle-w) !important;
+  height: var(--pp-handle-h) !important;
+  border-radius: var(--pp-handle-r) !important;
+  transform: translateY(-50%) scale(0) !important;
+  background: var(--pl-text, #fff) !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45) !important;
+  transition: transform var(--pp-dur, var(--dur-theme)) var(--pp-ease, var(--ease-theme)) !important;
+}
+
+html[data-v4skin][data-v4skin] body #playerModal .player-foot:hover .player-progress-fill::after {
+  transform: translateY(-50%) scale(1) !important;
+}
+
+/* ===========================================================================
+   3. 12 套主题参数
+   ---------------------------------------------------------------------------
+   重要：主题规则的选择器必须也写成 html[data-v4skin][data-v4skin="X"]（重复属性）。
+   因为上面的基础规则是 html[data-v4skin][data-v4skin] body #playerModal .player-progress，
+   特异性 (1,3,2)；而 html[data-v4skin="X"] body #playerModal .player-progress 只有 (1,2,2)，
+   会被基础规则的默认值整个压掉（实测：12 套 --pp-hover-h 全是 9px、把手全是 13px）。
+   同特异性 + 源码在后 = 覆盖，所以重复属性是最省事的写法。
+   =========================================================================== */
+/* Gemini 第 6 轮反馈：6→7px 只有 1px 增厚，高 DPI / 观影距离下几乎看不出，
+   建议 7.5~8px。已把 r1-song / m3-claude 抬到 8px、m8-glm 抬到 7.5px，
+   克制感改由「零外晕 + 小圆珠 11×11 + 320ms 慢曲线」表达，而不是靠看不见。 */
+
+/* R · 纸雕：厚实纸感，圆珠略大 */
+html[data-v4skin][data-v4skin="r-paper"] body #playerModal .player-progress { --pp-hover-h: 9px; --pp-dur: 260ms; }
+html[data-v4skin][data-v4skin="r-paper"] body #playerModal .player-progress-fill::after { --pp-handle-w: 13px; --pp-handle-h: 13px; }
+
+/* R1 · 宋韵：最克制，只增厚 1px */
+html[data-v4skin][data-v4skin="r1-song"] body #playerModal .player-progress { --pp-hover-h: 8px; --pp-dur: 320ms; }
+html[data-v4skin][data-v4skin="r1-song"] body #playerModal .player-progress-fill::after { --pp-handle-w: 11px; --pp-handle-h: 11px; }
+
+/* R3 · 慕夏：金箔圆珠略大 */
+html[data-v4skin][data-v4skin="r3-mucha"] body #playerModal .player-progress { --pp-hover-h: 9px; --pp-dur: 300ms; }
+html[data-v4skin][data-v4skin="r3-mucha"] body #playerModal .player-progress-fill::after { --pp-handle-w: 14px; --pp-handle-h: 14px; }
+
+/* M1 · 鲸渊：水面阻尼 */
+html[data-v4skin][data-v4skin="m1-deepseek"] body #playerModal .player-progress { --pp-hover-h: 9px; --pp-dur: 280ms; }
+html[data-v4skin][data-v4skin="m1-deepseek"] body #playerModal .player-progress-fill::after { --pp-handle-w: 12px; --pp-handle-h: 12px; }
+
+/* M2 · 云境：零重力，最大的柔光圆珠 */
+html[data-v4skin][data-v4skin="m2-gpt"] body #playerModal .player-progress { --pp-hover-h: 10px; --pp-dur: 300ms; }
+html[data-v4skin][data-v4skin="m2-gpt"] body #playerModal .player-progress-fill::after { --pp-handle-w: 15px; --pp-handle-h: 15px; }
+
+/* M3 · 暖笺：极克制书页平推 */
+html[data-v4skin][data-v4skin="m3-claude"] body #playerModal .player-progress { --pp-hover-h: 8px; --pp-dur: 220ms; }
+html[data-v4skin][data-v4skin="m3-claude"] body #playerModal .player-progress-fill::after { --pp-handle-w: 10px; --pp-handle-h: 10px; }
+
+/* M4 · 棱镜：过冲轻微回弹 */
+html[data-v4skin][data-v4skin="m4-gemini"] body #playerModal .player-progress { --pp-hover-h: 10px; --pp-dur: 260ms; }
+html[data-v4skin][data-v4skin="m4-gemini"] body #playerModal .player-progress-fill::after { --pp-handle-w: 14px; --pp-handle-h: 14px; }
+
+/* M5 · 锐刃：矩形游标，零圆角，160ms 硬停 */
+html[data-v4skin][data-v4skin="m5-grok"] body #playerModal .player-progress {
+  --pp-hover-h: 8px;
+  --pp-dur: 160ms;
+  --pp-ease: cubic-bezier(0.2, 0, 0, 1);
+  border-radius: 2px !important;
+}
+html[data-v4skin][data-v4skin="m5-grok"] body #playerModal .player-progress-fill {
+  border-radius: 2px !important;
+}
+html[data-v4skin][data-v4skin="m5-grok"] body #playerModal .player-progress-fill::after {
+  --pp-handle-w: 6px;
+  --pp-handle-h: 14px;
+  --pp-handle-r: 0;
+  box-shadow: none !important;
+}
+
+/* M6 · 朔月：银灰细珠 */
+html[data-v4skin][data-v4skin="m6-kimi"] body #playerModal .player-progress { --pp-hover-h: 8px; --pp-dur: 290ms; }
+html[data-v4skin][data-v4skin="m6-kimi"] body #playerModal .player-progress-fill::after { --pp-handle-w: 12px; --pp-handle-h: 12px; }
+
+/* M7 · 墨霄：紫靛外晕圆珠 */
+html[data-v4skin][data-v4skin="m7-qwen"] body #playerModal .player-progress { --pp-hover-h: 9px; --pp-dur: 280ms; }
+html[data-v4skin][data-v4skin="m7-qwen"] body #playerModal .player-progress-fill::after {
+  --pp-handle-w: 12px;
+  --pp-handle-h: 12px;
+  box-shadow: 0 0 10px -1px color-mix(in srgb, var(--primary) 62%, transparent) !important;
+}
+
+/* M8 · 黑曜：细矩形游标，150ms 瞬时 */
+html[data-v4skin][data-v4skin="m8-glm"] body #playerModal .player-progress {
+  --pp-hover-h: 7.5px;
+  --pp-dur: 150ms;
+  --pp-ease: cubic-bezier(0.2, 0, 0.2, 1);
+  border-radius: 1px !important;
+}
+html[data-v4skin][data-v4skin="m8-glm"] body #playerModal .player-progress-fill {
+  border-radius: 1px !important;
+}
+html[data-v4skin][data-v4skin="m8-glm"] body #playerModal .player-progress-fill::after {
+  --pp-handle-w: 5px;
+  --pp-handle-h: 12px;
+  --pp-handle-r: 1px;
+  box-shadow: none !important;
+}
+
+/* M9 · 影棚：场记脆弹 */
+html[data-v4skin][data-v4skin="m9-minimax"] body #playerModal .player-progress { --pp-hover-h: 9px; --pp-dur: 240ms; }
+html[data-v4skin][data-v4skin="m9-minimax"] body #playerModal .player-progress-fill::after { --pp-handle-w: 13px; --pp-handle-h: 13px; }
+
+/* ===========================================================================
+   4. 缓冲圈：脉冲节奏随主题（保留原有 cv-player-spin 旋转，只改速度与色）
+   =========================================================================== */
+html[data-v4skin] body #playerModal .player-buffering {
+  border-top-color: var(--primary, #D99A43);
+  animation-duration: var(--buf-spin, 800ms);
+}
+
+html[data-v4skin="r-paper"] body #playerModal .player-buffering { --buf-spin: 1100ms; }
+html[data-v4skin="r1-song"] body #playerModal .player-buffering { --buf-spin: 1400ms; }
+html[data-v4skin="r3-mucha"] body #playerModal .player-buffering { --buf-spin: 1200ms; }
+html[data-v4skin="m1-deepseek"] body #playerModal .player-buffering { --buf-spin: 950ms; }
+html[data-v4skin="m2-gpt"] body #playerModal .player-buffering { --buf-spin: 1250ms; }
+html[data-v4skin="m3-claude"] body #playerModal .player-buffering { --buf-spin: 1000ms; }
+html[data-v4skin="m4-gemini"] body #playerModal .player-buffering { --buf-spin: 900ms; }
+html[data-v4skin="m5-grok"] body #playerModal .player-buffering { --buf-spin: 600ms; }
+html[data-v4skin="m6-kimi"] body #playerModal .player-buffering { --buf-spin: 1150ms; }
+html[data-v4skin="m7-qwen"] body #playerModal .player-buffering { --buf-spin: 1050ms; }
+html[data-v4skin="m8-glm"] body #playerModal .player-buffering { --buf-spin: 700ms; }
+html[data-v4skin="m9-minimax"] body #playerModal .player-buffering { --buf-spin: 800ms; }
+
+/* ===========================================================================
+   5. OSD 快弹：只改过渡时长与曲线，绝不动 transform
+   ---------------------------------------------------------------------------
+   重要：.player-osd 用 transform: translate(-50%,-50%) 做居中定位
+   （polish.css:569），.show 态是 translate(-50%,-50%) scale(1)（:585）。
+   如果这里用 animation 写 transform，会把居中位移整个覆盖掉，OSD 会跑到右下角。
+   而它本来就有 transition: opacity var(--mv2-d1) + transform var(--mv2-d2)（:582），
+   而 --mv2-d1/d2 已经在 orika-motion-v4 里按主题重定义。
+   所以正确做法是：只覆盖 transition-duration / timing-function，保留 transform 值。
+   =========================================================================== */
+html[data-v4skin] body #playerModal .player-osd {
+  --osd-dur: var(--dur-fast);
+  --osd-ease: var(--ease-theme);
+  transition:
+    opacity var(--osd-dur) var(--osd-ease),
+    transform var(--osd-dur) var(--osd-ease) !important;
+}
+
+html[data-v4skin="r-paper"] body #playerModal .player-osd { --osd-dur: 200ms; }
+html[data-v4skin="r1-song"] body #playerModal .player-osd { --osd-dur: 260ms; }
+html[data-v4skin="r3-mucha"] body #playerModal .player-osd { --osd-dur: 230ms; }
+html[data-v4skin="m1-deepseek"] body #playerModal .player-osd { --osd-dur: 210ms; }
+html[data-v4skin="m2-gpt"] body #playerModal .player-osd { --osd-dur: 240ms; --osd-ease: cubic-bezier(0.16,1,0.3,1); }
+html[data-v4skin="m3-claude"] body #playerModal .player-osd { --osd-dur: 160ms; }
+html[data-v4skin="m4-gemini"] body #playerModal .player-osd { --osd-dur: 190ms; --osd-ease: cubic-bezier(0.18,1.12,0.32,1); }
+html[data-v4skin="m5-grok"] body #playerModal .player-osd { --osd-dur: 120ms; --osd-ease: cubic-bezier(0.2,0,0,1); }
+html[data-v4skin="m6-kimi"] body #playerModal .player-osd { --osd-dur: 220ms; }
+html[data-v4skin="m7-qwen"] body #playerModal .player-osd { --osd-dur: 220ms; }
+html[data-v4skin="m8-glm"] body #playerModal .player-osd { --osd-dur: 110ms; --osd-ease: cubic-bezier(0.2,0,0.2,1); }
+html[data-v4skin="m9-minimax"] body #playerModal .player-osd { --osd-dur: 180ms; --osd-ease: cubic-bezier(0.18,1.15,0.32,1); }
+
+/* ===========================================================================
+   6. 选集抽屉 + 控制按钮
+   =========================================================================== */
+html[data-v4skin] body #playerModal .player-playlist-drawer {
+  transition:
+    transform var(--dur-theme) var(--ease-theme),
+    opacity var(--dur-fast) ease-out;
+}
+
+html[data-v4skin] body #playerModal .pc-btn {
+  transition:
+    transform var(--dur-fast) var(--ease-theme),
+    background-color var(--dur-fast) var(--ease-theme),
+    color var(--dur-fast) var(--ease-theme);
+}
+
+/* 锐刃 / 黑曜：按压零回弹，只做位移 */
+html[data-v4skin:is([data-v4skin="m5-grok"], [data-v4skin="m8-glm"]) body #playerModal .pc-btn:active {
+  transform: scale(0.94);
+}
+
+/* ===========================================================================
+   7. 降级
+   =========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] body #playerModal .player-progress,
+  html[data-v4skin] body #playerModal .player-progress-fill::after,
+  html[data-v4skin] body #playerModal .pc-btn,
+  html[data-v4skin] body #playerModal .player-playlist-drawer {
+    transition: none !important;
+  }
+  html[data-v4skin] body #playerModal .player-osd {
+    transition: none !important;
+  }
+}

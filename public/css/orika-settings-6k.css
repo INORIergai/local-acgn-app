@@ -1,0 +1,84 @@
+/*
+ * ORIKA · 6.K 标本卡 + 6.H 设置页切主题过渡
+ * ---------------------------------------------------------------------------
+ * 【重要：不重复造轮子】
+ * 实测 orika-components-restore.css:27-66 已经有一套完整且正确的标本卡实现：
+ *   .specimen-card { transition: transform var(--dur-theme) var(--ease-theme), ... }
+ *   .specimen-card:hover { transform: translateY(var(--card-lift, -3px)) }
+ *   .specimen-card .specimen-art { transition: transform .5s var(--ease-theme) }
+ *   .specimen-card:hover .specimen-art { transform: scale(1.06) }
+ * 它已经在读 --card-lift / --dur-theme / --ease-theme —— 本来就是主题化的。
+ * 我第一版另造 --sp-lift 是多余的，且被它正确覆盖（实测 hover 得 -5px 而非我写的 -2px）。
+ *
+ * 所以本文件只补 restore 缺的三件事：
+ *   1. .specimen-card.is-active 缺「轻弹确认」动画（restore 只设了边框与阴影）
+ *   2. .specimen-active-pill 缺过渡
+ *   3. .v4-skin-btn（顶栏主题点）缺悬停反馈
+ * 外加：精密组（锐刃/黑曜）不缩放主视觉 —— 与 6.B 卡片语言一致。
+ */
+
+/* ===========================================================================
+   1. 选中轻弹确认（补 restore 的缺口）
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body .specimen-card.is-active {
+  animation: orika-specimen-select var(--dur-theme) var(--ease-theme) 1;
+}
+
+/* ===========================================================================
+   2. 激活胶囊过渡
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body .specimen-active-pill {
+  transition:
+    opacity var(--dur-fast) var(--ease-theme),
+    transform var(--dur-fast) var(--ease-theme);
+}
+
+/* ===========================================================================
+   3. 顶栏主题点（.v4-skin-btn，激活态是 .on + aria-pressed）
+   ---------------------------------------------------------------------------
+   实测：motion-v4 原本把 orika-specimen-select 挂在 .theme-card 上，那是 0 命中的死选择器；
+   .v4-skin-btn 才真实存在（12 个），激活用 .on 而不是 .active。
+   =========================================================================== */
+html[data-v4skin][data-v4skin] body .v4-skin-btn {
+  transition:
+    transform var(--dur-fast) var(--ease-theme),
+    box-shadow var(--dur-fast) var(--ease-theme);
+}
+
+html[data-v4skin][data-v4skin] body .v4-skin-btn:hover {
+  transform: translateY(-1px);
+}
+
+html[data-v4skin][data-v4skin] body .v4-skin-btn:is(.on, [aria-pressed="true"]) {
+  animation: orika-specimen-select var(--dur-theme) var(--ease-theme) 1;
+}
+
+/* ===========================================================================
+   4. 精密组不缩放主视觉（与 6.B 卡片语言一致：锐刃/黑曜零缩放）
+   =========================================================================== */
+html[data-v4skin="m5-grok"] body .specimen-card:hover .specimen-art { transform: none !important; }
+html[data-v4skin="m8-glm"] body .specimen-card:hover .specimen-art { transform: none !important; }
+
+/* 锐刃/黑曜：悬停只锁边，不加阴影（restore 的 shadow-2 要压掉） */
+html[data-v4skin="m5-grok"] body .specimen-card:hover { box-shadow: none !important; border-width: 2px !important; border-radius: 2px !important; }
+html[data-v4skin="m8-glm"] body .specimen-card:hover { box-shadow: none !important; border-width: 2px !important; border-radius: 2px !important; }
+
+/* ===========================================================================
+   5. 宋韵 / 暖笺：最克制，不缩放（书页平面感）
+   =========================================================================== */
+html[data-v4skin="r1-song"] body .specimen-card:hover .specimen-art { transform: scale(1.02) !important; }
+html[data-v4skin="m3-claude"] body .specimen-card:hover .specimen-art { transform: scale(1.02) !important; }
+
+/* ===========================================================================
+   6. 降级
+   =========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] body .specimen-card,
+  html[data-v4skin] body .specimen-card .specimen-art,
+  html[data-v4skin] body .specimen-active-pill,
+  html[data-v4skin] body .v4-skin-btn {
+    transition: none !important;
+    animation: none !important;
+  }
+  html[data-v4skin] body .specimen-card:hover { transform: none; }
+}

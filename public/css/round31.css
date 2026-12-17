@@ -169,7 +169,6 @@
     background: color-mix(in srgb, var(--text) 16%, transparent) !important;
     color: var(--text) !important;
 }
-}
 
 .upd-ok {
     color: #10B981;

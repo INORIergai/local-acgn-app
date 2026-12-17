@@ -172,10 +172,14 @@ router.get('/annual', (req, res) => {
         `).all(yearStart, yearEnd, ...mTypeParam);
 
         // 年度观看总时长（按影片时长累计）
+        // ★ movies.duration 存的是**秒**（见扫描入库），字段名却叫 totalMinutes。
+        //   这里除以 60 换算成分钟再输出，否则前端按分钟再除以 60 会得到天文数字
+        //   （实测 222 次播放显示「30474 小时」）。桌面 insights-v2.js 同样按分钟消费，
+        //   所以这是两端共有的老 bug，在服务端修一次即可。
         const watchSummary = db.prepare(`
             SELECT COUNT(*) as totalPlays,
                    COUNT(DISTINCT wh.movieId) as uniqueMovies,
-                   COALESCE(SUM(m.duration), 0) as totalMinutes
+                   COALESCE(SUM(m.duration), 0) / 60.0 as totalMinutes
             FROM watch_history wh
             JOIN movies m ON m.id = wh.movieId
             WHERE wh.playTime >= ? AND wh.playTime < ? ${mTypeCond}

@@ -430,14 +430,16 @@ html[data-v4skin][data-v4skin]:is([data-v4skin="m5-grok"], [data-v4skin="m8-glm"
   border-radius: 2px;
 }
 
-/* 缓冲脉冲：真实钩子 #playerBuffering.show */
-html[data-v4skin] body #playerBuffering.show {
-  animation: orika-buffer-pulse var(--pulse-dur) ease-in-out infinite;
-}
+/* 缓冲指示：保留 player-v2.css 原有的 cv-player-spin 旋转圈，
+   只由 orika-player-6e.css 调 <<animation-duration>>（--buf-spin）做主题化。
+   原实现用 animation: orika-buffer-pulse 会把 animation-name 整个顶掉，
+   旋转圈变成透明度脉冲，丢失旋转反馈。 */
 
-html[data-v4skin] body .player-modal :is(.player-osd, .player-submenu) {
-  animation: orika-osd-pop var(--dur-fast) var(--ease-theme) both;
-}
+/* OSD 与字幕菜单改用 transition（见 orika-player-6e.css）。
+   原实现用 animation: orika-osd-pop 会覆盖 transform，
+   而 .player-osd 靠 transform: translate(-50%,-50%) 做居中定位（polish.css:569），
+   结果 OSD 会跑到右下角（实测 matrix(0.96,0,0,0.96,0,6)，居中位移丢失）。
+   .player-submenu 是下拉菜单，也不该套进场动画。 */
 
 html[data-v4skin] body .player-modal .player-playlist-drawer {
   transition:
@@ -506,8 +508,10 @@ html[data-v4skin] .navbar {
   transition-timing-function: var(--ease-theme), var(--ease-theme), var(--ease-theme);
 }
 
-html[data-v4skin] body .theme-card:is(.active, [aria-pressed="true"]),
-html[data-v4skin] body .v4-skin-btn:is(.active, [aria-pressed="true"]) {
+/* 实测：设置页标本卡的真实类名是 .specimen-card，激活态是 .is-active（不是 .theme-card / .active）。
+   顶栏主题点 .v4-skin-btn 用 .on + aria-pressed="true"。两者不可混写。 */
+html[data-v4skin] body .specimen-card.is-active,
+html[data-v4skin] body .v4-skin-btn:is(.on, .active, [aria-pressed="true"]) {
   animation: orika-specimen-select var(--dur-theme) var(--ease-theme) 1;
   border-color: var(--primary);
 }
