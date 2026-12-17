@@ -148,6 +148,23 @@
             var data = await res.json();
             if (!data.success) return;
 
+            // 2026-12-17：APK 与桌面端剥离，PC 端不再托管安装包，版本接口只回「通道已迁 GitHub」。
+            // 不再拿 version:null 去跑 isNewerVersion（那会被当成「有新版本」弹出空版本弹窗）。
+            if (data.updateChannel === 'github') {
+                if (!silent) {
+                    var tip = data.error || '安卓端已改为 GitHub 独立发布，请到 Release 页下载新版';
+                    if (data.releasePageUrl) tip += "\n" + data.releasePageUrl;
+                    if (window.AndroidBridge && typeof window.AndroidBridge.toast === 'function') {
+                        try { window.AndroidBridge.toast(tip); } catch (e) {}
+                    } else {
+                        alert(tip);
+                    }
+                }
+                return;
+            }
+            // 拿不到有效版本号（接口异常/字段缺失）时不误判为「有新版」
+            if (!data.version && !(Number(data.versionCode) > 0)) return;
+
             // 如果已经在此会话中忽略过该版本，且是自动静默检测，则不再打扰
             try {
                 if (silent && sessionStorage.getItem(DISMISS_KEY) === String(data.versionCode)) {

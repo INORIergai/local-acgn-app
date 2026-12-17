@@ -18,8 +18,6 @@ const path = require('path');
 
 const SRC = path.join(__dirname, '..');
 const DST = path.join(__dirname, 'payload');
-const ANDROID_DIST = path.join(SRC, 'android-dist');
-const ANDROID_GRADLE = path.join(SRC, 'android', 'app', 'build.gradle');
 
 // 目录白名单（整目录复制）
 const COPY_DIRS = ['routes', 'utils', 'public'];
@@ -128,87 +126,6 @@ function copyDir(src, dst, skip) {
 }
 
 /**
- * 读取安卓版本号（唯一来源仍是 android/app/build.gradle）。
- * 打包后的 payload 里没有 android/ 目录，所以必须把版本固化进
- * payload/android-version.json，否则 PC 端的 /api/app/android-version
- * 会退化成「没有版本信息」或旧版的 4.6.0。
- */
-function readAndroidVersion() {
-    try {
-        const raw = fs.readFileSync(ANDROID_GRADLE, 'utf8');
-        const content = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
-        const code = content.match(/versionCode\s*=?\s*(\d+)/);
-        const name = content.match(/versionName\s*=?\s*["']([^"']+)["']/);
-        const minSdk = content.match(/minSdk\s*=?\s*(\d+)/);
-        if (!code || !name) throw new Error('未匹配到 versionCode / versionName');
-        if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(name[1])) throw new Error('版本号格式异常：' + name[1]);
-        return {
-            versionCode: parseInt(code[1], 10),
-            versionName: name[1],
-            minSdk: minSdk ? parseInt(minSdk[1], 10) : null,
-            source: 'android/app/build.gradle'
-        };
-    } catch (e) {
-        console.warn('  ⚠️ 读取安卓版本失败（Android 更新接口将不可用）：' + e.message);
-        return null;
-    }
-}
-
-/** 固化版本信息 + 把安装包带进 payload（手机更新走 PC 局域网，离线可用） */
-function exportAndroid() {
-    const info = readAndroidVersion();
-    if (!info) return;
-
-    // 优先用构建脚本产出的 android-dist/android-version.json（带 APK SHA/体积）；
-    // 它不存在时才退回仅版本号（服务端会因缺 SHA 拒绝下发，不会误发旧包）。
-    let meta = Object.assign({}, info, {
-        builtAt: new Date().toISOString(),
-        changelog: '',
-        apkSha256: null,
-        apkSize: 0
-    });
-    try {
-        const raw = fs.readFileSync(path.join(ANDROID_DIST, 'android-version.json'), 'utf8').replace(/^\uFEFF/, '');
-        const j = JSON.parse(raw);
-        const shaOk = /^[a-f0-9]{64}$/i.test(String(j.apkSha256 || ''));
-        if (j.versionName === info.versionName && Number(j.versionCode) === info.versionCode && shaOk) {
-            meta = Object.assign({}, info, j, { source: 'android-dist/android-version.json' });
-        } else {
-            console.warn('  ⚠️ android-dist/android-version.json 与 build.gradle 版本/哈希不一致，忽略');
-        }
-    } catch (e) {
-        console.warn('  ⚠️ 没有 android-dist/android-version.json（先跑 build-android.ps1 再打包 PC）');
-    }
-    fs.writeFileSync(path.join(DST, 'android-version.json'), JSON.stringify(meta, null, 2), 'utf8');
-    console.log(`  ✓ android-version.json → v${info.versionName} (code ${info.versionCode})${meta.apkSha256 ? ' + SHA' : '（无 SHA，暂不可下发）'}`);
-
-    if (!fs.existsSync(ANDROID_DIST)) {
-        console.warn('  ⚠️ 缺少 android-dist/（手机端暂时拿不到安装包，但不会误发旧版）');
-        return;
-    }
-    /* ★ 2026-12-06：android-dist/ 里会堆历次构建的 APK（实测 7 个版本 ≈ 167MB），
-       整个目录复制会让 EXE 体积凭空涨 100MB+。改成白名单：
-         · CinemaVault-Android.apk            —— 「最新」别名，服务端按它下发
-         · CinemaVault-v<当前版本>-Android.apk —— Release 上传用
-         · android-version.json / changelog.txt
-       历史版本（v5.7.0 / v5.8.0 …）不再进包 —— 它们已经发过 Release 了。 */
-    const keepApkV = 'CinemaVault-v' + info.versionName + '-Android.apk';
-    const keep = new Set(['CinemaVault-Android.apk', keepApkV, 'android-version.json', 'changelog.txt']);
-    const dstAndroid = path.join(DST, 'android-dist');
-    fs.mkdirSync(dstAndroid, { recursive: true });
-    let copied = 0;
-    let skipped = 0;
-    for (const name of fs.readdirSync(ANDROID_DIST)) {
-        if (!keep.has(name)) { skipped++; continue; }
-        const s = path.join(ANDROID_DIST, name);
-        if (!fs.statSync(s).isFile()) continue;
-        copyFileSanitized(s, path.join(dstAndroid, name));
-        copied++;
-    }
-    console.log(`  ✓ android-dist/ → payload/android-dist/（${copied} 个文件，跳过 ${skipped} 个历史 APK）`);
-}
-
-/**
  * 同步缺失的生产依赖（v6.9.27）
  * ------------------------------------------------------------------
  * payload/node_modules 不是每次重建的（cleanExcept 会刻意保留它，
@@ -273,15 +190,10 @@ function main() {
         }
     }
 
-    // 安卓版本信息 + 安装包：随 PC 更新一起下发，手机才能离线从 PC 取更新
-    // 6.9.54 起支持 CV_SKIP_ANDROID=1：仅发桌面端时跳过安卓元数据/安装包，
-    // 避免把独立 android-v5.10.x 线的 APK 捆进桌面端增量补丁与安装包。
-    if (process.env.CV_SKIP_ANDROID === '1') {
-        console.log('  · CV_SKIP_ANDROID=1：跳过安卓分发元数据与安装包（仅桌面端）');
-    } else {
-        console.log('导出安卓分发元数据 ...');
-        exportAndroid();
-    }
+    // ★ 2026-12-17：APK 与桌面端完全剥离 —— 安卓端独立在 GitHub 的 android-v* Release 发布，
+    //   payload 不再携带 android-dist/ 与 android-version.json（上面 cleanExcept 已清掉旧残留）。
+    //   PC 端 /api/app/android-version 现在只回「通道已迁到 GitHub」的指引。
+    console.log('  · 安卓端独立发布：payload 不携带 android-dist / android-version.json');
 
     // 公开仓库的 .gitignore：绝不让真实配置/数据被提交
     fs.writeFileSync(path.join(DST, '.gitignore'), [

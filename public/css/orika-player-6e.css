@@ -226,7 +226,7 @@ html[data-v4skin] body #playerModal .pc-btn {
 }
 
 /* 锐刃 / 黑曜：按压零回弹，只做位移 */
-html[data-v4skin:is([data-v4skin="m5-grok"], [data-v4skin="m8-glm"]) body #playerModal .pc-btn:active {
+html[data-v4skin]:is([data-v4skin="m5-grok"], [data-v4skin="m8-glm"]) body #playerModal .pc-btn:active {
   transform: scale(0.94);
 }
 

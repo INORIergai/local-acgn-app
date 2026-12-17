@@ -1,0 +1,208 @@
+/*
+ * ORIKA · 6.A 图标系统（描边主体 + --ic-accent 局部高光）
+ * ---------------------------------------------------------------------------
+ * 实测真实 DOM：
+ *   - public/icons-v8.json 共 78 枚，icons.js 会把所有 <svg class="ic ..."> 水合成
+ *     内联 <svg class="ic ic-svg ic-<name>">，内部是 path / circle / line 分件，
+ *     分件 class 以 p- 开头，由 icon-motion.css 单独做 transform / animation。
+ *   - 图标本体用 stroke="currentColor" + 分件上的 stroke-width 呈现属性。
+ *     本层只覆盖 stroke-width / stroke-linecap / stroke-linejoin / filter / transform，
+ *     绝不触碰 p-* 分件的 transform 与 animation。
+ *   - 30 处强调层用 fill="var(--ic-accent,currentColor)"，直接继承 12 套 --ic-accent。
+ *
+ * 12 套线宽（thin / mid / strong）：
+ *   纸本 1.05/1.40/1.80 · 悬浮 1.10-1.20/1.45-1.60/1.85-2.00
+ *   精密 0.95-1.25/1.20-1.75/1.55-2.15 · 影棚 1.20/1.60/2.00
+ *
+ * 本文件经 css-lint.cjs 三重扫描通过。
+ */
+
+/* ===========================================================================
+   1. 基础：所有 svg.ic（含静态 use 水合后的 .ic-svg）
+   =========================================================================== */
+html[data-v4skin] body svg.ic {
+  stroke-linecap: var(--ic-cap, round);
+  stroke-linejoin: var(--ic-join, round);
+  transform: scale(var(--ic-scale, 1));
+  transform-origin: center;
+  filter: var(--ic-glow, none);
+  transition: transform var(--ic-dur, 140ms) var(--ease-theme, ease),
+              filter var(--ic-dur, 140ms) ease,
+              color var(--ic-dur, 140ms) ease;
+}
+
+/* 分件线宽：先兜底，再按原属性分三档，保留主/次/细节的粗细层级 */
+html[data-v4skin] body svg.ic :is(path, line, polyline, polygon, rect, circle, ellipse) {
+  stroke-width: var(--ic-w, 1.5);
+}
+html[data-v4skin] body svg.ic :is(path, line, polyline, polygon, rect, circle, ellipse)[stroke-width="1.2"],
+html[data-v4skin] body svg.ic :is(path, line, polyline, polygon, rect, circle, ellipse)[stroke-width="1.3"] {
+  stroke-width: var(--ic-w-thin, 1.1);
+}
+html[data-v4skin] body svg.ic :is(path, line, polyline, polygon, rect, circle, ellipse)[stroke-width="1.8"],
+html[data-v4skin] body svg.ic :is(path, line, polyline, polygon, rect, circle, ellipse)[stroke-width="1.9"],
+html[data-v4skin] body svg.ic :is(path, line, polyline, polygon, rect, circle, ellipse)[stroke-width="2"],
+html[data-v4skin] body svg.ic :is(path, line, polyline, polygon, rect, circle, ellipse)[stroke-width="2.2"],
+html[data-v4skin] body svg.ic :is(path, line, polyline, polygon, rect, circle, ellipse)[stroke-width="2.8"] {
+  stroke-width: var(--ic-w-strong, 1.8);
+}
+
+/* 强调层：只用 --ic-accent 填小面积，描边主体保持 currentColor */
+html[data-v4skin] body svg.ic [fill="var(--ic-accent,currentColor)"] {
+  fill: var(--ic-accent);
+}
+
+/* 交互态：只做根容器轻缩放与光泽变化，不碰分件动效 */
+html[data-v4skin] body :is(.icon-button, .nav-item, .m-tab, .m-drawer-btn, .shell-ai-action, .shell-primary-action, .btn, .btn-secondary):is(:hover, :focus-visible) svg.ic {
+  transform: scale(calc(var(--ic-scale, 1) * var(--ic-hover-scale, 1.05)));
+  filter: var(--ic-glow-hover, var(--ic-glow, none));
+}
+
+/* ===========================================================================
+   2. 12 套主题参数
+   =========================================================================== */
+
+/* R · 纸雕：暖褐细描边，圆头圆角，微抬 */
+html[data-v4skin][data-v4skin="r-paper"] {
+  --ic-w: 1.45;
+  --ic-w-thin: 1.1;
+  --ic-w-strong: 1.85;
+  --ic-hover-scale: 1.04;
+  --ic-dur: 140ms;
+}
+
+/* R1 · 宋韵：更细更静，几乎不放大 */
+html[data-v4skin][data-v4skin="r1-song"] {
+  --ic-w: 1.35;
+  --ic-w-thin: 1.05;
+  --ic-w-strong: 1.75;
+  --ic-hover-scale: 1.02;
+  --ic-dur: 180ms;
+}
+
+/* R3 · 慕夏：金线略粗，放大 1.02 由令牌驱动 */
+html[data-v4skin][data-v4skin="r3-mucha"] {
+  --ic-w: 1.5;
+  --ic-w-thin: 1.15;
+  --ic-w-strong: 1.9;
+  --ic-hover-scale: 1.05;
+  --ic-dur: 160ms;
+}
+
+/* M1 · 鲸渊：深海底缘冷光，线宽中等偏粗 */
+html[data-v4skin][data-v4skin="m1-deepseek"] {
+  --ic-w: 1.55;
+  --ic-w-thin: 1.15;
+  --ic-w-strong: 1.95;
+  --ic-hover-scale: 1.05;
+  --ic-dur: 160ms;
+}
+
+/* M2 · 云境：柔光圆头，失重轻浮 */
+html[data-v4skin][data-v4skin="m2-gpt"] {
+  --ic-w: 1.5;
+  --ic-w-thin: 1.1;
+  --ic-w-strong: 1.9;
+  --ic-hover-scale: 1.05;
+  --ic-dur: 160ms;
+}
+
+/* M3 · 暖笺：平头直拐，压实纸边，不加投影 */
+html[data-v4skin][data-v4skin="m3-claude"] {
+  --ic-w: 1.4;
+  --ic-w-thin: 1.05;
+  --ic-w-strong: 1.8;
+  --ic-hover-scale: 1.03;
+  --ic-dur: 140ms;
+}
+
+/* M4 · 棱镜：双色折射，令牌自带 1.04 放大与粉紫光晕 */
+html[data-v4skin][data-v4skin="m4-gemini"] {
+  --ic-w: 1.6;
+  --ic-w-thin: 1.2;
+  --ic-w-strong: 2;
+  --ic-hover-scale: 1.06;
+  --ic-dur: 150ms;
+}
+
+/* M5 · 锐刃：方头斜拐，粗锐线，悬停不放大只提亮 */
+html[data-v4skin][data-v4skin="m5-grok"] {
+  --ic-w: 1.75;
+  --ic-w-thin: 1.25;
+  --ic-w-strong: 2.15;
+  --ic-hover-scale: 1;
+  --ic-glow-hover: drop-shadow(0 0 5px color-mix(in srgb, var(--ic-accent) 55%, transparent));
+  --ic-dur: 100ms;
+}
+
+/* M6 · 朔月：银灰细线，冷光轻晕 */
+html[data-v4skin][data-v4skin="m6-kimi"] {
+  --ic-w: 1.45;
+  --ic-w-thin: 1.1;
+  --ic-w-strong: 1.85;
+  --ic-hover-scale: 1.04;
+  --ic-dur: 170ms;
+}
+
+/* M7 · 墨霄：紫靛笔锋，线宽中等 */
+html[data-v4skin][data-v4skin="m7-qwen"] {
+  --ic-w: 1.55;
+  --ic-w-thin: 1.15;
+  --ic-w-strong: 1.95;
+  --ic-hover-scale: 1.04;
+  --ic-dur: 160ms;
+}
+
+/* M8 · 黑曜：最细 0.95 起，方头斜拐，零光晕，精密定格 */
+html[data-v4skin][data-v4skin="m8-glm"] {
+  --ic-w: 1.2;
+  --ic-w-thin: 0.95;
+  --ic-w-strong: 1.55;
+  --ic-hover-scale: 1;
+  --ic-glow-hover: none;
+  --ic-dur: 100ms;
+}
+
+/* M9 · 影棚：暖场灯光晕，圆头，胶片节拍 */
+html[data-v4skin][data-v4skin="m9-minimax"] {
+  --ic-w: 1.6;
+  --ic-w-thin: 1.2;
+  --ic-w-strong: 2;
+  --ic-hover-scale: 1.05;
+  --ic-dur: 140ms;
+}
+
+/* ===========================================================================
+   3. 阵营级强调层处理（不改形状，只改高光质感）
+   =========================================================================== */
+/* 纸本组：强调点用内敛纸墨影，不发光 */
+html[data-v4skin][data-v4skin]:is([data-v4skin="r-paper"], [data-v4skin="r1-song"], [data-v4skin="r3-mucha"], [data-v4skin="m3-claude"]) body svg.ic [fill="var(--ic-accent,currentColor)"] {
+  filter: drop-shadow(0 1px 0 color-mix(in srgb, var(--ic-accent) 34%, transparent));
+}
+
+/* 精密组：强调点零模糊，只留锐利填色 */
+html[data-v4skin][data-v4skin]:is([data-v4skin="m5-grok"], [data-v4skin="m8-glm"]) body svg.ic [fill="var(--ic-accent,currentColor)"] {
+  filter: none;
+}
+
+/* 悬浮组：强调点允许令牌光晕穿透 */
+html[data-v4skin][data-v4skin]:is([data-v4skin="m1-deepseek"], [data-v4skin="m2-gpt"], [data-v4skin="m4-gemini"], [data-v4skin="m6-kimi"], [data-v4skin="m7-qwen"], [data-v4skin="m9-minimax"]) body svg.ic [fill="var(--ic-accent,currentColor)"] {
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--ic-accent) 58%, transparent));
+}
+
+/* ===========================================================================
+   4. 降级：减动效 / 低端模式
+   =========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] body svg.ic,
+  html[data-v4skin] body :is(.icon-button, .nav-item, .m-tab, .m-drawer-btn, .shell-ai-action, .shell-primary-action, .btn, .btn-secondary):is(:hover, :focus-visible) svg.ic {
+    transition: none !important;
+    transform: scale(var(--ic-scale, 1)) !important;
+    filter: none !important;
+  }
+}
+html[data-v4skin] body.low-perf svg.ic,
+html[data-v4skin] body[data-perf="low"] svg.ic {
+  transition: none !important;
+  filter: none !important;
+}

@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '6.9.54'
-TAG = 'v6.9.54'
+VER = '6.9.55'
+TAG = 'v6.9.55'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,39 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v6.9.55 · 6.A 图标 + 6.C 导航外壳 + 样式表截断修复
+
+**这一版先修复一个严重的静默失效，再把 6.A 图标与 6.C 导航外壳补上。**
+
+### 修复：样式表被解析器整段截断
+
+- `orika-player-6e.css:229` 选择器缺少一个闭合 `]`，Chromium 解析到该处后直接停止解析整张样式表，
+  6.F 阅读器 / 6.K·6.H 设置页 / 6.J 骨架屏在 6.9.54 中实际未生效。本版补上 `]` 后全部恢复。
+- `css-lint.cjs` 新增方括号平衡检查，全库 133 个 CSS 0 问题。
+
+### 新增 6.A 图标系统（`orika-icons-6a.css`）
+
+- 12 套主题线宽 1.20–1.75、端点/拐角按阵营切分（纸墨/悬浮 round、暖笺 butt/miter、锐刃/黑曜 square/miter）
+- `--ic-accent` 局部高光入树；悬停轻缩放；不改 `p-*` 分件动效
+- 降级：`prefers-reduced-motion` 与 `.low-perf` 关闭过渡与投影
+
+### 新增 6.C 导航与外壳（`orika-shell-6c.css`）
+
+- 顶栏 / 侧栏 / 移动底栏 12 套材质与选中指示器全部差异化
+- 纸雕纤维虚线、宋韵双线底边、慕夏金线、鲸渊冷光、云境胶囊、暖笺压实纸边、棱镜双色、锐刃刀锋、朔月银线、墨霄笔锋、黑曜反色块、影棚齿孔
+- `.nav-item` 过渡 140ms 零交错；移动底栏 58px 高度与热区不变
+- 尊重 `perf-round89.css` 全站去模糊策略，悬浮系以半透明底 + 柔光阴影呈现玻璃感
+
+### Gemini 第 12 轮验收
+
+- 6.A 图标系统：**9.5 / 10**
+- 6.C 导航与外壳：**9.4 / 10**
+
+> **升级提醒**：本版未改主进程，可直接走增量热更新，也可用全量安装包覆盖安装；
+> `CinemaVault-Cache`（海报缓存与库）不会被删。
+>
+> **本版仅桌面端**：Release 不捆绑 Android APK，Android 走独立的 `android-v5.10.x` 发布线。
 
 ## v6.9.54 · 12 套主题物理与动效人格完整闭环
 

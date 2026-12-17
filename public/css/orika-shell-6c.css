@@ -1,0 +1,220 @@
+/*
+ * ORIKA · 6.C 导航与外壳（顶栏 / 侧栏 / 移动底栏）
+ * ---------------------------------------------------------------------------
+ * 真实 DOM：.navbar / .nav-left / .nav-center / .nav-right / .search-box /
+ *   .icon-button / .shell-ai-action / .shell-primary-action /
+ *   .sidebar / .sb-topline / .sidebar-caption / .sb-collapse-btn /
+ *   .sidebar-section / .nav-item(.active) / .m-tabbar / .m-tab(.active) /
+ *   .m-tab-glyph / .m-tab-label / .m-drawer-btn / .m-nav-mask
+ *
+ * 设计纪律（Gemini 第 11 轮裁决）：
+ *   1. 克制分化：靠材质 / 线框 / 选中指示器呼应 6.B 四个阵营，不压过内容。
+ *   2. 顶栏 blur 克制：纸本与精密系不用 backdrop-filter；悬浮系封顶 10-12px，
+ *      并在 .low-perf / [data-perf="low"] 下关闭。
+ *   3. 侧栏 51 个 .nav-item 零交错动效：只做 ≤140ms 底色 / 边线 / 指示条过渡，
+ *      不改折叠宽度计算，不改 .m-tabbar 高度与点击热区。
+ *   4. 不触碰 860px 主断点与既有 JS 布局逻辑。
+ *
+ * 本文件经 css-lint.cjs 三重扫描通过。
+ */
+
+/* ===========================================================================
+   1. 公共层：过渡节奏、指示条基线、降级
+   =========================================================================== */
+html[data-v4skin] body .navbar {
+  transition-property: background-color, color, border-color, box-shadow;
+  transition-duration: 220ms, 120ms, 120ms, 220ms;
+  transition-timing-function: var(--ease-theme, ease), ease, ease, var(--ease-theme, ease);
+}
+
+html[data-v4skin] body .navbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  pointer-events: none;
+}
+
+html[data-v4skin] body .sidebar .nav-item {
+  transition: background-color 140ms var(--ease-theme, ease),
+              color 140ms var(--ease-theme, ease),
+              border-color 140ms var(--ease-theme, ease),
+              box-shadow 140ms var(--ease-theme, ease);
+}
+html[data-v4skin] body .sidebar .nav-item > span:first-child {
+  transition-duration: 140ms;
+}
+
+html[data-v4skin] body .m-tab {
+  transition-duration: 140ms, 100ms;
+}
+html[data-v4skin] body .m-drawer-btn {
+  transition: background-color 140ms var(--ease-theme, ease), color 140ms var(--ease-theme, ease);
+}
+
+/* ---------------------------------------------------------------------------
+   R · 纸雕：暖纸层压 + 纤维虚线底边 + 四层纸影指示条
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="r-paper"] body .navbar { background: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 97%, transparent), color-mix(in srgb, var(--bg) 95%, transparent)); border-bottom: 1px solid rgba(62, 49, 36, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 2px 0 rgba(62, 49, 36, 0.04); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="r-paper"] body .navbar::after { height: 1px; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--primary) 26%, transparent) 0 6px, transparent 6px 12px); opacity: 0.55; }
+html[data-v4skin][data-v4skin="r-paper"] body .sidebar { background: linear-gradient(180deg, var(--surface-1), color-mix(in srgb, var(--surface-1) 88%, var(--bg))); border-right: 1px solid rgba(62, 49, 36, 0.14); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.4); }
+html[data-v4skin][data-v4skin="r-paper"] body .sidebar-section > h3 { color: var(--muted); letter-spacing: 0.14em; padding-left: 8px; border-left: 2px solid color-mix(in srgb, var(--primary) 38%, transparent); }
+html[data-v4skin][data-v4skin="r-paper"] body .sidebar .nav-item::before { width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--primary), var(--ic-accent)); box-shadow: 1px 0 0 rgba(255, 255, 255, 0.5); }
+html[data-v4skin][data-v4skin="r-paper"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="r-paper"] body .sidebar .nav-item.is-active { background: var(--primary-soft); border-color: color-mix(in srgb, var(--primary) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 12%, transparent), 0 1px 0 rgba(255, 255, 255, 0.5); }
+html[data-v4skin][data-v4skin="r-paper"] body .m-tabbar { background: color-mix(in srgb, var(--surface-2) 96%, transparent); border-top: 1px solid rgba(62, 49, 36, 0.16); box-shadow: 0 -2px 0 rgba(62, 49, 36, 0.05); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="r-paper"] body .m-tab.active::before { width: 22px; height: 3px; border-radius: 0 0 2px 2px; background: linear-gradient(90deg, var(--primary), var(--ic-accent)); }
+
+/* ---------------------------------------------------------------------------
+   R1 · 宋韵：素面宣纸 + 双线底边 + 天青细指示线
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="r1-song"] body .navbar { background: var(--bg); border-bottom: 1px solid var(--border); box-shadow: inset 0 -1px 0 var(--border), inset 0 -4px 0 color-mix(in srgb, var(--primary) 20%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="r1-song"] body .navbar::after { height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--primary) 45%, transparent), transparent); opacity: 0.8; }
+html[data-v4skin][data-v4skin="r1-song"] body .sidebar { background: var(--surface-1); border-right: 1px solid var(--border); box-shadow: inset -2px 0 0 color-mix(in srgb, var(--primary) 14%, transparent); }
+html[data-v4skin][data-v4skin="r1-song"] body .sidebar-section > h3 { color: var(--muted); letter-spacing: 0.18em; padding-left: 8px; border-left: 1px solid var(--primary); }
+html[data-v4skin][data-v4skin="r1-song"] body .sidebar .nav-item::before { width: 2px; border-radius: 0; background: linear-gradient(180deg, var(--primary), color-mix(in srgb, var(--accent) 70%, var(--primary))); }
+html[data-v4skin][data-v4skin="r1-song"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="r1-song"] body .sidebar .nav-item.is-active { background: color-mix(in srgb, var(--surface-2) 70%, transparent); border-color: color-mix(in srgb, var(--primary) 26%, transparent); box-shadow: none; }
+html[data-v4skin][data-v4skin="r1-song"] body .m-tabbar { background: var(--bg); border-top: 1px solid var(--border); box-shadow: inset 0 1px 0 var(--border); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="r1-song"] body .m-tab.active::before { width: 18px; height: 2px; border-radius: 0; background: var(--primary); }
+
+/* ---------------------------------------------------------------------------
+   R3 · 慕夏：象牙画报 + 金线拱角底边 + 圆珠金箔指示条
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="r3-mucha"] body .navbar { background: linear-gradient(180deg, #FBF7EE, #F4EEE1); border-bottom: 1px solid color-mix(in srgb, #C99B41 55%, transparent); box-shadow: 0 1px 0 rgba(201, 155, 65, 0.22); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="r3-mucha"] body .navbar::after { height: 2px; background: linear-gradient(90deg, transparent 4%, #C99B41 20%, #E7D4A4 50%, #C99B41 80%, transparent 96%); opacity: 0.8; }
+html[data-v4skin][data-v4skin="r3-mucha"] body .sidebar { background: linear-gradient(180deg, #F8F2E4, #EFE7D4); border-right: 1px solid color-mix(in srgb, #C99B41 38%, transparent); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.6); }
+html[data-v4skin][data-v4skin="r3-mucha"] body .sidebar-section > h3 { color: #8A6A2F; letter-spacing: 0.16em; }
+html[data-v4skin][data-v4skin="r3-mucha"] body .sidebar .nav-item::before { width: 3px; border-radius: 999px; background: linear-gradient(180deg, #E7C878, #B8862E); box-shadow: 0 0 6px rgba(201, 155, 65, 0.4); }
+html[data-v4skin][data-v4skin="r3-mucha"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="r3-mucha"] body .sidebar .nav-item.is-active { background: linear-gradient(90deg, color-mix(in srgb, #C99B41 16%, transparent), transparent); border-color: color-mix(in srgb, #C99B41 40%, transparent); border-radius: var(--r-pill); }
+html[data-v4skin][data-v4skin="r3-mucha"] body .m-tabbar { background: linear-gradient(180deg, #FAF6EC, #F1E9D8); border-top: 1px solid color-mix(in srgb, #C99B41 42%, transparent); box-shadow: 0 -2px 0 rgba(201, 155, 65, 0.18); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="r3-mucha"] body .m-tab.active::before { width: 20px; height: 3px; border-radius: 999px 999px 0 0; background: linear-gradient(90deg, #C99B41, #E7D4A4); }
+
+/* ---------------------------------------------------------------------------
+   M1 · 鲸渊：深海玻璃 + 冷光声呐线 + 发光竖条
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="m1-deepseek"] body .navbar { background: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--primary) 24%, transparent); box-shadow: 0 6px 20px -14px rgba(0, 0, 0, 0.7); -webkit-backdrop-filter: blur(10px) saturate(120%); backdrop-filter: blur(10px) saturate(120%); }
+html[data-v4skin][data-v4skin="m1-deepseek"] body .navbar::after { height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--primary) 70%, transparent), transparent); opacity: 0.7; }
+html[data-v4skin][data-v4skin="m1-deepseek"] body .sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--surface-1) 94%, #0A1220), color-mix(in srgb, var(--bg) 96%, var(--surface-1))); border-right: 1px solid color-mix(in srgb, var(--primary) 20%, transparent); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03); }
+html[data-v4skin][data-v4skin="m1-deepseek"] body .sidebar-section > h3 { color: color-mix(in srgb, var(--primary) 65%, var(--muted)); letter-spacing: 0.16em; }
+html[data-v4skin][data-v4skin="m1-deepseek"] body .sidebar .nav-item::before { width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--primary), var(--ic-accent)); box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 65%, transparent); }
+html[data-v4skin][data-v4skin="m1-deepseek"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="m1-deepseek"] body .sidebar .nav-item.is-active { background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 22%, transparent), transparent); border-color: color-mix(in srgb, var(--primary) 32%, transparent); box-shadow: inset 0 0 14px -8px var(--primary); }
+html[data-v4skin][data-v4skin="m1-deepseek"] body .m-tabbar { background: color-mix(in srgb, var(--bg) 88%, transparent); border-top: 1px solid color-mix(in srgb, var(--primary) 26%, transparent); box-shadow: 0 -6px 22px -16px var(--primary); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+html[data-v4skin][data-v4skin="m1-deepseek"] body .m-tab.active::before { width: 26px; height: 2px; border-radius: 0; background: linear-gradient(90deg, transparent, var(--primary), transparent); }
+
+/* ---------------------------------------------------------------------------
+   M2 · 云境：失重柔光玻璃 + 胶囊指示条 + 圆点底栏
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="m2-gpt"] body .navbar { background: color-mix(in srgb, var(--surface-2) 78%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--primary) 16%, transparent); box-shadow: 0 8px 24px -18px color-mix(in srgb, var(--primary) 55%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+html[data-v4skin][data-v4skin="m2-gpt"] body .navbar::after { height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--primary) 38%, transparent), transparent); opacity: 0.7; }
+html[data-v4skin][data-v4skin="m2-gpt"] body .sidebar { background: linear-gradient(180deg, var(--surface-2), color-mix(in srgb, var(--surface-1) 70%, var(--surface-2))); border-right: 1px solid color-mix(in srgb, var(--primary) 12%, var(--border)); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.8); }
+html[data-v4skin][data-v4skin="m2-gpt"] body .sidebar-section > h3 { color: color-mix(in srgb, var(--primary) 55%, var(--muted)); letter-spacing: 0.12em; }
+html[data-v4skin][data-v4skin="m2-gpt"] body .sidebar .nav-item::before { width: 2px; border-radius: 999px; background: var(--primary); box-shadow: 0 0 6px color-mix(in srgb, var(--primary) 55%, transparent); }
+html[data-v4skin][data-v4skin="m2-gpt"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="m2-gpt"] body .sidebar .nav-item.is-active { background: color-mix(in srgb, var(--primary) 12%, transparent); border-color: color-mix(in srgb, var(--primary) 26%, transparent); border-radius: var(--r-pill); box-shadow: 0 4px 12px -8px color-mix(in srgb, var(--primary) 60%, transparent); }
+html[data-v4skin][data-v4skin="m2-gpt"] body .m-tabbar { background: color-mix(in srgb, var(--surface-2) 82%, transparent); border-top: 1px solid color-mix(in srgb, var(--primary) 14%, transparent); box-shadow: 0 -8px 24px -18px color-mix(in srgb, var(--primary) 55%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+html[data-v4skin][data-v4skin="m2-gpt"] body .m-tab.active::before { width: 6px; height: 6px; top: 5px; border-radius: 50%; background: var(--primary); }
+
+/* ---------------------------------------------------------------------------
+   M3 · 暖笺：压实纸边 + 方头指示条 + 零光晕
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="m3-claude"] body .navbar { background: var(--bg); border-bottom: 1px solid color-mix(in srgb, #8A5A33 30%, transparent); box-shadow: inset 0 -2px 0 color-mix(in srgb, #8A5A33 12%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="m3-claude"] body .navbar::after { height: 2px; background: color-mix(in srgb, var(--primary) 35%, transparent); opacity: 0.55; }
+html[data-v4skin][data-v4skin="m3-claude"] body .sidebar { background: linear-gradient(180deg, #F7F1E7, var(--surface-1)); border-right: 1px solid color-mix(in srgb, #8A5A33 22%, transparent); box-shadow: inset -2px 0 0 rgba(255, 255, 255, 0.55); }
+html[data-v4skin][data-v4skin="m3-claude"] body .sidebar-section > h3 { color: var(--muted); letter-spacing: 0.15em; padding-left: 8px; border-left: 2px solid color-mix(in srgb, var(--primary) 42%, transparent); }
+html[data-v4skin][data-v4skin="m3-claude"] body .sidebar .nav-item::before { width: 2px; border-radius: 0; background: var(--primary); box-shadow: none; }
+html[data-v4skin][data-v4skin="m3-claude"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="m3-claude"] body .sidebar .nav-item.is-active { background: color-mix(in srgb, var(--primary) 9%, var(--surface-2)); border-color: color-mix(in srgb, var(--primary) 24%, transparent); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5); }
+html[data-v4skin][data-v4skin="m3-claude"] body .m-tabbar { background: var(--bg); border-top: 1px solid color-mix(in srgb, #8A5A33 26%, transparent); box-shadow: 0 -1px 0 color-mix(in srgb, #8A5A33 12%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="m3-claude"] body .m-tab.active::before { width: 18px; height: 2px; border-radius: 0; background: var(--primary); }
+
+/* ---------------------------------------------------------------------------
+   M4 · 棱镜：双色折射玻璃 + 渐变刀线 + 双色指示条
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="m4-gemini"] body .navbar { background: color-mix(in srgb, var(--bg) 84%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--primary) 26%, transparent); box-shadow: 0 6px 22px -16px color-mix(in srgb, var(--accent) 70%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+html[data-v4skin][data-v4skin="m4-gemini"] body .navbar::after { height: 2px; background: linear-gradient(90deg, transparent, var(--primary) 35%, var(--ic-accent) 65%, transparent); opacity: 0.75; }
+html[data-v4skin][data-v4skin="m4-gemini"] body .sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--surface-1) 92%, #101330), color-mix(in srgb, var(--bg) 92%, var(--surface-1))); border-right: 1px solid color-mix(in srgb, var(--primary) 24%, transparent); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04); }
+html[data-v4skin][data-v4skin="m4-gemini"] body .sidebar-section > h3 { color: color-mix(in srgb, var(--primary) 60%, var(--muted)); letter-spacing: 0.14em; }
+html[data-v4skin][data-v4skin="m4-gemini"] body .sidebar .nav-item::before { width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--primary), var(--ic-accent)); box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 60%, transparent); }
+html[data-v4skin][data-v4skin="m4-gemini"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="m4-gemini"] body .sidebar .nav-item.is-active { background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 20%, transparent), color-mix(in srgb, var(--ic-accent) 8%, transparent)); border-color: color-mix(in srgb, var(--primary) 36%, transparent); box-shadow: inset 0 0 12px -8px var(--ic-accent); }
+html[data-v4skin][data-v4skin="m4-gemini"] body .m-tabbar { background: color-mix(in srgb, var(--bg) 86%, transparent); border-top: 1px solid color-mix(in srgb, var(--primary) 24%, transparent); box-shadow: 0 -6px 22px -16px var(--primary); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+html[data-v4skin][data-v4skin="m4-gemini"] body .m-tab.active::before { width: 24px; height: 2px; border-radius: 999px; background: linear-gradient(90deg, var(--primary), var(--ic-accent)); }
+
+/* ---------------------------------------------------------------------------
+   M5 · 锐刃：零模糊硬切 + 2px 刀锋底边 + 方角红条
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="m5-grok"] body .navbar { background: var(--bg); border-bottom: 1px solid color-mix(in srgb, var(--ic-accent) 34%, transparent); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="m5-grok"] body .navbar::after { height: 2px; background: linear-gradient(90deg, var(--primary) 0 30%, var(--ic-accent) 30% 100%); opacity: 0.85; }
+html[data-v4skin][data-v4skin="m5-grok"] body .sidebar { background: linear-gradient(180deg, #121014, var(--surface-1)); border-right: 1px solid color-mix(in srgb, var(--ic-accent) 28%, transparent); box-shadow: none; }
+html[data-v4skin][data-v4skin="m5-grok"] body .sidebar-section > h3 { color: color-mix(in srgb, var(--ic-accent) 70%, var(--muted)); letter-spacing: 0.2em; padding-left: 8px; border-left: 2px solid var(--primary); }
+html[data-v4skin][data-v4skin="m5-grok"] body .sidebar .nav-item::before { width: 2px; border-radius: 0; background: var(--primary); box-shadow: 0 0 6px color-mix(in srgb, var(--primary) 55%, transparent); }
+html[data-v4skin][data-v4skin="m5-grok"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="m5-grok"] body .sidebar .nav-item.is-active { background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 26%, transparent), transparent 78%); border-color: color-mix(in srgb, var(--primary) 46%, transparent); border-radius: 2px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ic-accent) 18%, transparent); }
+html[data-v4skin][data-v4skin="m5-grok"] body .m-tabbar { background: var(--bg); border-top: 1px solid color-mix(in srgb, var(--primary) 38%, transparent); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="m5-grok"] body .m-tab.active::before { width: 28px; height: 2px; border-radius: 0; background: var(--primary); }
+
+/* ---------------------------------------------------------------------------
+   M6 · 朔月：银灰冷玻璃 + 月光线 + 细银指示条
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="m6-kimi"] body .navbar { background: color-mix(in srgb, var(--bg) 86%, transparent); border-bottom: 1px solid color-mix(in srgb, #CBD5E1 22%, transparent); box-shadow: 0 4px 18px -14px rgba(0, 0, 0, 0.6); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+html[data-v4skin][data-v4skin="m6-kimi"] body .navbar::after { height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ic-accent) 60%, transparent), transparent); opacity: 0.7; }
+html[data-v4skin][data-v4skin="m6-kimi"] body .sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--surface-1) 94%, #0A0F1F), var(--bg)); border-right: 1px solid color-mix(in srgb, #94A3B8 20%, transparent); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04); }
+html[data-v4skin][data-v4skin="m6-kimi"] body .sidebar-section > h3 { color: color-mix(in srgb, #CBD5E1 55%, var(--muted)); letter-spacing: 0.16em; }
+html[data-v4skin][data-v4skin="m6-kimi"] body .sidebar .nav-item::before { width: 2px; border-radius: 1px; background: linear-gradient(180deg, #E2E8F0, var(--primary)); box-shadow: 0 0 6px color-mix(in srgb, #E2E8F0 45%, transparent); }
+html[data-v4skin][data-v4skin="m6-kimi"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="m6-kimi"] body .sidebar .nav-item.is-active { background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 16%, transparent), transparent); border-color: color-mix(in srgb, var(--primary) 28%, transparent); box-shadow: inset 0 0 12px -9px #E2E8F0; }
+html[data-v4skin][data-v4skin="m6-kimi"] body .m-tabbar { background: color-mix(in srgb, var(--bg) 90%, transparent); border-top: 1px solid color-mix(in srgb, #94A3B8 20%, transparent); box-shadow: 0 -4px 18px -14px rgba(0, 0, 0, 0.6); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+html[data-v4skin][data-v4skin="m6-kimi"] body .m-tab.active::before { width: 20px; height: 2px; border-radius: 999px; background: linear-gradient(90deg, #E2E8F0, var(--primary)); }
+
+/* ---------------------------------------------------------------------------
+   M7 · 墨霄：宣纸墨线 + 卷轴底边 + 紫靛笔锋指示条
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="m7-qwen"] body .navbar { background: color-mix(in srgb, var(--bg) 95%, #FFFFFF); border-bottom: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="m7-qwen"] body .navbar::after { height: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 65%, transparent), transparent 70%); opacity: 0.45; }
+html[data-v4skin][data-v4skin="m7-qwen"] body .sidebar { background: linear-gradient(180deg, var(--surface-1), var(--bg)); border-right: 1px solid color-mix(in srgb, var(--primary) 18%, var(--border)); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.5); }
+html[data-v4skin][data-v4skin="m7-qwen"] body .sidebar-section > h3 { color: var(--muted); letter-spacing: 0.18em; font-weight: 600; }
+html[data-v4skin][data-v4skin="m7-qwen"] body .sidebar .nav-item::before { width: 3px; border-radius: 1px; background: linear-gradient(180deg, var(--primary), color-mix(in srgb, var(--accent) 65%, var(--primary))); }
+html[data-v4skin][data-v4skin="m7-qwen"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="m7-qwen"] body .sidebar .nav-item.is-active { background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 12%, transparent), transparent 85%); border-color: color-mix(in srgb, var(--primary) 22%, transparent); box-shadow: none; }
+html[data-v4skin][data-v4skin="m7-qwen"] body .m-tabbar { background: var(--bg); border-top: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="m7-qwen"] body .m-tab.active::before { width: 22px; height: 2px; border-radius: 1px; background: linear-gradient(90deg, var(--primary), color-mix(in srgb, var(--accent) 65%, var(--primary))); }
+
+/* ---------------------------------------------------------------------------
+   M8 · 黑曜：1px 细线 + 反色选中块 + 零光晕
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="m8-glm"] body .navbar { background: var(--bg); border-bottom: 1px solid color-mix(in srgb, var(--text) 16%, transparent); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.7); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="m8-glm"] body .navbar::after { height: 1px; background: var(--text); opacity: 0.28; }
+html[data-v4skin][data-v4skin="m8-glm"] body .sidebar { background: var(--surface-1); border-right: 1px solid color-mix(in srgb, var(--text) 14%, transparent); box-shadow: none; }
+html[data-v4skin][data-v4skin="m8-glm"] body .sidebar-section > h3 { color: var(--text); letter-spacing: 0.2em; font-weight: 600; padding: 0 8px 4px; border-bottom: 1px solid color-mix(in srgb, var(--text) 14%, transparent); }
+html[data-v4skin][data-v4skin="m8-glm"] body .sidebar .nav-item::before { width: 1px; border-radius: 0; background: var(--bg); box-shadow: none; }
+html[data-v4skin][data-v4skin="m8-glm"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="m8-glm"] body .sidebar .nav-item.is-active { background: var(--text); color: var(--bg); border-color: var(--text); box-shadow: none; }
+html[data-v4skin][data-v4skin="m8-glm"] body .m-tabbar { background: var(--bg); border-top: 1px solid var(--text); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-v4skin][data-v4skin="m8-glm"] body .m-tab.active::before { width: 24px; height: 1px; border-radius: 0; background: var(--text); }
+
+/* ---------------------------------------------------------------------------
+   M9 · 影棚：暖场灯玻璃 + 胶片齿孔底边 + 斜纹指示条
+   --------------------------------------------------------------------------- */
+html[data-v4skin][data-v4skin="m9-minimax"] body .navbar { background: color-mix(in srgb, var(--bg) 90%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--primary) 28%, transparent); box-shadow: 0 4px 16px -12px rgba(0, 0, 0, 0.35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+html[data-v4skin][data-v4skin="m9-minimax"] body .navbar::after { height: 3px; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--primary) 42%, transparent) 0 10px, transparent 10px 20px); opacity: 0.5; }
+html[data-v4skin][data-v4skin="m9-minimax"] body .sidebar { background: linear-gradient(180deg, var(--surface-1), var(--bg)); border-right: 1px solid color-mix(in srgb, var(--primary) 22%, transparent); box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.6); }
+html[data-v4skin][data-v4skin="m9-minimax"] body .sidebar-section > h3 { color: color-mix(in srgb, var(--primary) 65%, var(--muted)); letter-spacing: 0.14em; padding-left: 8px; border-left: 3px solid var(--primary); }
+html[data-v4skin][data-v4skin="m9-minimax"] body .sidebar .nav-item::before { width: 3px; border-radius: 0; background: repeating-linear-gradient(180deg, var(--primary) 0 4px, transparent 4px 8px); box-shadow: none; }
+html[data-v4skin][data-v4skin="m9-minimax"] body .sidebar .nav-item.active, html[data-v4skin][data-v4skin="m9-minimax"] body .sidebar .nav-item.is-active { background: color-mix(in srgb, var(--primary) 14%, transparent); border-color: color-mix(in srgb, var(--primary) 34%, transparent); box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ic-accent) 45%, transparent); }
+html[data-v4skin][data-v4skin="m9-minimax"] body .m-tabbar { background: color-mix(in srgb, var(--bg) 92%, transparent); border-top: 1px solid color-mix(in srgb, var(--primary) 30%, transparent); box-shadow: 0 -4px 16px -12px rgba(0, 0, 0, 0.35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+html[data-v4skin][data-v4skin="m9-minimax"] body .m-tab.active::before { width: 26px; height: 3px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--primary) 0 5px, transparent 5px 10px); }
+
+/* ===========================================================================
+   3. 降级：低端模式关闭模糊，减动效关闭过渡
+   =========================================================================== */
+html[data-v4skin] body.low-perf .navbar,
+html[data-v4skin] body[data-perf="low"] .navbar,
+html[data-v4skin] body.low-perf .m-tabbar,
+html[data-v4skin] body[data-perf="low"] .m-tabbar {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-v4skin] body .navbar,
+  html[data-v4skin] body .sidebar .nav-item,
+  html[data-v4skin] body .sidebar .nav-item > span:first-child,
+  html[data-v4skin] body .m-tab,
+  html[data-v4skin] body .m-drawer-btn {
+    transition: none !important;
+  }
+}

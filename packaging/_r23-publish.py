@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.54'
+TAG = 'v6.9.55'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,22 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.54：12 套主题物理与动效人格完整闭环（10 轮 Gemini 验收）
+COMMIT_MSG = """v6.9.55：6.A 图标系统 + 6.C 导航外壳上线；修复样式表被截断的严重 bug
+
+- 修复 orika-player-6e.css:229 选择器缺少闭合 ]，导致浏览器从该处起停止解析整张样式表，
+  6.F 阅读器 / 6.K·6.H 设置页 / 6.J 骨架屏在 6.9.54 实际 0 生效；现已恢复。
+- 新增 orika-icons-6a.css：6.A 图标系统 12 套线宽/端点/拐角/缩放/高光，
+  --ic-accent 局部高光，不触碰 p-* 分件动效。
+- 新增 orika-shell-6c.css：6.C 顶栏/侧栏/移动底栏 12 套材质与选中指示器，
+  .nav-item 140ms 零交错，移动底栏 58px 高度与热区不变。
+- css-lint.cjs 增加方括号平衡检查，全库 133 个 CSS 0 问题。
+- Gemini 第 12 轮验收：6.A 9.5 / 10，6.C 9.4 / 10，同意发版。
+- 版本号抬到 6.9.55：本版**未改主进程**，可走增量热更新。
+
+版本：6.9.55
+
+以下为 6.9.54 的内容：
+v6.9.54：12 套主题物理与动效人格完整闭环（10 轮 Gemini 验收）
 
 - 新增 6 个动效层，累计 10 层 2919 行 CSS，7 页全部接入：
   · orika-player-6e.css（246 行）播放器：进度条/把手/缓冲/OSD 12 套
