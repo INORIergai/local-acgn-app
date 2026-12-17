@@ -1,9 +1,9 @@
 {
-  "versionCode": 27,
-  "versionName": "5.10.6",
-  "apkSha256": "5d0582229b6c1a341c3a110ec099c92965e42d27ec6f021012f0f27c24aaaa89",
-  "apkSize": 19822062,
-  "apkFileName": "CinemaVault-v5.10.6-Android.apk",
+  "versionCode": 28,
+  "versionName": "5.10.7",
+  "apkSha256": "9b5e6b3d080d683b82556d684b9fe22e63321957fd24b648b2e5f4c7058d5c3e",
+  "apkSize": 19846966,
+  "apkFileName": "CinemaVault-v5.10.7-Android.apk",
   "minSdk": 24,
-  "changelog": "APK 与桌面端彻底剥离：手机端检查更新只走 GitHub 公网（android-v* Release），无论是否连着电脑；桌面端 EXE 不再携带安卓安装包与版本文件，PC 也不再托管 APK；「我的 → 应用更新」提示文案同步更新。"
+  "changelog": "新增「我的 → 我的内容」：收藏夹（隐私口径与影库一致）、观看记录（倒序时间线，点开续看，需解锁隐私）、通知中心（未读高亮/点击已读/全部已读）。修正隐私隐藏时影人库/标签库/观看记录入口不再露出；年度报告按隐私口径统计。修复观看记录海报缩略图不显示。"
 }
