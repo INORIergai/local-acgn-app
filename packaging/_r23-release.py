@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '7.0.1'
-TAG = 'v7.0.1'
+VER = '7.0.2'
+TAG = 'v7.0.2'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,22 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v7.0.2 · 封堵 4 处弹黑窗的子进程调用
+
+### 这一版解决的问题
+
+桌面版在正常使用中会不定时在桌面上弹出黑色控制台窗口（打断游戏/全屏），这一版把已定位的 4 处子进程调用全部封掉：
+
+- `utils/config.js` —— `execSync('route print -4')`（探测本机路由）补上 `windowsHide: true`。
+- `routes/customization.js` —— `execSync('python ...')`（导入自定义壁纸脚本）补上 `windowsHide: true`。
+- `utils/crawler/user-browser.js` —— `spawn(browserPath, args)`（刮削时唤起用户浏览器）补上 `windowsHide: true`。
+- `utils/updater.js` —— 启动安装包的 `spawn` 从 `windowsHide: false` 改为 `true`。
+
+### 升级提醒
+
+- 本版**只改 payload 内的后端文件，未改主进程**，可走增量热更新（`cv-patch-7.0.1-7.0.2.zip`）；
+- `CinemaVault-Cache`（海报缓存与库）不会被删；用户数据在 `%APPDATA%/CinemaVault/runtime/`。
 
 ## v7.0.1 · 折纸狐狸新图标 + 修复「重新刮削」整体失效
 

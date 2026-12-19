@@ -149,7 +149,7 @@ router.post('/animation', (req, res) => {
             const { execSync } = require('child_process');
 
             try {
-                execSync(`python "${scriptPath}" "${rawPath}" "${CUSTOM_DIR}"`, { timeout: 45000 });
+                execSync(`python "${scriptPath}" "${rawPath}" "${CUSTOM_DIR}"`, { timeout: 45000, windowsHide: true });
                 try { fs.unlinkSync(rawPath); } catch (e) {}
 
                 const outWebp = path.join(CUSTOM_DIR, 'anim-loader.webp');

@@ -56,7 +56,8 @@ function detectLanIp() {
     if (process.platform === 'win32') {
         try {
             const out = execSync('route print -4', {
-                encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore']
+                encoding: 'utf8', timeout: 3000, stdio: ['ignore', 'pipe', 'ignore'],
+                windowsHide: true,   // ★ 别让这条命令在用户桌面弹黑窗
             });
             for (const line of out.split(/\r?\n/)) {
                 const cols = line.trim().split(/\s+/);

@@ -1361,7 +1361,7 @@ function installDownloaded(assetName) {
 
     if (!portable && isSetup) {
         try {
-            spawn(file, [], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+            spawn(file, [], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
             return { ok: true, mode: 'launch', msg: '已启动安装程序，按提示完成升级' };
         } catch (e) {
             return { ok: false, msg: '启动安装程序失败：' + e.message };

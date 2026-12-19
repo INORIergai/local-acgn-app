@@ -162,7 +162,7 @@ async function spawnBrowser() {
     console.log('[user-browser]   无头后台模式：静默运行，不会弹出窗口');
   }
 
-  const child = spawn(browserPath, args, { detached: true, stdio: 'ignore' });
+  const child = spawn(browserPath, args, { detached: true, stdio: 'ignore', windowsHide: true });
   child.unref();
   _spawned = child;
 

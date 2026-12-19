@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v7.0.1'
+TAG = 'v7.0.2'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,14 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v7.0.1：折纸狐狸新图标 + 修复「重新刮削」整体失效
+COMMIT_MSG = """v7.0.2：封堵 4 处弹黑窗的子进程调用
+
+- utils/config.js：execSync('route print -4') 加 windowsHide，探测本机路由不再弹控制台黑窗。
+- routes/customization.js：execSync('python ...') 加 windowsHide，自定义壁纸导入不再弹黑窗。
+- utils/crawler/user-browser.js：spawn(浏览器) 加 windowsHide，抓取时唤起浏览器不再闪黑框。
+- utils/updater.js：安装包启动的 spawn 改 windowsHide:true，升级时不再闪黑框。
+- 版本号抬到 7.0.2：主进程未改，可走增量热更新（cv-patch-7.0.1-7.0.2.zip）。
+
 
 - 新图标：折纸狐狸（icon/最新.png 设计稿 → 7 档 PNG → icon.ico），
   EXE 的 PE 图标 / 开始菜单与桌面快捷方式 / 托盘 / 窗口标题栏图标全部同步。
