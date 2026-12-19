@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '7.0.0'
-TAG = 'v7.0.0'
+VER = '7.0.1'
+TAG = 'v7.0.1'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,27 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v7.0.1 · 折纸狐狸新图标 + 修复「重新刮削」整体失效
+
+### 新图标：折纸狐狸
+
+- 桌面端图标换成折纸狐狸：EXE 文件图标、开始菜单与桌面快捷方式、托盘图标、窗口标题栏图标全部同步。
+- ⚠️ 图标属于 **EXE 资源**，增量补丁带不到 —— 想换图标请装全量安装包。
+
+### 修复：手动「重新刮削」整体失效
+
+- 根因：`utils/scanner.js` 里 `dirAvidResult` 用 `let` 声明在 `else` 块内，却被块外的「合并数据」逻辑引用
+  → 凡是走网络刮削分支的影片都会抛 `ReferenceError`，标题 / 简介 / 海报一步都写不进去
+  （实测 649 次重刮有 578 次直接失败）。
+- 修复：把声明提到函数作用域。现在手动重刮 / 全量扫描 / 入库自愈都能正常落库。
+- 影响面：v7.0.0 的公开版里「重新刮削」是坏的，v7.0.1 修好了。
+
+### 升级提醒
+
+- 本版**未改主进程其它逻辑**，可走增量热更新（`cv-patch-7.0.0-7.0.1.zip`，约 17 KB）；
+- 但**要拿到新图标必须装全量包** `CinemaVault-Setup-7.0.1.exe`；
+- `CinemaVault-Cache`（海报缓存与库）不会被删；用户数据在 `%APPDATA%/CinemaVault/runtime/`。
 
 ## v7.0.0 · ORIKA 沉浸剧场（十二重境主题博物画廊 + 在线优先主舞台）
 

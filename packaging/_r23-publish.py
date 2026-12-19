@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v7.0.0'
+TAG = 'v7.0.1'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,23 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v7.0.0：ORIKA 沉浸剧场大版本（十二重境主题博物画廊 + 在线优先主舞台）
+COMMIT_MSG = """v7.0.1：折纸狐狸新图标 + 修复「重新刮削」整体失效
+
+- 新图标：折纸狐狸（icon/最新.png 设计稿 → 7 档 PNG → icon.ico），
+  EXE 的 PE 图标 / 开始菜单与桌面快捷方式 / 托盘 / 窗口标题栏图标全部同步。
+- 修复 utils/scanner.js 的 dirAvidResult ReferenceError：声明在 else 块内却被块外引用，
+  导致所有走网络刮削分支的影片在「合并数据」那一步整体崩溃
+  （实测 649 次重刮有 578 次直接失败，标题/简介/封面一步都写不进去）。
+  修复后手动重刮 / 全量扫描 / 入库自愈都能正常落库。
+- 顺手把 3 个开发验证页 + 1 份验收清单迁出 public/（进 archive/public-cleanup），
+  不再随包发布。
+- 版本号抬到 7.0.1：可走增量热更新（cv-patch-7.0.0-7.0.1.zip，约 17 KB）；
+  但新图标属于 EXE 资源，补丁带不到 —— 想换图标请装全量安装包。
+
+版本：7.0.1
+
+以下为 7.0.0 的内容：
+v7.0.0：ORIKA 沉浸剧场大版本（十二重境主题博物画廊 + 在线优先主舞台）
 
 - 主入口升级为 ORIKA 沉浸剧场（public/stage.html），根路径 / 自动进入；
   原版工作台 library.html 保留为兜底入口，剧场内可一键返回。
@@ -56,7 +72,7 @@ COMMIT_MSG = """v7.0.0：ORIKA 沉浸剧场大版本（十二重境主题博物�
 
 版本：7.0.0
 
-以下为 6.9.58 的内容：
+以下为 7.0.0 的内容：
 v6.9.58：修复桌面端整页卡顿（GPU/渲染空闲 CPU 70-100% → 0-1%）
 
 - 根因 1：round-nav-icons.css 的 nvBreath 对 filter: drop-shadow 做无限动画，

@@ -260,6 +260,14 @@ async function processSingleFile(filePath, type = 'jav', opts = {}) {
   const localTitleIsReal = !!(nfoData && nfoData.title) && !titleIsCodeOnly(nfoData.title);
   const hasFullData = !forceWeb && localTitleIsReal && localPoster;   // round37 #5：forceWeb 不短路
 
+  /* ★ 修 ReferenceError：dirAvidResult 原来用 let 声明在下面的 else 块里，
+     但第 5 步合并数据时（函数作用域）还要读它 —— 块级作用域外引用 = 
+     「dirAvidResult is not defined」ReferenceError。
+     后果：凡是走网络刮削分支的影片（手动重刮 / 全量扫描 / 入库自愈）在
+     合并数据那一步整体炸掉，578 次重刮全部失败、标题与海报刷不进去。
+     现在把声明提到函数作用域（下面 else 块里那行删掉）。 */
+  let dirAvidResult = null;
+
   if (hasFullData) {
     scanStatus.stats.localHit++;
     console.log(`[本地命中] ${fileName}`);
@@ -273,7 +281,6 @@ async function processSingleFile(filePath, type = 'jav', opts = {}) {
       // 命中后用「番号 + 原文件名」合成刮削文件名，番号提取/低置信度闸门照常工作。
       let scrapeFileName = fileName;
       let scrapeCleanName = cleanName;
-      let dirAvidResult = null;
       if ((type || 'jav') === 'jav' && !(extractAvId(fileName) || {}).avid) {
         const dirNames = [];
         let walkDir = path.dirname(filePath);
