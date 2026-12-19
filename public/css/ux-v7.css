@@ -1,0 +1,324 @@
+/* ============================================================================
+   ux-v7.css —— ORIKA v7 前端界面与操作逻辑优化增量层
+   设计原则：
+   1. 100% 消费 orika-tokens-v3.css 语义令牌（--surface-2/--border/--primary/--text），
+      零硬编码颜色，自动适配 12 套 ORIKA 主题与明暗模式。
+   2. 独立文件，移除 library.html 中的两行引用即可无损回滚。
+   ============================================================================ */
+
+/* ---------- 1. 顶栏 Ctrl+K 快捷键改为可点击胶囊 ---------- */
+.search-box .search-shortcut {
+    cursor: pointer;
+    pointer-events: auto;
+    user-select: none;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.search-box .search-shortcut:hover {
+    background: var(--primary-soft, rgba(96, 165, 250, 0.16));
+    color: var(--primary, #60a5fa);
+    border-color: var(--primary, #60a5fa);
+}
+
+/* ---------- 2. 侧栏分组可折叠 + 桌面端隐藏底部冗余排序区 ---------- */
+.sidebar .sidebar-section > h3.ux7-collapsible {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    user-select: none;
+    border-radius: var(--r-1, 6px);
+    padding: 5px 8px;
+    margin-left: -8px;
+    margin-right: -8px;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.sidebar .sidebar-section > h3.ux7-collapsible:hover {
+    background: var(--primary-soft, rgba(96, 165, 250, 0.12));
+    color: var(--text, inherit);
+}
+.sidebar .sidebar-section > h3.ux7-collapsible::after {
+    content: "▾";
+    font-size: 11px;
+    opacity: 0.65;
+    transition: transform 0.18s ease;
+}
+.sidebar .sidebar-section.ux7-collapsed > h3.ux7-collapsible::after {
+    transform: rotate(-90deg);
+}
+.sidebar .sidebar-section.ux7-collapsed > :not(h3) {
+    display: none !important;
+}
+
+/* 桌面端排序已上移至内容区顶部工具条，收起侧栏底部的重复排序下拉 */
+@media (min-width: 861px) {
+    .sidebar .sidebar-sort-section {
+        display: none !important;
+    }
+}
+
+/* ---------- 3. 内容区顶部上下文工具条（排序 + 密度 + 清空筛选） ---------- */
+.ux7-view-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding: 9px 14px;
+    margin: 0 0 14px;
+    background: var(--surface-2, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+    border-radius: var(--r-2, 11px);
+}
+.ux7-view-bar[hidden] {
+    display: none !important;
+}
+.ux7-vb-left,
+.ux7-vb-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.ux7-vb-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--muted, #94a3b8);
+}
+.ux7-sort-select {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: var(--r-1, 6px);
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+    background: var(--bg-elevated, var(--surface-1, transparent));
+    color: var(--text, inherit);
+    font-size: 12.5px;
+    cursor: pointer;
+    outline: none;
+}
+.ux7-sort-select:focus {
+    border-color: var(--primary, #60a5fa);
+}
+.ux7-density-group {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: var(--r-pill, 999px);
+    background: var(--surface-1, rgba(148, 163, 184, 0.12));
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+    gap: 2px;
+}
+.ux7-density-btn {
+    height: 26px;
+    padding: 0 10px;
+    border: none;
+    border-radius: var(--r-pill, 999px);
+    background: transparent;
+    color: var(--muted, #94a3b8);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.ux7-density-btn.active {
+    background: var(--primary, #60a5fa);
+    color: var(--on-primary, #ffffff);
+}
+.ux7-clear-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--r-pill, 999px);
+    border: 1px solid var(--primary, #60a5fa);
+    background: var(--primary-soft, rgba(96, 165, 250, 0.14));
+    color: var(--primary, #60a5fa);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.ux7-clear-pill[hidden] {
+    display: none !important;
+}
+
+/* 网格密度模式（只作用于 #movieGrid） */
+#movieGrid.ux7-compact {
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)) !important;
+    gap: 12px !important;
+}
+#movieGrid.ux7-list {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+}
+#movieGrid.ux7-list .movie-card {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    min-height: 76px !important;
+}
+#movieGrid.ux7-list .movie-card .movie-poster,
+#movieGrid.ux7-list .movie-card .poster-container {
+    width: 112px !important;
+    min-width: 112px !important;
+    height: 72px !important;
+    aspect-ratio: auto !important;
+}
+
+/* ---------- 4. 首页顶部「继续观看与阅读」横排进度条 ---------- */
+.ux7-resume-section {
+    grid-column: 1 / -1;
+    margin: 0 0 18px;
+    padding: 14px 16px;
+    background: var(--surface-2, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+    border-radius: var(--r-2, 12px);
+}
+.ux7-resume-section[hidden] {
+    display: none !important;
+}
+.ux7-resume-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+.ux7-resume-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: var(--text, inherit);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.ux7-resume-sub {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted, #94a3b8);
+}
+.ux7-resume-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 10px;
+}
+.ux7-resume-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: var(--r-1, 8px);
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.18));
+    background: var(--card, var(--bg-elevated, transparent));
+    cursor: pointer;
+    text-align: left;
+    min-width: 0;
+    transition: transform 0.15s ease, border-color 0.15s ease;
+}
+.ux7-resume-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--primary, #60a5fa);
+}
+.ux7-resume-thumb {
+    width: 46px;
+    height: 60px;
+    border-radius: 6px;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: var(--surface-1, rgba(148, 163, 184, 0.15));
+}
+.ux7-resume-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.ux7-resume-tag {
+    display: inline-block;
+    width: fit-content;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: var(--r-pill, 999px);
+    background: var(--primary-soft, rgba(96, 165, 250, 0.14));
+    color: var(--primary, #60a5fa);
+}
+.ux7-resume-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text, inherit);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ux7-resume-meta {
+    font-size: 11.5px;
+    color: var(--muted, #94a3b8);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ux7-resume-prog {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--surface-1, rgba(148, 163, 184, 0.2));
+    overflow: hidden;
+}
+.ux7-resume-prog > i {
+    display: block;
+    height: 100%;
+    background: var(--prog-grad, var(--primary, #60a5fa));
+    border-radius: 999px;
+}
+
+/* ---------- 5. 库务抽屉内 12 套 ORIKA 主题改为 2 列清晰芯片（字号 ≥ 12px） ---------- */
+html body .shell-workspace .v4-skin-switch {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-top: 10px !important;
+    overflow: visible !important;
+}
+html body .shell-workspace .v4-skin-btn {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    width: 100% !important;
+    padding: 8px 10px !important;
+    font-size: 12px !important;
+    line-height: 1.35 !important;
+    border-radius: var(--r-1, 8px) !important;
+    border: 1px solid var(--border, rgba(148, 163, 184, 0.22)) !important;
+    background: var(--surface-2, transparent) !important;
+    color: var(--text, inherit) !important;
+    text-align: left !important;
+}
+html body .shell-workspace .v4-skin-btn .v4-dot {
+    width: 14px !important;
+    height: 14px !important;
+    flex-shrink: 0 !important;
+}
+html body .shell-workspace .v4-skin-btn span:last-child {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+html body .shell-workspace .v4-skin-btn.active {
+    border-color: var(--primary, #60a5fa) !important;
+    background: var(--primary-soft, rgba(96, 165, 250, 0.16)) !important;
+    color: var(--primary, #60a5fa) !important;
+    font-weight: 700 !important;
+}
+
+/* 移动端适配保护 */
+@media (max-width: 860px) {
+    .ux7-resume-grid {
+        grid-template-columns: 1fr;
+    }
+    .ux7-view-bar {
+        padding: 8px 10px;
+    }
+    .ux7-density-group {
+        display: none;
+    }
+}

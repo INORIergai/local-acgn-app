@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v6.9.58'
+TAG = 'v7.0.0'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,28 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v6.9.58：修复桌面端整页卡顿（GPU/渲染空闲 CPU 70-100% → 0-1%）
+COMMIT_MSG = """v7.0.0：ORIKA 沉浸剧场大版本（十二重境主题博物画廊 + 在线优先主舞台）
+
+- 主入口升级为 ORIKA 沉浸剧场（public/stage.html），根路径 / 自动进入；
+  原版工作台 library.html 保留为兜底入口，剧场内可一键返回。
+- 十二重境主题博物画廊：完整还原 12 套原版主题 + 暮蓝剧场（共 13 套），
+  每套一套独立物理形制（纸雕折角、宋韵立轴朱印、影棚取景框、鲸渊声呐环、
+  锐刃战术框、黑曜制图网格…），并修复浅色主题按钮白字浅底的对比度问题。
+- 主题原生氛围微粒引擎：按主题切换独立物理形态（折纸菱形、金桂花瓣、
+  35mm 放映光束、声呐气泡、四角星芒、折射三角、绯红激光、制图十字）。
+- 在线优先：主舞台一键「在线直看」，接入 62 个动漫源 + Kazumi + 8 个漫画/轻小说适配器；
+  修复「全部」分类下漫画与小说海报 404。
+- 隐私分区锁联动 /api/auth/sections：上锁立即隐藏 AV 与里番入口。
+- 播放器画质滤镜台、PNG 截帧、A-B 循环、私人放映票根工坊、心情特调、
+  放映室时钟与护眼番茄钟。
+- 修复：沉浸剧场把后端内部相对路径 cache/posters/<name> 整段拼进 /api/movie/poster/
+  （该路由只吃 basename）→ 满屏碎图；改为只取文件名，posterPath 优先。
+- 版本号抬到 7.0.0：本版**未改主进程**（main.js 与 6.9.58 字节级一致），可走增量热更新。
+
+版本：7.0.0
+
+以下为 6.9.58 的内容：
+v6.9.58：修复桌面端整页卡顿（GPU/渲染空闲 CPU 70-100% → 0-1%）
 
 - 根因 1：round-nav-icons.css 的 nvBreath 对 filter: drop-shadow 做无限动画，
   且悬停 .nav-item:hover .nv-ic 仍挂 filter；非合成属性每帧触发重绘。

@@ -16,23 +16,43 @@
     const results = () => document.getElementById('cpResults');
 
     const QUICK_ACTIONS = [
-        { glyph: '🎬', title: '全部影片', sub: '视图', run: () => switchView('movies') },
-        { glyph: '🎥', title: '影片库', sub: '视图', run: () => switchView('jav') },
-        { glyph: '🎌', title: '动漫库', sub: '视图', run: () => switchView('anime') },
-        { glyph: '📚', title: '漫画库', sub: '视图', run: () => switchView('comic') },
-        { glyph: '📖', title: '小说库', sub: '视图', run: () => switchView('novel') },
-        { glyph: '⭐', title: '我的收藏', sub: '视图', run: () => switchView('favorites') },
-        { glyph: '👩', title: '演员库', sub: '视图', run: () => switchView('actresses') },
-        { glyph: '🏷️', title: '标签库', sub: '视图', run: () => switchView('tags') },
-        { glyph: '📋', title: '播放列表', sub: '视图', run: () => switchView('playlists') },
-        { glyph: '🎲', title: '随机来一部', sub: '动作', run: () => switchView('random') },
-        { glyph: '✨', title: '猜你喜欢', sub: '视图', run: () => switchView('guess') },
-        { glyph: '📈', title: '年度观影报告', sub: '视图', run: () => switchView('annual') },
-        { glyph: '⚠️', title: '刮削失败清单', sub: '视图', run: () => switchView('scrape-failures') },
-        { glyph: '🔔', title: '新作监视', sub: '视图', run: () => switchView('new-releases') },
-        /* 设置页受 Gate 保护（主密码 + 分入口密码）。命令面板原来裸调 switchView
-           会绕过密码 —— 侧栏与库务面板的「全部设置」都走 Gate.guard，这里必须一致。 */
-        { glyph: '⚙️', title: '设置', sub: '视图', run: () => guarded('settings') }
+        { glyph: '🏠', title: '首页', sub: '视图 · 续看与 AI 策展', run: () => switchView('home') },
+        { glyph: '🎬', title: '全部影片', sub: '视图 · 本地媒体库', run: () => switchView('movies') },
+        { glyph: '🎬', title: '影视库', sub: '视图 · 电影与剧集', run: () => switchView('film') },
+        { glyph: '🐾', title: '动漫库', sub: '视图 · 动画馆藏', run: () => switchView('cartoon') },
+        { glyph: '📺', title: '追番', sub: '视图 · 新番进度看板', run: () => switchView('series') },
+        { glyph: '🎬', title: '追剧', sub: '视图 · 剧集追更', run: () => switchView('drama') },
+        { glyph: '📽', title: 'B站影视', sub: '视图 · 分类索引', run: () => switchView('bili-ft') },
+        { glyph: '🎭', title: '追漫剧', sub: '视图 · 动画漫剧', run: () => switchView('comicdrama') },
+        { glyph: '🟥', title: '红果短剧', sub: '视图 · 免费短剧', run: () => switchView('hongguo') },
+        { glyph: '📚', title: '漫画库', sub: '视图 · 书架工作台', run: () => switchView('comic') },
+        { glyph: '📖', title: '小说库', sub: '视图 · 阅读与听书', run: () => switchView('novel') },
+        { glyph: '⭐', title: '我的收藏', sub: '视图 · 收藏媒体', run: () => switchView('favorites') },
+        { glyph: '🗂️', title: '收藏夹', sub: '视图 · 自定义清单', run: () => switchView('favhub') },
+        { glyph: '🧭', title: '聚合在线搜索', sub: '在线 · 跨源搜片', run: () => switchView('watch-hub') },
+        { glyph: '📈', title: 'ACG 榜单', sub: '在线 · 热度排行', run: () => switchView('acg-rank') },
+        { glyph: '🔎', title: '番剧解析', sub: '在线 · 站点解析播放', run: () => switchView('ms') },
+        { glyph: '📖', title: '萌娘百科', sub: '次元资料 · 原生阅读', run: () => switchView('wiki') },
+        { glyph: '🎮', title: 'GameKee', sub: '次元资料 · 游戏攻略', run: () => switchView('gamekee') },
+        { glyph: '💗', title: 'Galgame 资料库', sub: '次元资料 · 作品检索', run: () => switchView('galgame') },
+        { glyph: '🎲', title: '随机来一部', sub: '推荐 · 盲盒探索', run: () => switchView('random') },
+        { glyph: '✨', title: '猜你喜欢', sub: '推荐 · 个性化卡片', run: () => switchView('guess') },
+        { glyph: '📥', title: '全库未观看', sub: '筛选 · 待看清单', run: () => switchView('unwatched-all') },
+        { glyph: '🔔', title: '新作监视', sub: '维护 · 更新追踪', run: () => switchView('new-releases') },
+        { glyph: '📈', title: '年度观影报告', sub: '统计 · 观影回顾', run: () => switchView('annual') },
+        { glyph: '⚠️', title: '刮削失败清单', sub: '维护 · 元数据修复', run: () => switchView('scrape-failures') },
+        { glyph: '🖼️', title: '海报健康巡检', sub: '维护 · 破图排查', run: () => switchView('poster-health') },
+        { glyph: '🎨', title: '打开库务与外观抽屉', sub: '快捷 · 12 套主题与扫描', run: () => document.getElementById('shellLibraryBtn')?.click() },
+        { glyph: '🌗', title: '切换明暗模式', sub: '快捷 · 界面外观', run: () => document.getElementById('themeToggle')?.click() },
+        { glyph: '🔒', title: '切换隐私内容显示/隐藏', sub: '快捷 · 隐私保护', run: () => typeof toggleAdultNav === 'function' && toggleAdultNav() },
+        /* 隐私视图：隐藏态自动过滤，且统一走 Gate.guard 密码门禁 */
+        { glyph: '🎥', title: 'AV库', sub: '隐私库', adult: true, run: () => guarded('jav') },
+        { glyph: '🎌', title: '里番库', sub: '隐私库', adult: true, run: () => guarded('anime') },
+        { glyph: '👩', title: '演员库', sub: '隐私档案', adult: true, run: () => guarded('actresses') },
+        { glyph: '🏷️', title: '标签库', sub: '隐私档案', adult: true, run: () => guarded('tags') },
+        { glyph: '🔞', title: '隐私观看记录', sub: '隐私档案', adult: true, run: () => guarded('privacy-history') },
+        /* 设置页受 Gate 保护（主密码 + 分入口密码） */
+        { glyph: '⚙️', title: '全部设置', sub: '系统 · 路径与账号配置', run: () => guarded('settings') }
     ];
 
     /** 过 Gate 再切视图；Gate 不存在时直接切（与 app-shell.js goView 同构） */
@@ -42,6 +62,11 @@
         } else {
             switchView(view);
         }
+    }
+
+    function visibleActions() {
+        const hideAdult = typeof window.isAdultNavHidden === 'function' && window.isAdultNavHidden();
+        return hideAdult ? QUICK_ACTIONS.filter(a => !a.adult) : QUICK_ACTIONS;
     }
 
     function openPalette() {
@@ -55,11 +80,14 @@
         overlay().classList.remove('show');
     }
 
+    window.openCommandPalette = openPalette;
+
     function renderQuick(q) {
-        // 无关键词时展示常用动作
+        const ql = q.toLowerCase();
+        const pool = visibleActions();
         const list = q
-            ? QUICK_ACTIONS.filter(a => a.title.toLowerCase().includes(q.toLowerCase()))
-            : QUICK_ACTIONS.slice(0, 8);
+            ? pool.filter(a => (a.title + ' ' + (a.sub || '')).toLowerCase().includes(ql))
+            : pool.slice(0, 10);
         cpItems = [
             ...list.map(a => ({ kind: 'action', ...a })),
             ...searchLocal(q)
@@ -133,7 +161,7 @@
             } catch (e) { /* AI 不可用就保持“没有匹配” */ }
         }
         if (my !== cpSeq) return;
-        const actions = QUICK_ACTIONS.filter(a => a.title.toLowerCase().includes(q.toLowerCase()));
+        const actions = visibleActions().filter(a => a.title.toLowerCase().includes(q.toLowerCase()));
         cpItems = [
             ...ftsResults.map(r => ({ kind: 'movie', ...r })),
             ...actions.map(a => ({ kind: 'action', ...a }))

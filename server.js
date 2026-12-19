@@ -396,7 +396,7 @@ app.use('/api', (req, res, next) => {
 // 根路径直达应用（v3.1 移除四馆入口页）：必须放在 static 之前 ——
 // 老部署的 runtime 里会残留旧 index.html，static 会抢先把它发出去（实测踩过）
 app.get('/', (req, res) => {
-    res.redirect('/library.html');
+    res.redirect('/stage.html');
 });
 /* ★ round134：侧栏布局改成「服务端为准，localStorage 当缓存」。
  * 起因（用户报）：左侧导航挪动后不记录，重开回到原位置。

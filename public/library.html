@@ -317,6 +317,7 @@
                  原来这里还有 onclick="switchView('recent')"，与 app-shell.js:103 的监听器冲突：
                  点一次先跳「最近浏览」再被 latestActivity() 覆盖，行为不确定。 -->
             <button class="shell-primary-action" id="shellContinueBtn" type="button" title="回到最近浏览"><svg class="ic ic-play" width="16" height="16"><use href="#ic-play"/></svg><span>继续浏览</span></button>
+            <a class="shell-ai-action" href="stage.html" title="返回 ORIKA 沉浸剧场" style="text-decoration:none;margin-left:4px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>沉浸剧场</span></a>
         </div>
         <div class="scan-progress" aria-hidden="true">
             <div class="scan-progress-bar" id="scanProgressBar"></div>
@@ -1647,7 +1648,7 @@
     <script src="js/player-thumb.js"></script>
     <script src="js/tags-ui.js"></script>
     <script src="js/magic-likes.js"></script>
-    <script src="js/command-palette.js"></script>
+    <script src="js/command-palette.js?v=7"></script>
     <script src="js/features.js"></script>
     <!-- ★ 2026-11-28：入库日历 / 隐私观看记录 / 四大功能页改版（依赖 app.js 的全局函数，置于其后） -->
     <script src="js/ingest-calendar.js"></script>

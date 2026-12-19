@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-palette="twilight">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ORIKA · 沉浸剧场</title>
+  <link rel="stylesheet" href="stage/stage.css?v=28">
+  <link rel="stylesheet" href="stage/stage-themes.css?v=28">
+</head>
+<body>
+  <!-- 主题环境微粒画布（随 13 套主题自动变身，极低开销） -->
+  <canvas id="ambientFxCanvas" class="ambient-fx-canvas"></canvas>
+  <!-- 物理微交互粒子画布（静止时零开销，触发打分/收藏时 60fps 渲染） -->
+  <canvas id="fxCanvas" class="fx-canvas"></canvas>
+  <!-- 全屏柔焦电影感背景（随主角真实海报平滑变色） -->
+  <div class="stage-bg">
+    <div class="bg-poster-layer" id="bgPosterLayer"></div>
+    <div class="bg-vignette"></div>
+  </div>
+
+  <!-- 顶部极简悬浮栏 -->
+  <header class="top-hud">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>ORIKA</span>
+    </div>
+
+    <nav class="type-pill-bar" id="typeBar" aria-label="媒体分类">
+      <button class="type-btn active" data-type="all">全部</button>
+      <button class="type-btn" data-type="cartoon">番剧</button>
+      <button class="type-btn" data-type="film">电影</button>
+      <button class="type-btn" data-type="comic">漫画</button>
+      <button class="type-btn" data-type="novel">小说</button>
+      <button class="type-btn" data-type="jav">AV</button>
+      <button class="type-btn" data-type="anime">里番</button>
+    </nav>
+
+    <div class="hud-right">
+      <button class="glass-btn" id="ambientBtn" title="影院环境白噪音（夜雨 / 胶片 / 海浪）">氛围</button>
+      <button class="glass-btn" id="zenBtn" title="纯净关灯模式 (快捷键 Z)">纯净</button>
+      <button class="glass-btn" id="paletteBtn" title="切换低饱和设计色调">色调：暮蓝剧场</button>
+      <button class="glass-btn hud-ai-btn" id="topAiBtn" title="打开全局 AI 剧场馆长 (单点/全局双模式)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.3L19 10.2l-5.1 1.9L12 17.4l-1.9-5.3L5 10.2l5.1-1.9L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg><span>AI 馆长</span></button>
+      <button class="glass-btn" id="topSearchBtn">搜索 <kbd>⌘K</kbd></button>
+      <button class="glass-btn hud-lock-btn" id="sectionLockBtn" title="私密分区锁：上锁后立即隐藏 AV 与里番入口"><svg class="lock-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path class="lock-shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/><rect x="4" y="11" width="16" height="10" rx="2.5"/><circle cx="12" cy="16" r="1.2" fill="currentColor"/></svg><span id="sectionLockLabel">私密锁</span></button>
+      <button class="glass-btn" id="shortcutsBtn" title="快捷键速查 (按 ?)">?</button>
+      <a class="glass-btn" href="library.html">原版工作台</a>
+    </div>
+  </header>
+
+  <!-- 视图一：全屏沉浸剧场舞台 -->
+  <main class="theater-view" id="theaterView">
+    <section class="hero-stage">
+      <div class="hero-info" id="heroInfo"></div>
+
+      <div class="poster-showcase">
+        <div class="stage-card-3d" id="stagePosterBox">
+          <div class="poster-fallback">加载中…</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="filmstrip-wrap" id="filmstripWrap">
+      <div class="filmstrip-meta">
+        <div class="strip-meta-left">
+          <span id="stripLabel">滚轮 / 方向键 ← → / 点击下方封面切换主角，横竖版画框自动贴合原图</span>
+          <button class="strip-back-btn" id="stripBackBtn" style="display:none;">← 回到原片库队列</button>
+          <button class="strip-tool-btn" id="stripOnlineBtn" title="一键切换主舞台在线直看：番剧 / 短剧 / 在线漫画小说即点即看">▶ 在线直看</button>
+          <button class="strip-tool-btn" id="stripContinueBtn" title="仅看有播放进度的续播队列">⏱ 续播</button>
+          <button class="strip-tool-btn" id="stripGuessBtn" title="AI 与观影偏好猜你喜欢轨道">✦ 猜你喜欢</button>
+          <button class="strip-tool-btn" id="stripHotBtn" title="全库综合热度排行榜轨道">🔥 热门榜</button>
+          <button class="strip-tool-btn" id="stripShuffleBtn" title="随机换一部主角 (快捷键 R)">↻ 随机</button>
+        </div>
+        <span id="stripCounter">加载中…</span>
+      </div>
+      <div class="filmstrip" id="filmstrip"></div>
+    </section>
+  </main>
+
+  <!-- 视图二：自适应横竖版全库海报墙 -->
+  <section class="wall-view" id="wallView">
+    <div class="wall-inner">
+      <div class="wall-toolbar">
+        <strong id="wallCount" style="font-size:18px;">全部作品</strong>
+        <div class="wall-filters">
+          <input class="wall-search-inp" id="wallSearchInput" placeholder="页内过滤片名 / 番号…">
+          <select class="wall-select" id="wallRateSelect" aria-label="星级筛选">
+            <option value="0">全部星级</option>
+            <option value="4">4★ 及以上</option>
+            <option value="5">仅看 5★ 神作</option>
+          </select>
+          <select class="wall-select" id="wallFilterSelect" aria-label="筛选">
+            <option value="all">全部状态</option>
+            <option value="unwatched">仅看未看</option>
+            <option value="favorite">仅看收藏</option>
+          </select>
+          <select class="wall-select" id="wallSortSelect" aria-label="排序">
+            <option value="lastplay">最近观看</option>
+            <option value="recent">最新入库</option>
+            <option value="hot">综合热度</option>
+            <option value="release">发行日期</option>
+            <option value="play">播放次数</option>
+          </select>
+          <button class="wall-tool-btn" id="wallSeriesBtn" title="按系列 / 番号合集堆叠浏览"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></svg><span>按系列聚合</span></button>
+          <button class="wall-tool-btn" id="wallBatchBtn" title="开启多选批量管理"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 12l2 2 4-4"/></svg><span>批量管理</span></button>
+        </div>
+      </div>
+      <div class="wall-grid" id="wallGrid"></div>
+      <div style="display:flex;justify-content:center;padding:12px 0;">
+        <button class="btn-soft" id="wallMoreBtn" style="display:none;">加载更多作品</button>
+      </div>
+      <div class="wall-batch-bar" id="wallBatchBar">
+        <span id="wallBatchCount">已选 0 部</span>
+        <button class="strip-tool-btn" id="batchSelectAllBtn">全选本页</button>
+        <button class="strip-tool-btn" id="batchFavBtn">♥ 批量收藏</button>
+        <button class="strip-tool-btn" id="batchWatchBtn">✓ 批量已看</button>
+        <button class="strip-tool-btn" id="batchClearBtn">取消选择</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 视图三：我的播单（焦点蓝光展台 + 底部书脊索引箱） -->
+  <section class="wall-view" id="playlistView">
+    <div class="wall-inner stage-editorial-inner">
+      <div id="playlistBody"></div>
+    </div>
+  </section>
+
+  <!-- 视图四：私人影院护照与观影票根匣 -->
+  <section class="wall-view" id="statsView">
+    <div class="wall-inner stage-editorial-inner">
+      <div id="statsBody"></div>
+    </div>
+  </section>
+
+  <!-- 视图五：缪斯特辑 · 人物画册（左栏一览 + 头像飞跃落座 + 头号代表作啪地打出） -->
+  <section class="wall-view" id="museView">
+    <div class="wall-inner stage-editorial-inner">
+      <div id="museBody"></div>
+    </div>
+  </section>
+
+  <!-- 视图六：标签星盘 · 组合配方选片台 -->
+  <section class="wall-view" id="tagView">
+    <div class="wall-inner stage-editorial-inner">
+      <div id="tagBody"></div>
+    </div>
+  </section>
+
+  <!-- 视图七：发现雷达（最近入库时间轴 & 关注新作追踪） -->
+  <section class="wall-view" id="radarView">
+    <div class="wall-inner stage-editorial-inner">
+      <div id="radarBody"></div>
+    </div>
+  </section>
+
+  <!-- 视图八：影库控制台（扫描引擎 / 封面体检 / 失败修复 / 局域网名片） -->
+  <section class="wall-view" id="consoleView">
+    <div class="wall-inner stage-editorial-inner">
+      <div id="consoleBody"></div>
+    </div>
+  </section>
+
+  <!-- 视图九：在线与次元生态大厅（在线动画/漫画/轻小说/B站/短剧/Galgame/BT/Bangumi/云盘） -->
+  <section class="wall-view" id="onlineView">
+    <div class="wall-inner stage-editorial-inner">
+      <div id="onlineBody"></div>
+    </div>
+  </section>
+
+  <!-- 底部悬浮毛玻璃 Dock -->
+  <nav class="glass-dock" aria-label="主切换栏">
+    <button class="dock-btn active" id="dockTheater">沉浸剧场</button>
+    <button class="dock-btn" id="dockWall">海报墙</button>
+    <button class="dock-btn" id="dockPlaylist">播单</button>
+    <button class="dock-btn" id="dockMuse">缪斯</button>
+    <button class="dock-btn" id="dockTags">标签</button>
+    <button class="dock-btn" id="dockOnline">在线</button>
+    <button class="dock-btn" id="dockRadar">雷达</button>
+    <button class="dock-btn" id="dockStats">档案</button>
+    <button class="dock-btn" id="dockConsole">控制台</button>
+    <button class="dock-btn" id="dockPick">抽片</button>
+    <div class="dock-sep"></div>
+    <button class="dock-btn" id="dockRitual" title="切换立即播放的 A+B=C 联动动效">开播：随机联动</button>
+    <button class="dock-btn" id="dockSound" title="切换交互音效">音效开</button>
+  </nav>
+
+  <!-- 抽片游乐场（7大真实片库实体玩具 + 随机玩法） -->
+  <div class="overlay" id="pickOverlay">
+    <div class="play-mode-bar">
+      <button class="play-mode-btn active" data-mode="random">随机玩法</button>
+      <button class="play-mode-btn" data-mode="magic">魔术发牌</button>
+      <button class="play-mode-btn" data-mode="mecha">机甲锁定</button>
+      <button class="play-mode-btn" data-mode="slot">胶片老虎机</button>
+      <button class="play-mode-btn" data-mode="gacha">扭蛋机</button>
+      <button class="play-mode-btn" data-mode="omikuji">御神签</button>
+      <button class="play-mode-btn" data-mode="dartboard">飞镖转盘</button>
+      <button class="play-mode-btn" data-mode="blindbox">胶片盲盒</button>
+      <span class="magic-count-wrap" id="magicCountWrap">
+        <button class="count-btn active" data-count="3">3张</button>
+        <button class="count-btn" data-count="5">5张</button>
+      </span>
+    </div>
+    <div class="play-pool-note" id="playPoolNote"></div>
+    <div class="play-stage-body" id="playStageBody"></div>
+    <div style="display:flex;gap:10px;margin-top:8px;">
+      <button class="btn-play" style="height:40px;font-size:13px;padding:0 22px;" id="repickBtn">重新洗牌发 3 张</button>
+      <button class="btn-soft" style="height:40px;" id="closePickBtn">回到剧场</button>
+    </div>
+  </div>
+
+  <!-- ⌘K 全局聚光检索台（左列结果 + 右列实时焦点预览） -->
+  <div class="overlay" id="searchOverlay">
+    <div class="search-panel" id="searchPanel">
+      <div class="search-input-bar">
+        <svg class="search-lead-ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="search-input" id="searchInput" placeholder="输入片名、番名、番号或氛围描述搜索片库…">
+        <button class="search-ai-pill" id="searchAiToggleBtn" title="切换 AI 语义搜片"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l1.9 5.3L19 10.2l-5.1 1.9L12 17.4l-1.9-5.3L5 10.2l5.1-1.9L12 3z"/></svg><span>AI 语义</span></button>
+        <kbd class="search-esc-kbd">ESC</kbd>
+      </div>
+      <div class="search-stage-body">
+        <div class="search-list" id="searchList"></div>
+        <aside class="search-preview" id="searchPreview"></aside>
+      </div>
+      <div class="search-foot-bar">
+        <span><kbd>↑</kbd> <kbd>↓</kbd> 移动聚光灯</span>
+        <span><kbd>Enter</kbd> 送上主舞台</span>
+        <span id="searchCountNote" style="margin-left:auto;">就绪</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 立即播放 · 开播仪式转场层 -->
+  <div class="launch-ritual-layer" id="launchRitualLayer" aria-hidden="true"></div>
+
+  <!-- 内嵌影院播放器（含弹幕引擎 + 实时发弹幕 + 倍速 + PotPlayer 接力） -->
+  <div class="player-overlay" id="playerOverlay">
+    <div class="player-bar">
+      <div class="player-title-wrap">
+        <span class="player-live-dot"></span>
+        <strong id="playerTitle">正在播放</strong>
+        <span class="player-dm-status" id="playerDmStatus"></span>
+      </div>
+      <div class="player-tools-row">
+        <div class="player-dm-composer" id="playerDmComposer">
+          <input class="player-dm-input" id="playerDmInput" placeholder="发一条剧场弹幕… (Enter)" maxlength="80">
+          <button class="player-dm-send" id="playerDmSendBtn" title="发射弹幕">发射</button>
+        </div>
+        <button class="glass-btn" id="playerDanmakuBtn" title="开启 / 关闭弹幕"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>弹幕</span></button>
+        <button class="glass-btn" id="playerFxBtn" title="影院画质滤镜 / 截帧 / A-B片段循环">🎞 画质</button>
+        <button class="glass-btn" id="playerSpeedBtn" title="切换播放倍速">1.0x</button>
+        <button class="glass-btn" id="playerPotBtn" title="交由本地 PotPlayer 接力播放"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg><span>PotPlayer</span></button>
+        <button class="glass-btn" id="closePlayerBtn">退出播放</button>
+      </div>
+    </div>
+    <div class="player-fx-popover" id="playerFxPopover">
+      <div class="pfx-title"><span>影院画质与胶片调色</span><button class="pfx-preset-btn" id="pfxResetBtn">重置</button></div>
+      <div class="pfx-presets">
+        <button class="pfx-preset-btn active" data-preset="none">原画</button>
+        <button class="pfx-preset-btn" data-preset="film">胶片暖调</button>
+        <button class="pfx-preset-btn" data-preset="anime">动漫锐化</button>
+        <button class="pfx-preset-btn" data-preset="cyber">赛博冷青</button>
+        <button class="pfx-preset-btn" data-preset="noir">黑白默片</button>
+      </div>
+      <div class="pfx-slider-row"><span>亮度</span><input type="range" id="pfxBright" min="60" max="150" value="100"><span id="pfxBrightVal">100%</span></div>
+      <div class="pfx-slider-row"><span>对比度</span><input type="range" id="pfxContrast" min="60" max="160" value="100"><span id="pfxContrastVal">100%</span></div>
+      <div class="pfx-slider-row"><span>饱和度</span><input type="range" id="pfxSat" min="0" max="180" value="100"><span id="pfxSatVal">100%</span></div>
+      <div class="pfx-ab-row">
+        <button class="pfx-preset-btn" id="pfxSnapBtn">📸 截帧存图</button>
+        <button class="pfx-preset-btn" id="pfxSetABtn">定起点 A</button>
+        <button class="pfx-preset-btn" id="pfxSetBBtn">定终点 B</button>
+        <button class="pfx-preset-btn" id="pfxClearAbBtn">清循环</button>
+      </div>
+      <div id="pfxAbStatus" style="font-size:11px;color:var(--muted);">A-B 循环未开启</div>
+    </div>
+    <div class="player-body" style="position:relative;">
+      <video id="stageVideo" controls playsinline></video>
+      <div class="player-danmaku-layer" id="playerDanmakuLayer"></div>
+    </div>
+  </div>
+
+  <!-- 加入播单弹窗（海报 B 飞入播单口袋 C） -->
+  <div class="overlay" id="playlistPickerOverlay">
+    <div class="pl-picker-panel">
+      <div class="pl-picker-head">
+        <strong>装入播单</strong>
+        <button class="glass-btn" id="closePlPickerBtn" style="height:30px;padding:0 12px;">关闭</button>
+      </div>
+      <div class="pl-picker-list" id="playlistPickerList"></div>
+      <div class="pl-picker-create">
+        <input id="plQuickCreateInput" placeholder="新建播单名称…">
+        <button class="btn-play" id="plQuickCreateBtn" style="height:36px;font-size:12px;padding:0 14px;">新建</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 观影随笔便签弹窗 -->
+  <div class="overlay" id="noteModalOverlay">
+    <div class="stage-modal-panel">
+      <div class="pl-picker-head">
+        <strong id="noteModalTitle">观影随笔</strong>
+        <button class="glass-btn" id="closeNoteModalBtn" style="height:30px;padding:0 12px;">关闭</button>
+      </div>
+      <textarea class="note-textarea" id="noteModalInput" rows="5" placeholder="记下此刻的观影感受、高光时间点或私藏评语…"></textarea>
+      <div class="modal-foot-row">
+        <button class="btn-play" id="saveNoteBtn" style="height:36px;font-size:12px;padding:0 20px;">✎ 夹入片盒</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 作品完整档案 & 元数据快编弹窗 -->
+  <div class="overlay" id="infoModalOverlay">
+    <div class="stage-modal-panel wide">
+      <div class="pl-picker-head">
+        <strong id="infoModalTitle">作品完整档案</strong>
+        <button class="glass-btn" id="closeInfoModalBtn" style="height:30px;padding:0 12px;">关闭</button>
+      </div>
+      <div id="infoModalBody"></div>
+    </div>
+  </div>
+
+  <!-- 高清封面赏析灯箱 -->
+  <div class="overlay lightbox-overlay" id="posterLightbox">
+    <div class="lightbox-bar">
+      <strong id="lightboxTitle">高清封面赏析</strong>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <span style="font-size:12px;color:var(--muted);">滚轮缩放 · 左右键切图</span>
+        <button class="glass-btn" id="lbPrevBtn">← 上一部</button>
+        <button class="glass-btn" id="lbNextBtn">下一部 →</button>
+        <button class="glass-btn" id="closeLightboxBtn">关闭</button>
+      </div>
+    </div>
+    <div class="lightbox-stage" id="lightboxStage"></div>
+  </div>
+
+  <!-- 快捷键指令速查台 -->
+  <div class="overlay" id="shortcutsOverlay">
+    <div class="stage-modal-panel">
+      <div class="pl-picker-head">
+        <strong>剧场快捷键指南</strong>
+        <button class="glass-btn" id="closeShortcutsBtn" style="height:30px;padding:0 12px;">关闭</button>
+      </div>
+      <div class="shortcuts-grid">
+        <div class="sc-row"><kbd>←</kbd> <kbd>→</kbd><span>切换上 / 下一部主角</span></div>
+        <div class="sc-row"><kbd>R</kbd><span>随机洗牌换一部主角</span></div>
+        <div class="sc-row"><kbd>Z</kbd><span>切换纯净关灯观影模式</span></div>
+        <div class="sc-row"><kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd><span>全局闪电检索</span></div>
+        <div class="sc-row"><kbd>Space</kbd><span>播放器内暂停 / 继续</span></div>
+        <div class="sc-row"><kbd>F</kbd><span>播放器内一键全屏</span></div>
+        <div class="sc-row"><kbd>?</kbd><span>打开 / 关闭本速查台</span></div>
+        <div class="sc-row"><kbd>Esc</kbd><span>退出弹窗 / 纯净模式 / 播放器</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 封面工作室弹窗 -->
+  <div class="overlay" id="coverStudioOverlay">
+    <div class="stage-modal-panel wide">
+      <div class="pl-picker-head">
+        <strong id="coverStudioTitle">封面工作室</strong>
+        <button class="glass-btn" id="closeCoverStudioBtn" style="height:30px;padding:0 12px;">关闭</button>
+      </div>
+      <div id="coverStudioBody"></div>
+    </div>
+  </div>
+
+  <!-- AI 剧场馆长（右侧悬浮玻璃抽屉：支持当前作品单点 + 全库馆长全局双模式） -->
+  <div class="overlay ai-drawer-overlay" id="aiStudioOverlay">
+    <aside class="ai-drawer-panel" id="aiDrawerPanel">
+      <div class="ai-drawer-head">
+        <div class="ai-drawer-brand">
+          <span class="ai-orb-dot"></span>
+          <div>
+            <strong id="aiStudioTitle">ORIKA AI 剧场馆长</strong>
+            <span class="ai-drawer-sub" id="aiStatusStrip">连接中…</span>
+          </div>
+        </div>
+        <button class="glass-btn" id="closeAiStudioBtn" style="height:30px;padding:0 12px;">关闭</button>
+      </div>
+      <div id="aiStudioBody" class="ai-drawer-body"></div>
+    </aside>
+  </div>
+
+  <!-- 在线选集与漫画/轻小说内嵌阅读器弹窗 -->
+  <div class="overlay" id="onlineReaderOverlay">
+    <div class="stage-modal-panel wide reader-modal">
+      <div class="pl-picker-head">
+        <strong id="onlineReaderTitle">在线阅读 / 选集</strong>
+        <button class="glass-btn" id="closeOnlineReaderBtn" style="height:30px;padding:0 12px;">关闭</button>
+      </div>
+      <div id="onlineReaderBody" class="online-reader-body"></div>
+    </div>
+  </div>
+
+  <!-- 私密分区解锁弹窗（与后端分入口密码联动） -->
+  <div class="overlay" id="vaultLockOverlay">
+    <div class="stage-modal-panel vault-lock-panel">
+      <div class="pl-picker-head">
+        <strong>私密放映厅 · 验密解锁</strong>
+        <button class="glass-btn" id="closeVaultLockBtn" style="height:30px;padding:0 12px;">取消</button>
+      </div>
+      <p class="vault-lock-desc" id="vaultLockDesc">当前 AV 与里番分区已启用独立密码保护，输入密码后将展开对应入口与内容。</p>
+      <div class="vault-lock-form">
+        <input type="password" class="vault-lock-inp" id="vaultLockPwdInput" placeholder="输入分区解锁密码…" autocomplete="off">
+        <button class="btn-play" id="vaultLockSubmitBtn" style="height:40px;font-size:13px;padding:0 20px;">解锁进入</button>
+      </div>
+      <div class="vault-lock-err" id="vaultLockErr"></div>
+    </div>
+  </div>
+
+  <!-- v25 十二重境 · 主题博物画廊弹窗 -->
+  <div class="overlay" id="themeAtelierOverlay">
+    <div class="stage-modal-panel theme-atelier-panel">
+      <div class="pl-picker-head">
+        <strong>十二重境 · 主题博物画廊</strong>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="glass-btn" id="themeParticlesToggle" style="height:30px;padding:0 12px;">✦ 主题氛围微粒：开</button>
+          <button class="glass-btn" id="closeThemeAtelierBtn" style="height:30px;padding:0 12px;">关闭</button>
+        </div>
+      </div>
+      <div class="theme-atelier-sub">
+        <span>完整承接原版 12 套主题与物理材质语言（纸雕四层剥离 / 宋韵天青朱砂双线 / 影棚 35mm 齿孔 / 鲸渊声呐 / 锐刃刀锋等）+ 剧场暮蓝，点击标本卡以光晕径向切换。</span>
+      </div>
+      <div class="theme-atelier-scroll" id="themeAtelierScroll"></div>
+    </div>
+  </div>
+
+  <!-- v26 私人放映票根工坊弹窗 -->
+  <div class="overlay" id="ticketModalOverlay">
+    <div class="stage-modal-panel ticket-modal-panel">
+      <div class="pl-picker-head" style="width:100%;">
+        <strong>🎫 私人放映票根工坊</strong>
+        <button class="glass-btn" id="closeTicketModalBtn" style="height:30px;padding:0 12px;">关闭</button>
+      </div>
+      <div class="ticket-canvas-stage"><canvas id="ticketCanvas"></canvas></div>
+      <div style="display:flex;gap:10px;justify-content:center;width:100%;">
+        <button class="btn-play" id="tearTicketBtn" style="height:38px;font-size:13px;padding:0 20px;">✂ 咔嚓检票撕角</button>
+        <button class="btn-soft" id="downloadTicketBtn" style="height:38px;font-size:13px;">⬇ 保存复古票根 PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v27 今夜心情特调调酒台 -->
+  <div class="overlay" id="cocktailOverlay">
+    <div class="stage-modal-panel cocktail-panel">
+      <div class="pl-picker-head">
+        <strong>🍸 午夜放映室 · 今夜心情特调</strong>
+        <button class="glass-btn" id="closeCocktailBtn" style="height:30px;padding:0 12px;">关闭</button>
+      </div>
+      <div class="cocktail-moods">
+        <button class="cocktail-mood-btn" data-mood="chill"><strong>🌙 微醺放空</strong><span>慢节奏松弛感 · 桂花乌龙金菲士</span></button>
+        <button class="cocktail-mood-btn" data-mood="hype"><strong>🔥 肾上腺素</strong><span>高能热血刺激 · 红宝石尼格罗尼</span></button>
+        <button class="cocktail-mood-btn" data-mood="heal"><strong>🍑 治愈发呆</strong><span>温柔轻松日常 · 白桃乌托邦莫吉托</span></button>
+        <button class="cocktail-mood-btn" data-mood="mystery"><strong>🕯 深夜猎奇</strong><span>暗黑悬疑氛围 · 午夜威士忌烟熏酸</span></button>
+      </div>
+      <div id="cocktailResultBox"></div>
+    </div>
+  </div>
+
+  <!-- v27 右下角可折叠放映室时钟 & 护眼番茄钟 & 玩具快捷入口 -->
+  <div class="cinema-clock-fab" id="cinemaClockFab">
+    <div class="clock-drawer" id="clockDrawer">
+      <div class="clock-big-time" id="clockBigTime">00:00:00</div>
+      <div id="clockPomoStatus" style="font-size:11.5px;color:var(--muted);text-align:center;">护眼定时：未开启</div>
+      <div class="clock-pomo-row">
+        <button class="clock-pomo-btn" data-mins="30">30分</button>
+        <button class="clock-pomo-btn" data-mins="45">45分</button>
+        <button class="clock-pomo-btn" data-mins="60">60分</button>
+        <button class="clock-pomo-btn" data-mins="0">取消</button>
+      </div>
+      <div style="display:flex;gap:6px;padding-top:6px;border-top:1px solid var(--border);">
+        <button class="clock-pomo-btn" id="clockCocktailBtn" style="flex:1;">🍸 心情特调</button>
+        <button class="clock-pomo-btn" id="clockTicketBtn" style="flex:1;">🎫 印票根</button>
+      </div>
+    </div>
+    <button class="clock-pill-btn" id="clockPillBtn" title="放映室时钟 / 护眼番茄钟 / 剧场玩具"><span class="clock-dot"></span><span id="clockPillText">--:--</span></button>
+  </div>
+
+  <!-- 纯净模式右下角轻提示退出按钮 -->
+  <button class="zen-exit-fab" id="zenExitFab" title="退出纯净模式 (Z / Esc)">退出纯净模式 · Z</button>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="stage/stage-play.js?v=28"></script>
+  <script src="stage/stage-modules.js?v=28"></script>
+  <script src="stage/stage-extras.js?v=28"></script>
+  <script src="stage/stage-studio.js?v=28"></script>
+  <script src="stage/stage-online.js?v=28"></script>
+  <script src="stage/stage.js?v=28"></script>
+  <script src="stage/stage-atelier.js?v=28"></script>
+</body>
+</html>
