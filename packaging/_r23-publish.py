@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v7.0.2'
+TAG = 'v7.0.3'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,30 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v7.0.2：封堵 4 处弹黑窗的子进程调用
+COMMIT_MSG = """v7.0.3：修好 CF 验证窗口 / 沉浸剧场搜索 / 上锁刷新空白，并加固封面补全
+
+- utils/crawler/user-browser.js：可见窗口不再被 windowsHide 隐藏启动（Node 会给 GUI 程序
+  加 CREATE_NO_WINDOW + STARTF_USESHOWWINDOW(SW_HIDE)，Edge 的第一个窗口是「隐藏」打开的）；
+  同时按命令行清理本 app 自己的无头 Edge 实例（只匹配 CinemaVault-Cache/.user-browser-data，
+  不碰用户个人浏览器），解决「同一 user-data-dir 单实例 ⇒ 可见 Edge 被转交给无头实例后
+  立即退出 ⇒ 永远没有窗口」。
+- routes/movie.js：/api/movie/fts-search 在 FTS 结果不足 10 条时用 fuzzyFilter 模糊回退，
+  并支持 privacy=exclude。FTS5 的 unicode61 把整串中文当一个 token，搜子串必然落空，
+  繁简各存各的 token —— 沉浸剧场因此搜不到任何影片。
+- public/stage/stage.js：私密锁生效时请求带 privacy=exclude，由后端先剔私密再分页。
+  旧路径先取 60 条再由前端过滤，那一页正好是 53 jav + 7 anime，过滤后剩 0 条 ⇒ 界面全空。
+- packaging/main.js：后端在 APP 存活期间以 code=0 静默退出时改按崩溃处理并自动拉起
+  （原判断把 code=0 当正常退出，导致桌面端只剩空界面、后端再也起不来）。
+- utils/poster-health.js：竖版/横版健康判定按几何特征细化（官方横版主视觉不再被当抽帧）；
+  候选按来源轮转挑选（避免 AniList 独吞坑位）；新增标题一致性闸门，拦下模糊搜索返回的
+  错条目（实测 kmoe 会把 4 部漫画都匹配成《第十一屆東立漫畫新人獎》）。
+- utils/poster-fetcher.js / config.example.json：91动漫 源纳入候选并成为新装默认源。
+- utils/crawler/zlibrary.js：剥掉封面 URL 里的镜像前缀（此前会挂到超时），并把 covers299
+  缩略图规格升级为 covers1500 原图（实测 299x398/26KB → 600x800/215KB）。
+
+版本：7.0.3（本版改了主进程，不提供增量补丁，请用全量安装包）
+
+v7.0.2：封堵 4 处弹黑窗的子进程调用
 
 - utils/config.js：execSync('route print -4') 加 windowsHide，探测本机路由不再弹控制台黑窗。
 - routes/customization.js：execSync('python ...') 加 windowsHide，自定义壁纸导入不再弹黑窗。

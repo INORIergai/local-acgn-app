@@ -134,6 +134,11 @@
     "hanime": {
       "baseUrl": "https://hanime1.me"
     },
+    "dongman": {
+      "baseUrl": "https://91dongman.net",
+      "enabled": true,
+      "mirrors": ["https://284.iffuglfyc.com", "https://9ed.nodgswul.cc"]
+    },
     "zlibrary": {
       "baseUrl": "https://z-lib.io"
     },

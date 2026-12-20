@@ -1650,7 +1650,14 @@ function startServer() {
          *   当成新进程崩溃，反复叠加重启。 */
         if (thisProc !== serverProc) return;
         if (intentionalStop) return;
-        if (code === 0 && !sig) return;                 // 正常退出不重启
+        /* ★ v7.0.3：后端在 APP 还活着时自己退掉，不能当「正常退出」不重启。
+         * 历史 bug：user-browser 拉起 Edge 之后后端会静默退出 code=0，
+         * 结果桌面端只剩一个空界面、后端再也起不来（main.js 的 exit 钩子会看到 code=0）。
+         * 这里一律按崩溃自愈处理；只有 APP 自己退出（quitting）才不重启。 */
+        if (code === 0 && !sig) {
+            if (quitting) return;
+            blog('后端意外退出(code=0) → 按崩溃处理，自动拉起');
+        }
         /* 稳定运行超过 10 分钟后再崩溃，视为新的故障周期，重置自愈额度；
          * 否则跨天累计 5 次就把自愈永久关掉了。 */
         if (Date.now() - spawnedAt > 10 * 60 * 1000) {

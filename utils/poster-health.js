@@ -36,6 +36,15 @@ const { cacheSub } = require('./cache-paths');
 const ROOT = process.env.CINEMAVAULT_RUNTIME || path.resolve(__dirname, '..');
 const POSTER_DIR = cacheSub('posters');
 
+/* 标题一致性闸门阈值：候选标题与本片标题的字符 Dice 相似度下限。
+   0.3 的实测依据（2026-12-20）：
+     '天启预报'         vs '天启预报 (风月)'                 → 1.00 放行
+     '妻妾成群'         vs '妻妾成群 (苏童)'                → 1.00 放行
+     'JOJO 6251 荒木飛呂彥の世界' vs 同名                 → 1.00 放行
+     'Books'            vs '历史的转换期…'                  → ~0.05 拦下
+     '第十一屆東立漫畫新人獎' vs '王者的求婚 短篇 - 02'       → ~0.15 拦下 */
+const TITLE_MATCH_MIN = 0.3;
+
 /* ---------------- 阈值（集中在这里，方便按实测微调） ---------------- */
 
 const TH = {
@@ -44,13 +53,23 @@ const TH = {
     RATIO_SLEEVE_MAX: 1.58,    // DVD 封套比例上限（800x534 = 1.498）
     SLEEVE_MIN_WIDTH: 700,     // 官方封套最小宽度（840x566、800x538 都过线）
     SLEEVE_MIN_BYTES: 55 * 1024, // 官方封套最小体积（实测 159~198KB）
-    RATIO_SCREENSHOT: 1.60,    // 比例 ≥ 此值 = 16:9 视频画面（420x236=1.78、800x450=1.78）
+    RATIO_SCREENSHOT: 1.60,    // 比例 ≥ 此值 = 16:9 宽幅（420x236=1.78、800x450=1.78）
+    // ★ 横版图「抽帧 vs 官方横版主视觉」的分辨阈值（2026-12-20）：
+    //   应用自己抽的帧固定 420 宽（metadata.js thumbnailWidth 默认 420），体积多在 25~45KB；
+    //   而源站**官方横版封面**同样是这个比例 —— 91动漫 实测 1280x720/148KB、1024x576/69KB、
+    //   800x450/69KB 全是官方封面。旧规则「ratio ≥ 1.60 一律判抽帧」把官方封面和抽帧一起判死，
+    //   导致 574 部动漫一张都换不上。现在只有「又小又轻」才判抽帧。
+    LANDSCAPE_MAX_EDGE: 900,        // 最长边 ≤ 此值 且体积 < 60KB ⇒ 视频抽帧
+    LANDSCAPE_MIN_BYTES: 60 * 1024, // 体积 ≥ 此值 ⇒ 官方横版封面
     MIN_BYTES_OK: 40 * 1024,   // 低于此体积 = 低清小图（420x280 仅 12KB）
     MIN_EDGE: { w: 400, h: 230 },
     // ★ 竖版豁免的最小边长。实测踩到：离线自证里一张 147x200 的极小图，因为
     //   ratio=0.735 命中了「竖版」就被无条件放行成「竖版海报」并真的换进了库。
-    //   真实竖版海报最小是 567x800 ⇒ 用最长边 500 兜住缩略图。
-    VERTICAL_MIN_EDGE: 500,
+    //   真实竖版海报最小是 567x800 ⇒ 用最长边兜住缩略图。
+    //   ★ 2026-12-20 下调到 380：91动漫 的官方竖版封面实测只有 268x394（最长边 394），
+    //     属源站正式海报（比 147x200 那类残图大一倍多），卡在 500 上会让 574 部动漫
+    //     一张都换不上。380 仍能挡住 147x200（最长边 200）与 100x140 之类的缩略图。
+    VERTICAL_MIN_EDGE: 380,
     // 漫画 / 小说：封面是内容页或内嵌图，比例天然无规律，用宽松规则
     LOOSE_MIN_WIDTH: 400,
     LOOSE_MIN_BYTES: 8 * 1024,
@@ -238,9 +257,15 @@ function healthOf(absPath, opt) {
         w >= TH.SLEEVE_MIN_WIDTH && bytes >= TH.SLEEVE_MIN_BYTES) {
         return ok('官方封套', w >= 800 ? 95 : 90);
     }
-    // ③ 16:9 及更宽 —— 视频画面的形状，海报不会长这样
+    // ③ 16:9 及更宽 —— 多数是视频画面，但源站**官方横版主视觉**也是这个比例
+    //   （91动漫 实测 1280x720/148KB、1024x576/69KB 都是官方封面）。
+    //   区分办法：应用自己抽的帧只有 420 宽、体积多在 25~45KB ⇒ 又小又轻才算抽帧。
     if (ratio >= TH.RATIO_SCREENSHOT) {
-        return bad('视频截图(16:9宽幅)', 8);
+        const longEdge = Math.max(w, h);
+        if (longEdge <= TH.LANDSCAPE_MAX_EDGE && bytes < TH.LANDSCAPE_MIN_BYTES) {
+            return bad('视频截图(16:9宽幅)', 8);
+        }
+        return ok('官方横版封面', longEdge >= 1000 ? 92 : 85);
     }
     // ④ 体积过小 —— 缩略图 / 低清产物（420x280 仅 12KB）
     if (bytes < TH.MIN_BYTES_OK) {
@@ -338,6 +363,35 @@ async function auditAll(db, opt) {
 /* ---------------- 一键修复（只换判定为 bad 的） ---------------- */
 
 /**
+ * 按来源轮转挑选候选（同一来源内部保持原有顺序）。
+ *
+ * ★ 为什么需要它：搜索层把各源的候选按「来源顺序」拼进同一个数组
+ *   （AniList 最多 8 条 → FANZA 5 条 → 91动漫 5 条 → hanime 1 条），
+ *   而 repairOne 过去只取**前 maxCands 个** ⇒ 排在前面的来源独吞坑位。
+ *   实测：AniList 的 225x323 缩略图恒被「竖版过小」拒收（动漫库全是里番/同人，
+ *   AniList 本来就没什么正经条目），却把 91动漫 的官方封套（800x530 / 1280x859）
+ *   挤出候选范围 ⇒ 574 部动漫的命中率被压到 0。
+ *   轮转后每个来源都能拿到自己的坑位，命中与否交给健康判定裁决。
+ */
+function interleaveBySource(list) {
+    const groups = new Map();
+    for (const c of list) {
+        const k = (c && c.source) || 'unknown';
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(c);
+    }
+    const keys = [...groups.keys()];
+    const out = [];
+    for (let i = 0; out.length < list.length; i++) {
+        for (const k of keys) {
+            const g = groups.get(k);
+            if (g[i]) out.push(g[i]);
+        }
+    }
+    return out;
+}
+
+/**
  * 给一条影片换一张「合格」的封面。
  *
  * ★ 核心纪律：新图必须先过 healthOf 判定为 ok 才写入。
@@ -353,7 +407,7 @@ async function auditAll(db, opt) {
 async function repairOne(db, movie, opt) {
     const o = opt || {};
     const say = (s) => { if (typeof o.log === 'function') o.log(s); };
-    const maxCands = Number(o.maxCands) || 3;
+    let maxCands = Number(o.maxCands) || 3;
 
     const before = judgeMovie(movie, { looseMinWidth: o.looseMinWidth });
     if (before.level !== 'bad' && !o.force) {
@@ -367,14 +421,58 @@ async function repairOne(db, movie, opt) {
     const finalType = movie.type || detectTypeByPath(movie.filePath);
     const fileName = movie.fileName || path.basename(movie.filePath || '');
 
+    // ★ 动漫库放宽候选预算：动漫库有 4 个封面源（AniList / FANZA / 91动漫 / hanime），
+    //   而每个源都可能被自己的「不达标」候选占掉坑位。3 个坑位轮不到真正能用的
+    //   91动漫 官方封套 ⇒ 动漫库放宽到 6；其余库维持 3（避免无谓的下载量）。
+    if (!o.maxCands && finalType === 'anime') maxCands = 6;
+
     let list = [];
-    try {
-        list = await searchAllPosters(movie.avid || '', movie.cleanName || '', fileName, finalType, movie.filePath);
-    } catch (e) {
-        return { ok: false, strategy: 'search-fail', reason: '搜索异常：' + e.message };
+    const tried0 = [];   // 标题闸门淘汰的候选（并入 detail.tried，便于排查）
+    if (Array.isArray(o.candidates) && o.candidates.length) {
+        /* 显式候选（外部脚本给出的具体 URL）：跳过搜索，但仍走下面的健康判定与落盘。
+           用于「翻译后去匹配」这类场景：标题匹配由外部做，但图片质量仍由应用判定。 */
+        list = o.candidates.filter(x => x && x.url);
+    } else {
+        try {
+            list = await searchAllPosters(movie.avid || '', movie.cleanName || '', fileName, finalType, movie.filePath);
+        } catch (e) {
+            return { ok: false, strategy: 'search-fail', reason: '搜索异常：' + e.message };
+        }
+        /* ── 标题一致性闸门（2026-12-20）─────────────────────────────
+           为什么需要：搜索层对「漫画(kmoe) / 小说(zlibrary)」用的是模糊搜索，
+           会返回**完全不相干**的条目。实测：
+             32258「JOJO的奇妙冒險2 戰鬥潮流」→ kmoe 候选「第十一屆東立漫畫新人獎」
+             32259 / 32303 / 32928 → 同一个「第十一屆東立漫畫新人獎」
+             34412「历史的转换期…」→ zlibrary 候选「Books」
+           这些候选图本身「健康」（尺寸达标），若直接落盘就是**错图**。
+           动漫源(AniList/91动漫)已在搜索层用 simScore>=0.45 过滤过，
+           这里再过一道是幂等的；显式候选路径(翻译桥)不做此闸门——
+           那条路由外部脚本做 LLM 复核，标题形态与本地库不同（跨语种）。 */
+        try {
+            const { simScore } = require('./crawler/title-match');
+            const qTitle = movie.title || movie.cleanName || '';
+            if (qTitle) {
+                const kept = [];
+                for (const c of (list || [])) {
+                    if (!c || !c.url) continue;
+                    const ct = c.title || '';
+                    if (!ct || simScore(ct, qTitle) >= TITLE_MATCH_MIN) { kept.push(c); continue; }
+                    tried0.push({ source: c.source, level: 'title-mismatch', reason: '标题与本片不符：' + String(ct).slice(0, 40), title: String(ct).slice(0, 60) });
+                }
+                list = kept;
+            }
+        } catch (e) { /* 闸门自身出错时不阻断主流程 */ }
     }
-    const cands = (list || []).filter(x => x && x.url);
+    // 按来源轮转挑选，别让第一个源独吞坑位（见 interleaveBySource 注释）
+    const cands = interleaveBySource((list || []).filter(x => x && x.url));
     if (!cands.length) {
+        if (tried0.length) {
+            return {
+                ok: false, strategy: 'title-mismatch',
+                reason: '候选 ' + tried0.length + ' 个，标题与本片不符（宁缺勿错，保留原图）',
+                detail: { tried: tried0 },
+            };
+        }
         return { ok: false, strategy: 'no-candidate', reason: '三个源均未返回候选' };
     }
 
@@ -383,7 +481,7 @@ async function repairOne(db, movie, opt) {
     try { if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true }); } catch (e) { }
 
     let best = null;
-    const tried = [];
+    const tried = tried0.slice();
     for (const c of cands.slice(0, maxCands)) {
         const tmp = path.join(tmpDir, `h${movie.id}-${crypto.createHash('md5').update(c.url).digest('hex').slice(0, 10)}.img`);
         try {

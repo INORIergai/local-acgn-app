@@ -1363,9 +1363,35 @@ router.get('/fts-search', (req, res) => {
                 .map(r => getMovieById.get(r.id))
                 .filter(Boolean);
         }
+        /* ★ 2026-12-20：FTS 对中文太"死"，必须补一层模糊口径。
+           FTS5 的 unicode61 分词器把一整串中文当成**一个 token**：
+             ① 搜子串必然落空（搜「巨乳人妻」找不到「被寢取的巨乳人妻們2」）；
+             ② 繁简体各存各的 token（库里存繁体、用户搜简体 ⇒ 零命中）。
+           而原版工作台走的是 /search → fuzzyFilter（繁简归一 + 标点空格无关 + 子序列兜底），
+           所以现象是「原版工作台能搜到，沉浸剧场搜不到」——沉浸剧场用的是 /fts-search。
+           这里让 fts-search 与 /search 同口径：FTS 结果不足 10 条时用模糊命中补齐（FTS 优先、id 去重）。 */
+        if (rows.length < 10) {
+            const seenIds = new Set(rows.map(m => m.id));
+            const fuzzy = fuzzyFilter(getMovieSearchKeys.all(), q)
+                .map(r => getMovieById.get(r.id))
+                .filter(Boolean);
+            for (const m of fuzzy) {
+                if (seenIds.has(m.id)) continue;
+                seenIds.add(m.id);
+                rows.push(m);
+                if (rows.length >= 30) break;
+            }
+        }
         if (type && type !== 'all') {
             const typeLower = String(type).toLowerCase();
             rows = rows.filter(m => (m.type || 'jav').toLowerCase() === typeLower);
+        }
+        // ★ 隐私口径与 /search 一致：privacy=exclude 时剔除 AV/里番
+        if (String(req.query.privacy || '').toLowerCase() === 'exclude') {
+            rows = rows.filter(m => {
+                const mType = (m.type || 'jav').toLowerCase();
+                return mType !== 'jav' && mType !== 'anime';
+            });
         }
         // round41 #4：排序（默认名称 A→Z；relevance=bm25 相关度）
         rows.forEach(m => { m._rank = m.rank; delete m.rank; });
@@ -1666,9 +1692,14 @@ router.post('/:id/poster-health/repair', async (req, res) => {
         const movie = getMovieById.get(req.params.id);
         if (!movie) return res.json({ code: -1, msg: '影片不存在' });
         const posterHealth = require('../utils/poster-health');
-        const r = await posterHealth.repairOne(db, movie, {
-            log: s => console.log(`[海报修复 #${movie.id}] ` + s),
-        });
+        const body = req.body || {};
+        const opt = { log: s => console.log(`[海报修复 #${movie.id}] ` + s) };
+        if (body.posterUrl) {
+            /* 显式指定候选：供「外部匹配结果」使用（如翻译后的标题匹配。定位）。
+           不锁定、不跳过健康判定（低清小图/抽帧仍会被拒绝，保留原图）。 */
+            opt.candidates = [{ source: body.source || 'external', url: String(body.posterUrl) }];
+        }
+        const r = await posterHealth.repairOne(db, movie, opt);
         res.json({ code: r.ok ? 0 : -1, data: r, msg: r.ok ? (r.strategy === 'replaced' ? '已换上' + (r.source || '') + '的封面' : r.reason) : (r.reason || '修复失败') });
     } catch (e) {
         console.log('[海报修复] 单张异常', e.message);

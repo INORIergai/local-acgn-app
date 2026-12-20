@@ -121,8 +121,44 @@ async function waitPortClosed(port, waitMs = 6000) {
   return false;
 }
 
+/**
+ * ★ 干掉所有占用「本 app 自有 profile」的浏览器进程（按命令行匹配 user-data-dir）。
+ *
+ * 为什么需要：Edge/Chrome 对同一个 user-data-dir 是**单实例**的 —— 后启动的进程
+ * 会把请求转交给先前的实例然后自己退出。于是：
+ *   1. 刮削时拉起的是**无头**实例（--headless=new），占着 profile 和调试端口；
+ *   2. 用户点「初始化验证」，新拉起的可见 Edge 被转交给那个无头实例 ⇒ 立即退出；
+ *   3. ensureBrowser() 于是连上那个**无头**实例，验证页开在看不见的地方，
+ *      用户眼前一个窗口都没有，最后只得到一句「验证窗口被关闭，已取消」。
+ *
+ * 只匹配本 app 的 user-data-dir（cacheSub('.user-browser-data')），
+ * **绝不碰用户自己的浏览器**（它们的 profile 路径不同）。
+ */
+function killProfileBrowsers() {
+  const dir = getUserDataDir();
+  if (!dir) return 0;
+  let out = '';
+  try {
+    const { execFileSync } = require('child_process');
+    const ps = [
+      "$ErrorActionPreference='SilentlyContinue'",
+      "$dir = '" + dir.replace(/'/g, "''") + "'",
+      "$procs = Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'msedge.exe' -or $_.Name -eq 'chrome.exe') -and $_.CommandLine -like ('*' + $dir + '*') -and $_.CommandLine -notlike '*--type=*' }",
+      "foreach ($p in $procs) { Write-Output $p.ProcessId; Stop-Process -Id $p.ProcessId -Force }",
+    ].join('; ');
+    out = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps],
+      { encoding: 'utf8', windowsHide: true, timeout: 20000 });
+  } catch (e) {
+    console.log('[user-browser] 清理 profile 占用进程失败:', e.message);
+    return 0;
+  }
+  const pids = String(out || '').split(/[\r\n]+/).map(s => s.trim()).filter(s => /^[0-9]+$/.test(s));
+  if (pids.length) console.log('[user-browser] 已结束占用本 app profile 的浏览器进程:', pids.join(','));
+  return pids.length;
+}
+
 /** 拉起独立浏览器实例（仅当端口无实例时） */
-async function spawnBrowser() {
+async function spawnBrowser(openUrl) {
   const port = getPort();
   const browserPath = findBrowserPath();
   if (!browserPath) {
@@ -154,6 +190,10 @@ async function spawnBrowser() {
   // 手动初始化验证（initBrowserVerification）会强制有窗口模式
   if (CDP_CFG.headless !== false) args.push('--headless=new');
 
+  /* 手动验证时直接把验证页作为「新窗口」打开：Edge 复用同一 profile 时，
+     只靠 CDP 新建 tab 不一定会出现可见窗口（浏览器可能处于后台无窗口状态）。 */
+  if (openUrl && CDP_CFG.headless === false) args.push('--new-window', String(openUrl));
+
   console.log(`[user-browser] 拉起独立浏览器: ${browserPath}`);
   console.log(`[user-browser]   port=${port}, user-data-dir=${userDataDir}`);
   if (CDP_CFG.headless === false) {
@@ -162,7 +202,15 @@ async function spawnBrowser() {
     console.log('[user-browser]   无头后台模式：静默运行，不会弹出窗口');
   }
 
-  const child = spawn(browserPath, args, { detached: true, stdio: 'ignore', windowsHide: true });
+  /* ★ 只有**后台无头**模式才藏窗口。
+     Node 的 windowsHide 会给子进程加 CREATE_NO_WINDOW + STARTF_USESHOWWINDOW(SW_HIDE)，
+     Edge 这类 GUI 程序的**第一个窗口**会以此隐藏启动 —— 于是「初始化验证」拉起的
+     浏览器进程明明在跑（任务管理器里一堆 msedge），但用户眼前**一个窗口都没有**，
+     最后只看到一句「验证窗口被关闭，已取消」。
+     手动验证必须让窗口真的显示出来，所以只有无头后台模式才加 windowsHide。 */
+  const spawnOpts = { detached: true, stdio: 'ignore' };
+  if (CDP_CFG.headless !== false) spawnOpts.windowsHide = true;
+  const child = spawn(browserPath, args, spawnOpts);
   child.unref();
   _spawned = child;
 
@@ -178,7 +226,7 @@ async function spawnBrowser() {
  * 确保存在可用的 CDP 浏览器连接
  * @returns {Promise<import('playwright').Browser>}
  */
-async function ensureBrowser() {
+async function ensureBrowser(opts) {
   if (_browser && _browser.isConnected && _browser.isConnected()) return _browser;
   if (_starting) return _starting;
 
@@ -198,7 +246,7 @@ async function ensureBrowser() {
     }
 
     // 2. 无实例 → 自建
-    const ok = await spawnBrowser();
+    const ok = await spawnBrowser(opts && opts.openUrl);
     if (!ok) {
       // 端口竞争：等 2 秒再试一次连接
       await new Promise(r => setTimeout(r, 2000));
@@ -411,14 +459,37 @@ async function initBrowserVerification(url = 'https://hanime1.me', timeoutMs = 1
       // kill 只是发信号，进程退出会慢一拍；不等端口释放就 spawn 会撞车
       await waitPortClosed(getPort(), 5000);
     }
+    /* ★ 端口上还挂着一个**不是我们拉起**的实例（常见：上一次刮削留下的无头实例，
+       或别的进程占着调试端口）⇒ ensureBrowser() 会直接连它，而它是无头的，
+       用户眼前还是没有窗口，最后又变成「验证窗口被关闭」。
+       这里主动把遗留实例关掉，保证接下来一定是**我们拉起的有窗口**实例。 */
+    /* ★ 端口/profile 上还挂着**无头**实例时，必须把它从 OS 层面清掉，
+       否则新拉起的可见 Edge 会被单实例机制转交给它（自己直接退出，窗口永远不出现）。
+       只匹配本 app 自己的 user-data-dir，不会碰用户自己的浏览器。 */
+    if (await isPortOpen(getPort())) {
+      killProfileBrowsers();
+      await waitPortClosed(getPort(), 8000);
+    }
 
-    const browser = await ensureBrowser();
+    const browser = await ensureBrowser({ openUrl: url });
     openedByUs = !!_spawned;
     const context = await getContext();
-    const page = await context.newPage();
+
+    /* 优先复用 --new-window 打开的那个标签（它才是用户看得见的窗口），
+       复用不了再新建一个；新建后 bringToFront 把窗口提到前台。 */
+    let page = null;
+    try {
+      for (const p of context.pages()) {
+        if (p.url() && p.url() !== 'about:blank') { page = p; break; }
+      }
+    } catch (e) { /* 忽略，用新建 */ }
+    if (!page) page = await context.newPage();
 
     console.log(`[user-browser] 初始化验证，打开: ${url}`);
-    await page.goto(url, { timeout: 30000, waitUntil: 'domcontentloaded' });
+    if (!/^https?:/i.test(page.url())) {
+      await page.goto(url, { timeout: 30000, waitUntil: 'domcontentloaded' });
+    }
+    try { await page.bringToFront(); } catch (e) { /* 提不到前台也无所谓 */ }
 
     // 轮询检测验证是否通过
     const start = Date.now();

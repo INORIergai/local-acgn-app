@@ -14,6 +14,28 @@ const cheerio = require('cheerio');
 // 候选镜像（按优先级），避免单一域名失效导致刮削全挂
 const MIRRORS = ['https://1lib.sk', 'https://z-lib.id', 'https://z-lib.io'];
 
+/**
+ * 规范化封面 URL（2026-12-20）
+ *
+ * 实测两个坑：
+ *  1) 镜像前缀型 URL：搜索页里的 img src 常常是
+ *     'https://z-lib.id/https://s3proxy-alp2-covers.cdn-zlib.sk/covers299/...'
+ *     —— 把真实 CDN 地址套在镜像域名后面。这种 URL 下载会**一直挂着直到超时**
+ *     （实测 urllib 25s 超时 / node fetch 15s abort ⇒ "The operation was aborted"），
+ *     剥掉前缀用真实 CDN 直链就秒回 200。
+ *  2) covers299 是缩略图规格（299x398 / 26KB），宽度不达标 ⇒ 被健康判定拒收；
+ *     同一张图的 covers1500 规格是原图（实测 600x800/215KB、1200x1580/153KB）。
+ */
+function normalizeCoverUrl(u) {
+    let s = String(u || '').trim();
+    if (!s) return s;
+    // 剥掉镜像前缀（后面紧跟 http:// 才剥，避免误伤正常路径）
+    s = s.replace(/^https?:\/\/[^/]+\/(?=https?:\/\/)/i, '');
+    // 缩略图规格升级为原图规格
+    s = s.replace(/\/covers\d+\//i, '/covers1500/');
+    return s;
+}
+
 class ZLibraryCrawler {
   constructor(config = {}) {
     this.baseUrl = (config.baseUrl || 'https://1lib.sk').replace(/\/+$/, '');
@@ -53,6 +75,7 @@ class ZLibraryCrawler {
       if (!title) return;
 
       if (cover && !/^https?:/.test(cover)) cover = baseUrl + cover;
+      cover = normalizeCoverUrl(cover);
       const fullUrl = /^https?:/.test(href) ? href : baseUrl + href;
 
       results.push({
@@ -83,7 +106,7 @@ class ZLibraryCrawler {
         if (title) {
           results.push({
             title,
-            cover: cover ? (baseUrl + (cover.startsWith('/') ? cover : '/' + cover)) : '',
+            cover: cover ? normalizeCoverUrl(baseUrl + (cover.startsWith('/') ? cover : '/' + cover)) : '',
             url: /^https?:/.test(href) ? href : baseUrl + href,
             downloadUrl: '',
             author,
@@ -173,6 +196,7 @@ class ZLibraryCrawler {
       let cover = $('.book-cover img, .cover img, #bookCoverImg, z-bookcard img').first().attr('data-src') ||
                   $('.book-cover img, .cover img, #bookCoverImg, z-bookcard img').first().attr('src') || '';
       if (cover && !/^https?:/.test(cover)) cover = this.baseUrl + cover;
+      cover = normalizeCoverUrl(cover);
       const description = $('.book-description, .description, .intro, #bookDescription').first().text().trim();
       const author = $('.author, .writers, .book-author, #bookAuthors, [slot="author"]').first().text().trim();
 

@@ -6,6 +6,41 @@ const crypto = require('crypto');
 const configPath = process.env.CONFIG_FILE || './config.json';
 const config = require(configPath);
 
+
+// ====================== v7.0.3：后端退出诊断 ======================
+// 历史 bug：user-browser 拉起 Edge 之后，后端会在几秒后「干净退出」(code=0)，
+// 而主进程把 code=0 当成「正常退出」不重启 → 桌面端只剩一个空界面、后端再也起不来。
+// 这里把退出瞬间能看到的东西全落盘，下次再犯时直接看 server-exit-trace.jsonl。
+process.on('exit', (code) => {
+    try {
+        const handles = (process._getActiveHandles ? process._getActiveHandles() : [])
+            .map(h => (h && h.constructor && h.constructor.name) || typeof h);
+        const requests = (process._getActiveRequests ? process._getActiveRequests() : [])
+            .map(r => (r && r.constructor && r.constructor.name) || typeof r);
+        const info = {
+            t: new Date().toISOString(),
+            code: code,
+            argv: process.argv.slice(1),
+            cwd: process.cwd(),
+            rssMB: Math.round(process.memoryUsage().rss / 1048576),
+            handles: handles,
+            requests: requests,
+        };
+        fs.appendFileSync(path.join(__dirname, 'server-exit-trace.jsonl'),
+            JSON.stringify(info) + '\n');
+        console.log('[退出诊断] process exit code=' + code + ' ' + JSON.stringify(info));
+    } catch (e) { /* 忽略 */ }
+});
+process.on('uncaughtException', (e) => {
+    console.error('[退出诊断] uncaughtException:', (e && e.stack) || e);
+});
+process.on('unhandledRejection', (e) => {
+    console.error('[退出诊断] unhandledRejection:', (e && (e.stack || e.message)) || e);
+});
+process.on('SIGTERM', () => console.warn('[退出诊断] 收到 SIGTERM'));
+process.on('SIGINT', () => console.warn('[退出诊断] 收到 SIGINT'));
+
+
 const app = express();
 const PORT = config.serverPort || 3000;
 

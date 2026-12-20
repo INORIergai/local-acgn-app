@@ -917,6 +917,12 @@
       page: String(state.page),
       pageSize: String(state.pageSize)
     });
+    /* ★ 私密锁：让**后端**先剔掉 AV/里番再分页。
+       旧写法是后端先按 sort 取一页（60 条）、前端再过滤私密项 ——
+       这一页里如果全是 AV/里番，过滤完就空了，界面什么都不剩。
+       页面内切分类时看不出来（分类本身就避开了私密项），
+       一 Ctrl+R 刷新（分类回到「全部」、排序回到最近观看）就必现空白。 */
+    if (privacyLock.locked) qs.set('privacy', 'exclude');
     try {
       const r = await fetch(`/api/movie?${qs.toString()}`);
       const d = await r.json();
@@ -2759,7 +2765,7 @@
         });
         d = await r.json();
       } else {
-        const r = await fetch(`/api/movie/fts-search?q=${encodeURIComponent(q.trim())}`);
+        const r = await fetch(`/api/movie/fts-search?q=${encodeURIComponent(q.trim())}${privacyLock.locked ? '&privacy=exclude' : ''}`);
         d = await r.json();
       }
       const raw = d.code === 0 ? (Array.isArray(d.data) ? d.data : (d.data && Array.isArray(d.data.items) ? d.data.items : [])) : [];
