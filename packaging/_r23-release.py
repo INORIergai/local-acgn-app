@@ -11,8 +11,8 @@ import subprocess
 
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
-VER = '7.0.3'
-TAG = 'v7.0.3'
+VER = '7.0.4'
+TAG = 'v7.0.4'
 # 按脚本位置推导（round24）：与 _r23-publish.py 同理，不写死开发机绝对路径。
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
@@ -91,6 +91,32 @@ def asset_path(name, subs):
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
 
 BODY = """本地优先的私人媒体库：AV / 里番 / 影视 / 动漫 / 漫画 / 小说 / 网文 七库合一。数据全部留在本机。
+
+## v7.0.4 · 封面搜索三处加固
+
+### 这一版解决的问题
+
+**1. 动漫库搜不到长尾作品（带装饰符的标题）**
+
+- 动漫库的本地文件名常带装饰符：「…編 [720P x264 Hi10P AAC]」「[AsukaiArts] …」，
+  而源站目录里存的是去掉这些的干净条目名 —— 只用原关键词搜必然零结果。
+- 现在按「去装饰 → 去卷号 → 取首段 → 截前 12 字」逐级放宽地搜，首个命中即停。
+
+**2. 小说库搜索会命中「另一本书」**
+
+- 小说文件名常是 `01.epub` 这种章名，或带 `(z-library.sk, 1lib.sk)` 的源站后缀，
+  拿它去搜会搜到毫不相干的书，表现为「书名明明对，搜出来却是别的书」。
+- 现在改用**库里的书名**优先搜索，文件名与祖先目录名退为备选。
+
+**3. 同一个作品、两种标题写法会被误判**
+
+- 标题一致性闸门现在同时认 `title` 与 `cleanName` 取高分，
+  避免真封面被当成「标题不符」丢掉。
+
+### 升级提醒
+
+- 本版**只改 payload 内的后端文件，未改主进程**，可走增量热更新（`cv-patch-7.0.3-7.0.4.zip`）；
+- `CinemaVault-Cache`（海报缓存与库）不会被删；用户数据在 `%APPDATA%/CinemaVault/runtime/`。
 
 ## v7.0.3 · 修好三个实际用不了的问题 + 封面补全三处加固
 

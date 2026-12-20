@@ -26,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 OWNER = 'INORIergai'
 REPO = 'local-acgn-app'
 BRANCH = 'main'
-TAG = 'v7.0.3'
+TAG = 'v7.0.4'
 # 按脚本位置推导（round24）：不写死开发机绝对路径 —— 换台机器 clone 下来就能直接跑，
 # 也不会把作者的项目目录带进公开仓库。
 # 本脚本要同时兼容两种落点，所以这里做了探测：
@@ -36,7 +36,18 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.abspath(os.path.join(_HERE, '..'))
 PUB = os.path.join(_ROOT, 'git') if os.path.isdir(os.path.join(_ROOT, 'git')) else _ROOT
 GIT = os.environ.get('GIT_EXE') or 'C:/Program Files/Git/cmd/git.EXE'
-COMMIT_MSG = """v7.0.3：修好 CF 验证窗口 / 沉浸剧场搜索 / 上锁刷新空白，并加固封面补全
+COMMIT_MSG = """v7.0.4：封面搜索三处加固（多关键词兜底 / 书名优先 / 闸门双标题）
+
+- utils/poster-fetcher.js：动漫库搜索加「多关键词兜底」——按去装饰、去卷号、取首段、
+  截前 12 字逐级放宽地搜，首个命中即停。长尾标题（如带 [720P x264] 装饰符的）
+  在源站目录里存的是干净条目名，原来只用原关键词搜必然零结果。
+- utils/poster-fetcher.js：小说库搜索改用库里的书名（cleanName）优先，而不是文件名。
+  文件名常是 01.epub 或带 (z-library.sk, 1lib.sk) 后缀，拿它去搜会命中**另一本书**。
+- utils/poster-health.js：标题一致性闸门同时认 title 与 cleanName 取高分，
+  避免「同一个作品、两种标题写法」被误判成不相干而丢掉真封面。
+- 版本号抬到 7.0.4：只改 payload 内的后端文件，未改主进程，可走增量热更新。
+
+v7.0.3：修好 CF 验证窗口 / 沉浸剧场搜索 / 上锁刷新空白，并加固封面补全
 
 - utils/crawler/user-browser.js：可见窗口不再被 windowsHide 隐藏启动（Node 会给 GUI 程序
   加 CREATE_NO_WINDOW + STARTF_USESHOWWINDOW(SW_HIDE)，Edge 的第一个窗口是「隐藏」打开的）；

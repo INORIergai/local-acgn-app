@@ -458,7 +458,7 @@ async function searchFromKmoe(fileName, filePath) {
 /**
  * zlibrary 小说搜索封装（按库硬分流使用）
  */
-async function searchFromZlibrary(fileName, filePath) {
+async function searchFromZlibrary(fileName, filePath, extraKeywords) {
     if (!config.sources?.zlibrary?.enabled) {
         console.log('[zlibrary] 数据源未开启，跳过小说刮削');
         return null;
@@ -466,9 +466,20 @@ async function searchFromZlibrary(fileName, filePath) {
     try {
         const crawler = new ZLibraryCrawler(config.sources?.zlibrary || {});
         // 文件名搜不中时逐个换候选（书名常在祖先目录里：zlibrary_novel\<书名>\epub\1.epub）
-        const cands = contentKeywordCandidates(fileName, filePath, 'novel');
+        const cands = [];
+        /* ★ 库里的书名比文件名更权威（2026-12-20）：
+           文件名常是「01.epub」这种章名，或带 (z-library.sk, 1lib.sk) 的源站后缀，
+           拿它去搜会命中**另一本书**——实测批量补全里有 38 条因此被判「标题与本片不符」。
+           所以把数据库里的书名/清洗名排在候选最前面。 */
+        for (const k of (extraKeywords || [])) {
+            const v = String(k || '').replace(/\s+/g, ' ').trim();
+            if (v && v.length >= 2 && !cands.includes(v)) cands.push(v);
+        }
+        for (const c of contentKeywordCandidates(fileName, filePath, 'novel')) {
+            if (!cands.includes(c)) cands.push(c);
+        }
         let detail = null;
-        for (const kw of (cands.length ? cands : ['']).slice(0, 4)) {
+        for (const kw of (cands.length ? cands : ['']).slice(0, 5)) {
             detail = await crawler.searchByFileName(kw || fileName);
             if (detail) break;
             console.log('[zlibrary] 未检索到结果，换下一个关键词');
@@ -647,7 +658,8 @@ async function searchMovie(cleanName, fileName, type, filePath) {
   }
 
   if (type === 'novel') {
-    const novelResult = await searchFromZlibrary(fileName, filePath);
+    // 书名优先：cleanName 是库里清洗过的书名，比文件名字符串更接近 zlibrary 的条目名
+    const novelResult = await searchFromZlibrary(fileName, filePath, [cleanName]);
     if (novelResult) {
       return normalizeResult(novelResult, 'zlibrary', null);
     }
@@ -1083,10 +1095,20 @@ async function searchAllPosters(avid, cleanName, fileName, type, filePath) {
     const animeKey = animeSearchKey(fileName, filePath);
     console.log(`[动漫海报搜索]清洗后关键词:${animeKey || '(空，放弃)'}`);
     if (!animeKey) return results;
-    const { simScore, norm } = require('./crawler/title-match');
+    const { simScore, norm, buildQueries } = require('./crawler/title-match');
     const qn = norm(animeKey);
     // 站点的图床/缩略图带签名或防盗链，浏览器直连会 403/过期 → 预览统一走本站代理
     const proxyDisplay = (u) => '/api/movie/poster/proxy?url=' + encodeURIComponent(u);
+
+    /* ── 多关键词兜底（2026-12-20）──────────────────────────────
+       动漫库长尾标题常带装饰符：「…編 [720P x264 Hi10P AAC]」「[AsukaiArts] …」，
+       而源站目录里存的是去掉这些的干净条目名 ⇒ 只用原关键词搜必然零结果
+       （实测 hanime 可用但 0 命中，AniList/91动漫 目录里根本没有这类条目）。
+       这里按「由严到宽」再生成几组关键词（去装饰 / 去卷号 / 取首段 / 截前 12 字），
+       逐个去搜，首个搜到就停，避免把请求量放大太多。 */
+    const queries = [animeKey, ...buildQueries(animeKey)]
+      .filter((q, i, a) => q && q.length >= 2 && a.indexOf(q) === i)
+      .slice(0, 5);
 
     // --- 1) AniList：一次给多条候选，用户自己挑（CDN 公开可直连，无需代理）---
     if (config.sources?.anilist?.enabled !== false) {
@@ -1135,36 +1157,49 @@ async function searchAllPosters(avid, cleanName, fileName, type, filePath) {
     // 阈值 0.45：实测 0.3 会放进「夏日小插曲MordredFans」这种噪声
     // （字符 Dice 被拉丁字母 s/e/r 与 sisters 撞上，虚高到 0.42）
     if (config.sources?.dongman?.enabled) {
-      try {
-        const list = await searchDongmanAll(animeKey);
-        const ranked = list
-          .map(c => ({ c, s: simScore(c.title, qn) }))
-          .filter(x => x.s >= 0.45)
-          .sort((a, b) => b.s - a.s);
-        for (const { c } of ranked.slice(0, 5)) {
-          results.push({
-            source: '91dongman',
-            url: c.cover,                    // 原始签名直链（change-poster 下载用）
-            display: proxyDisplay(c.cover),  // 预览用本站代理，避免签名过期/防盗链
-            title: c.title,
-            num: ''
-          });
+      const picked91 = [];
+      for (const q of queries) {
+        try {
+          const list = await searchDongmanAll(q);
+          const qq = norm(q);
+          const ranked = list
+            .map(c => ({ c, s: simScore(c.title, qq) }))
+            .filter(x => x.s >= 0.45)
+            .filter(x => simScore(x.c.title, qn) >= 0.25)  // 备用词放宽后仍要跟原题对得上
+            .sort((a, b) => b.s - a.s);
+          if (ranked.length) { picked91.push(...ranked.slice(0, 5)); break; }
+        } catch (e) {
+          console.log('[91动漫海报搜索异常]', e.message);
         }
-      } catch (e) {
-        console.log('[91动漫海报搜索异常]', e.message);
+      }
+      for (const { c } of picked91) {
+        results.push({
+          source: '91dongman',
+          url: c.cover,                    // 原始签名直链（change-poster 下载用）
+          display: proxyDisplay(c.cover),  // 预览用本站代理，避免签名过期/防盗链
+          title: c.title,
+          num: ''
+        });
       }
     }
 
     // --- 4) hanime1.me（Cloudflare 拦截严重，放最后）---
     if (config.sources?.hanime?.enabled) {
       let hanRes = null;
-      try {
-        hanRes = await searchHanimeByName(animeKey);
-      } catch (err) {
-        console.log('[hanime-pw海报搜索异常]', err.message);
-        hanRes = null;
+      for (const q of queries) {
+        try {
+          const r = await searchHanimeByName(q);
+          if (r && r.cover
+              && simScore(r.title || '', norm(q)) >= 0.45
+              && simScore(r.title || '', qn) >= 0.25) {   // 备用词放宽后仍要跟原题对得上
+            hanRes = r;
+            break;
+          }
+        } catch (err) {
+          console.log('[hanime-pw海报搜索异常]', err.message);
+        }
       }
-      if (hanRes && hanRes.cover && simScore(hanRes.title || '', qn) >= 0.45) {
+      if (hanRes && hanRes.cover) {
         results.push({
           source: 'hanime-pw',
           url: hanRes.cover,
@@ -1197,7 +1232,7 @@ async function searchAllPosters(avid, cleanName, fileName, type, filePath) {
   // ===== 小说库 → zlibrary =====
   if (type === 'novel') {
     if (config.sources?.zlibrary?.enabled) {
-      const novelResult = await searchFromZlibrary(fileName, filePath);
+      const novelResult = await searchFromZlibrary(fileName, filePath, [cleanName]);
       if (novelResult && novelResult.cover) {
         results.push({
           source: 'zlibrary',

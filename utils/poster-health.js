@@ -451,12 +451,16 @@ async function repairOne(db, movie, opt) {
         try {
             const { simScore } = require('./crawler/title-match');
             const qTitle = movie.title || movie.cleanName || '';
+            const qAlt = movie.cleanName || movie.title || '';
             if (qTitle) {
                 const kept = [];
                 for (const c of (list || [])) {
                     if (!c || !c.url) continue;
                     const ct = c.title || '';
-                    if (!ct || simScore(ct, qTitle) >= TITLE_MATCH_MIN) { kept.push(c); continue; }
+                    /* 标题与清洗名取高分：库里「title」可能是刮削来的长标题，
+                       「cleanName」才是简洁书名，两者指向同一部。 */
+                    const s = Math.max(simScore(ct, qTitle), qAlt ? simScore(ct, qAlt) : 0);
+                    if (!ct || s >= TITLE_MATCH_MIN) { kept.push(c); continue; }
                     tried0.push({ source: c.source, level: 'title-mismatch', reason: '标题与本片不符：' + String(ct).slice(0, 40), title: String(ct).slice(0, 60) });
                 }
                 list = kept;
